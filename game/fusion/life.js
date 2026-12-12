@@ -60,7 +60,7 @@
   let B = null, scene = null, V = null, W = null;    // W : aides du monde (tuiles, niveau de la mer)
   const models = {};
   let clipsP = null, clips = null;
-  let uid = 0, last = 0, lastPos = null, speed = 0, frame = 0;
+  let uid = 0, last = 0, lastPos = null, speed = 0, frame = 0, carHits = 0;    // carHits : passants renversés en voiture
   const norm = n => String(n || '').replace(/^fwL\d+_/, '').replace(/^.*?mixamorig\d*:?/i, '');
   const rand = (() => { let s = 4242; return () => (s = s * 16807 % 2147483647) / 2147483647; })();
 
@@ -459,13 +459,33 @@
   }
 
   /* ------------------------------------------------------------ chaque image ------------- */
+  // un client de taxi à côté de la voiture n'est pas renversé : seulement s'il est sous la carrosserie (plus une petite marge)
+  function underCar(x, z, pos) {
+    const c = window.__kitDbg && window.__kitDbg.car;
+    if (!c || !c.size || !c.position) return Math.hypot(pos.x - x, pos.z - z) < 2.4;
+    const yaw = c.yaw || 0, dx = x - c.position.x, dz = z - c.position.z;
+    const fw = dx * Math.sin(yaw) + dz * Math.cos(yaw), lat = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    return Math.abs(lat) < c.size[0] / 2 + 0.35 && Math.abs(fw) < c.size[2] / 2 + 0.35;
+  }
   const angle = (a, b, k) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
   function step(p, dt, pos) {
     const h = p.holder;
     // une voiture fonce sur une personne qui attend : elle est renversée comme un passant
-    if (p.stander && p.fixed && window.__game && window.__game.driving && speed > 3.5 && Math.hypot(pos.x - p.fixed[0], pos.z - p.fixed[2]) < 2.4 && unfix(p)) hit(p, pos);
+    if (p.stander && p.fixed && window.__game && window.__game.driving && speed > 3.5 && (p.client ? underCar(p.fixed[0], p.fixed[2], pos) : Math.hypot(pos.x - p.fixed[0], pos.z - p.fixed[2]) < 2.4) && unfix(p)) { hit(p, pos); carHits++; }
     if (p.fixed) {
       h.position.set(p.fixed[0], p.fixed[1], p.fixed[2]);
+      if (p.state === 'goto') {                        // un client de taxi : marche jusqu'à la portière (ou du taxi au trottoir)
+        const g = p.goal, dx = g[0] - p.fixed[0], dz = g[2] - p.fixed[2], d = Math.hypot(dx, dz);
+        if (d > 0.12) {
+          const k = Math.min(1, (p.gs || 1.35) * dt / d);
+          p.fixed[0] += dx * k; p.fixed[2] += dz * k; p.fixed[1] += (g[1] - p.fixed[1]) * k;
+          h.position.set(p.fixed[0], p.fixed[1], p.fixed[2]);
+          h.rotation.y = angle(h.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8));
+          setAnim(p, 'walk');
+          return;
+        }
+        p.state = 'stand'; p.arrived = true; p.face = p.goalFace != null ? p.goalFace : h.rotation.y; setAnim(p, 'idle');
+      }
       if (p.state === 'back') {                        // après un match : retour à sa place d'échauffement
         const dx = p.home[0] - p.fixed[0], dz = p.home[2] - p.fixed[2], d = Math.hypot(dx, dz);
         if (d > 0.25) { const k = Math.min(1, 3.4 * dt / d); p.fixed[0] += dx * k; p.fixed[2] += dz * k; h.rotation.y = angle(h.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8)); setAnim(p, 'jog'); return; }
@@ -505,7 +525,8 @@
     let P = p.path, L = P.length - 1;
     const d = Math.hypot(pos.x - h.position.x, pos.z - h.position.z), near = d < 1.4;
     const G = window.__game;
-    if (p.state !== 'fall' && p.state !== 'yelp' && G && G.driving && d < 2.4 && speed > 3.5) hit(p, pos);
+    // un client qui vient de descendre du taxi marche à côté de la portière : renversé seulement sous la carrosserie
+    if (p.state !== 'fall' && p.state !== 'yelp' && G && G.driving && (p.leaving ? underCar(h.position.x, h.position.z, pos) : d < 2.4) && speed > 3.5) { hit(p, pos); carHits++; }
     if (p.state === 'fall') {
       p.timer -= dt;
       if (p.timer <= 0 && p.anim === 'fallen') { setAnim(p, 'getUp'); p.timer = clips.getUp.duration; }
@@ -1375,17 +1396,85 @@
   }
   const isSpot = l => /^(⚽ Jouer le match|🥊 Combat dans l’octogone)/.test(String(l || ''));
 
+  /* ------------------------------------------------------------ les clients des taxis ---- */
+  // Pour le métier de taxi (fusion/eco.js) : une personne attend au bord du trottoir en regardant la rue, marche
+  // jusqu'à la portière arrière quand le taxi s'arrête, monte (on ne la voit plus), descend à l'arrivée, puis s'en va
+  // à pied dans les rues comme un passant. Si on la renverse ou la frappe, elle s'enfuit comme les autres.
+  const CLIENTS = { id: 'clients', c: [0, 0], act: 1e12, state: 'on', people: [] };
+  let clientSeq = 0;
+  const clientOf = id => (id ? CLIENTS.people.find(p => p.client === id) : null) || null;
+  const groundY = (x, z, fb) => { const y = ground(x, z); return y != null && y > W.LEVEL - 0.2 && y < 1.2 ? y : fb; };
+  // pas le pilote de course en combinaison et casque : on ne hèle pas un taxi casque sur la tête
+  const CLIENT_MODELS = CROWD_MODELS.filter(u => !/pnj_pilote/.test(u));
+  async function clientSpawn(x, z, face) {
+    await loadClips();
+    const url = CLIENT_MODELS[Math.floor(rand() * CLIENT_MODELS.length)];
+    const p = spawn(await load(url), 1.64 + rand() * 0.2);
+    p.kind = 'human'; p.stander = true; p.fixed = [x, groundY(x, z, 0.15), z]; p.face = face || 0;
+    p.state = 'stand'; p.client = ++clientSeq; setAnim(p, 'idle');
+    placeNow(p);
+    CLIENTS.people.push(p);
+    return p.client;
+  }
+  function clientDrop(p) {
+    const i = CLIENTS.people.indexOf(p);
+    if (i >= 0) CLIENTS.people.splice(i, 1);
+    dispose(p);
+  }
+  const clientApi = {
+    spawn: clientSpawn,
+    // marcher jusqu'à (x, z), puis se tourner vers face (radians) si on le donne
+    walkTo(id, x, z, face, speed) {
+      const p = clientOf(id); if (!p || !p.fixed) return false;
+      p.goal = [x, groundY(x, z, p.fixed[1]), z]; p.goalFace = face == null ? null : face; p.gs = speed || 1.35;
+      p.state = 'goto'; p.arrived = false; p.benched = false;
+      return true;
+    },
+    stop(id) { const p = clientOf(id); if (!p || !p.fixed) return false; p.state = 'stand'; p.arrived = false; setAnim(p, 'idle'); return true; },
+    face(id, a) { const p = clientOf(id); if (!p || !p.fixed) return false; p.face = a; return true; },
+    hide(id) { const p = clientOf(id); if (!p) return false; p.benched = true; p.state = 'stand'; return true; },
+    show(id, x, z, face) {
+      const p = clientOf(id); if (!p) return false;
+      p.benched = false; p.path = null; p.stander = true; p.fixed = [x, groundY(x, z, 0.15), z]; p.face = face || 0;
+      p.state = 'stand'; p.arrived = false; p.anim = null; setAnim(p, 'idle'); placeNow(p);
+      return true;
+    },
+    // il s'en va à pied (puis disparaît une fois loin ou au bout d'un moment)
+    leave(id) {
+      const p = clientOf(id); if (!p) return false;
+      p.client = 0; p.benched = false; p.leaving = performance.now();
+      if (p.fixed && unfix(p)) { p.state = 'walk'; setAnim(p, 'walk'); }
+      return true;
+    },
+    remove(id) { const p = clientOf(id); if (!p) return false; clientDrop(p); return true; },
+    state(id) {
+      const p = clientOf(id); if (!p) return null;
+      const q = p.holder.position;
+      return { state: p.state, anim: p.anim, hidden: !!p.benched, fixed: !!p.fixed, arrived: !!p.arrived, at: [q.x, q.y, q.z].map(v => Math.round(v * 100) / 100), face: Math.round(p.holder.rotation.y * 100) / 100 };
+    },
+    get count() { return CLIENTS.people.length; },
+  };
+  function clientsTick(now, pos) {
+    for (const p of CLIENTS.people.slice()) {
+      if (!p.leaving) continue;
+      const d = Math.hypot(p.holder.position.x - pos.x, p.holder.position.z - pos.z);
+      if (d > 90 || now - p.leaving > 60000) clientDrop(p);
+    }
+  }
+
   window.__fwLife = {
-    init(kit, world) { B = kit; scene = kit.scene; V = kit.S; W = world; last = performance.now(); if (POPS.indexOf(CROWD) < 0) POPS.push(CROWD); },
+    init(kit, world) { B = kit; scene = kit.scene; V = kit.S; W = world; last = performance.now(); if (POPS.indexOf(CROWD) < 0) POPS.push(CROWD); if (POPS.indexOf(CLIENTS) < 0) POPS.push(CLIENTS); },
     update(pos, hud, sdt) {
       if (!B || !pos) return;
       // le pas fixe du jeu (1/60 s, jusqu'à 4 pas par image) : les habitants, les joueurs et le ballon vont au même rythme
       const now = performance.now(), dt = sdt > 0 && sdt <= 0.1 ? sdt : Math.min(0.1, (now - last) / 1000);
       last = now; frame++;
-      if (lastPos && dt > 0) speed = speed * 0.7 + 0.3 * Math.hypot(pos.x - lastPos[0], pos.z - lastPos[1]) / dt;
+      // plus de 150 m/s d'une image à l'autre : une téléportation (livraison, réapparition), pas une vitesse
+      if (lastPos && dt > 0) { const v = Math.hypot(pos.x - lastPos[0], pos.z - lastPos[1]) / dt; speed = v > 150 ? 0 : speed * 0.7 + 0.3 * v; }
       lastPos = [pos.x, pos.z];
       react(now, pos);
       try { crowdTick(now, pos); } catch (e) { if (CROWD.fail++ < 3) console.warn('fusion: foule', e); }
+      clientsTick(now, pos);
       for (const P of POPS) {
         const d = Math.hypot(pos.x - P.c[0], pos.z - P.c[1]);
         if (P.state === 'on' || P.state === 'loading') { if (d > P.act + 120) deactivate(P); }
@@ -1428,6 +1517,8 @@
     // d'autres modules ajoutent leurs habitants (le personnel des banques, cafés, épiceries, armureries, hôpitaux)
     addPops(list) { let n = 0; for (const P of list || []) if (P && P.id && P.c && !POPS.some(q => q.id === P.id)) { POPS.push(P); n++; } return n; },
     get crowd() { return { max: CROWD_MAX, want: crowdWanted(), n: CROWD.people.length, active: CROWD.people.filter(p => !p.parked).length, fail: CROWD.fail }; },
+    client: clientApi,
+    get carHits() { return carHits; },
     get match() { return M ? { id: M.P.id, phase: M.phase, score: [M.score[-1], M.score[1]], left: Math.round(M.left * 10) / 10, touches: M.touchN, shots: [M.shots[-1], M.shots[1]], held: !!M.held, restart: M.restart ? M.restart.kind + ':' + M.restart.side : null, last: M.lastTouch, msg: M.msgT > M.time ? M.msg : '', time: Math.round(M.time * 10) / 10, log: M.log.slice(-25) } : null; },
     // pour les essais automatiques : comme si le joueur frappait ou tirait
     test: {

@@ -14,7 +14,8 @@
   const CARS_ON = QS.get('traffic') !== 'off';
   const WANT_Q = +QS.get('traffic') || 0;
   const KINDS = [['kia', 3], ['hatch', 3], ['taxi', 2], ['oldcar', 1.5], ['classic', 1], ['van', 2], ['pickup', 1.6], ['muscle', .8], ['sport', .35], ['nsx', .35], ['police', .4]];
-  const CITY = 13.9, ROAD = 22.2;
+  const CITY = 13.9, ROAD = 22.2;          // 50 km/h en ville, 80 km/h sur les ponts et les routes hors de la ville
+  const inCity = (x, z) => x > -300 && x < 110 && z > -300 && z < 300;      // la ville (fusion/world.js : CITY)
   const STOP = 13;                         // centre d'une voiture arrêtée : 13 m avant le centre du carrefour
   const ZEB0 = 7.6, ZEB1 = 10.6, SLINE = 11.2;   // passage piéton et ligne d'arrêt (distance au centre)
   const SIG = { G: 14, A: 3, AR: 2 };      // durées des feux (s)
@@ -78,7 +79,7 @@
       let prev = null;
       for (const [t, x, z] of s.pts) {
         const n = nodeAt(x, z);
-        if (prev && prev !== n) { const fast = s.len > 250; edge(prev, n, fast, s.hw); edge(n, prev, fast, s.hw); }
+        if (prev && prev !== n) { const fast = s.len > 250 && !inCity((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2); edge(prev, n, fast, s.hw); edge(n, prev, fast, s.hw); }
         prev = n;
       }
     }
@@ -683,27 +684,104 @@
     signal(nid) { const n = graph && (nid != null ? graph.nodes[nid] : graph.nodes.find(q => q.sig)); return n && n.sig ? { at: [Math.round(n.x), Math.round(n.z)], ns: sigPhase(n, 0), ew: sigPhase(n, 1), clock: +clock.toFixed(1) } : null; },
     // une place libre le long d'un trottoir près d'un point (pour livrer une voiture) : [x, z, cap] ou null
     curbSpot(px, pz, half, dmin, dmax) {
-      if (!graph || !D) return null;
-      half = half || 1; dmin = dmin || 6; dmax = dmax || 70;
+      const c = curbStops(px, pz, half, dmin, dmax, 1)[0];
+      return c ? [c.x, c.z, c.cap] : null;
+    },
+    // les arrêts possibles au bord du trottoir, du plus proche au plus loin (taxi : où s'arrêter, où le client attend)
+    curbStops(px, pz, half, dmin, dmax, max) { return curbStops(px, pz, half, dmin, dmax, max || 6); },
+    get segs() { return graph ? graph.segs.map(s => [s.x0, s.z0, s.x1, s.z1, s.hw].map(v => Math.round(v * 10) / 10)) : null; },
+    // la vitesse permise sur la route où l'on est (m/s) : 50 km/h en ville, 80 sur les ponts et les grandes routes
+    limitAt(x, z) {
+      if (!graph) return null;
       let best = null, bd = 1e9;
-      for (const s of graph.segs) {
-        if (s.len < 16) continue;
-        const ax = px - s.x0, az = pz - s.z0, al = ax * s.dx + az * s.dz, lat = ax * s.dz - az * s.dx;
-        const side = lat >= 0 ? 1 : -1, target = s.hw - half - .2;
-        if (target < 1) continue;
-        for (const off of [0, 7, -7, 14, -14, 21, -21, 28, -28]) {
-          const a = al + off; if (a < 6 || a > s.len - 6) continue;
-          const x = s.x0 + s.dx * a + s.dz * side * target, z = s.z0 + s.dz * a - s.dx * side * target;
-          const d = Math.hypot(x - px, z - pz);
-          if (d < dmin || d > dmax || d >= bd) continue;
-          let bad = false;
-          for (const n of graph.nodes) if (n.jct && Math.hypot(n.x - x, n.z - z) < SLINE + 4) { bad = true; break; }
-          if (!bad) for (const v of D.vehicles) if (Math.hypot(v.position.x - x, v.position.z - z) < 5.5) { bad = true; break; }
-          if (bad) continue;
-          bd = d; best = [Math.round(x * 100) / 100, Math.round(z * 100) / 100, side > 0 ? Math.atan2(s.dx, s.dz) : Math.atan2(-s.dx, -s.dz)];
-        }
+      for (const e of graph.edges) {
+        const ax = x - e.a.x, az = z - e.a.z, t = ax * e.dx + az * e.dz;
+        if (t < -3 || t > e.len + 3) continue;
+        const lat = Math.abs(ax * e.dz - az * e.dx);
+        if (lat > e.hw + 2 || lat >= bd) continue;
+        bd = lat; best = e;
       }
-      return best;
+      return best ? best.speed : null;
+    },
+    // a-t-on franchi la ligne d'arrêt d'un feu rouge en allant de (x0, z0) à (x1, z1) ?
+    ranRed(x0, z0, x1, z1) {
+      if (!graph) return false;
+      const mx = x1 - x0, mz = z1 - z0;
+      if (Math.hypot(mx, mz) < 0.02) return false;
+      const grp = Math.abs(mx) > Math.abs(mz) ? 1 : 0;
+      for (const n of graph.nodes) {
+        if (!n.sig) continue;
+        const d0 = Math.hypot(x0 - n.x, z0 - n.z), d1 = Math.hypot(x1 - n.x, z1 - n.z);
+        if (!(d0 > SLINE && d1 <= SLINE)) continue;
+        if ((grp ? Math.abs(z1 - n.z) : Math.abs(x1 - n.x)) > 8) continue;      // pas sur la route qui arrive au feu
+        if (sigPhase(n, grp) === 'R') { st.redRun = (st.redRun || 0) + 1; return true; }
+      }
+      return false;
+    },
+    // le réseau de routes d'un point (deux points du même réseau sont reliés par la route)
+    compOf(x, z) { const n = nearNode(x, z); return n ? comps()[n.id] : -1; },
+    // la longueur du trajet par les routes entre deux points (m), ou null s'ils ne sont pas reliés
+    route(x0, z0, x1, z1) {
+      const a = nearNode(x0, z0), b = nearNode(x1, z1);
+      if (!a || !b) return null;
+      const c = comps(); if (c[a.id] !== c[b.id]) return null;
+      const dist = new Array(graph.nodes.length).fill(Infinity), done = new Array(graph.nodes.length).fill(false);
+      dist[a.id] = 0;
+      for (;;) {
+        let u = -1;
+        for (let i = 0; i < dist.length; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+        if (u < 0 || u === b.id) break;
+        done[u] = true;
+        for (const e of graph.nodes[u].out) if (dist[u] + e.len < dist[e.b.id]) dist[e.b.id] = dist[u] + e.len;
+      }
+      if (dist[b.id] === Infinity) return null;
+      return dist[b.id] + Math.hypot(x0 - a.x, z0 - a.z) + Math.hypot(x1 - b.x, z1 - b.z);
     },
   };
+  function nearNode(x, z) {
+    if (!graph) return null;
+    let best = null, bd = 1e9;
+    for (const n of graph.nodes) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } }
+    return best;
+  }
+  function comps() {
+    if (graph.comp) return graph.comp;
+    const c = graph.comp = new Array(graph.nodes.length).fill(-1);
+    let k = 0;
+    for (const n of graph.nodes) {
+      if (c[n.id] >= 0) continue;
+      const q = [n]; c[n.id] = k;
+      while (q.length) { const m = q.pop(); for (const e of m.out) if (c[e.b.id] < 0) { c[e.b.id] = k; q.push(e.b); } }
+      k++;
+    }
+    return c;
+  }
+  // x, z, cap : la voiture garée le long du trottoir, dans le sens de la circulation ;
+  // wx, wz, face : quelqu'un qui attend sur le trottoir, juste à côté, tourné vers la rue
+  function curbStops(px, pz, half, dmin, dmax, max) {
+    if (!graph || !D) return [];
+    half = half || 1; dmin = dmin || 6; dmax = dmax || 70;
+    const out = [];
+    for (const s of graph.segs) {
+      if (s.len < 16) continue;
+      const ax = px - s.x0, az = pz - s.z0, al = ax * s.dx + az * s.dz, lat = ax * s.dz - az * s.dx;
+      const side = lat >= 0 ? 1 : -1, target = s.hw - half - .2;
+      if (target < 1) continue;
+      for (const off of [0, 7, -7, 14, -14, 21, -21, 28, -28]) {
+        const a = al + off; if (a < 6 || a > s.len - 6) continue;
+        const x = s.x0 + s.dx * a + s.dz * side * target, z = s.z0 + s.dz * a - s.dx * side * target;
+        const d = Math.hypot(x - px, z - pz);
+        if (d < dmin || d > dmax) continue;
+        let bad = false;
+        for (const n of graph.nodes) if (n.jct && Math.hypot(n.x - x, n.z - z) < SLINE + 4) { bad = true; break; }
+        if (!bad) for (const v of D.vehicles) if (Math.hypot(v.position.x - x, v.position.z - z) < 5.5) { bad = true; break; }
+        if (bad) continue;
+        const r = v => Math.round(v * 100) / 100, wl = s.hw + 1.3;
+        const wx = s.x0 + s.dx * a + s.dz * side * wl, wz = s.z0 + s.dz * a - s.dx * side * wl;
+        out.push({ x: r(x), z: r(z), cap: side > 0 ? Math.atan2(s.dx, s.dz) : Math.atan2(-s.dx, -s.dz), wx: r(wx), wz: r(wz), face: Math.atan2(x - wx, z - wz), d });
+      }
+    }
+    out.sort((p, q) => p.d - q.d);
+    return out.slice(0, max);
+  }
 })();

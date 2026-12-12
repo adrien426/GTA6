@@ -37,7 +37,8 @@
     // cars : les véhicules achetés (leur identifiant), garage : la voiture du garage du jeu déjà donnée
     // fuel : l'essence de tes véhicules (litres), can : le bidon que tu portes ('' , 'essence' ou 'gazole')
     // tune : la préparation de tes véhicules à l'atelier { c: peinture '#rrggbb', e: moteur, b: freins, t: pneus, g: boîte }
-    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, t: Date.now() };
+    // taxi : tes courses de taxi ou de VTC { n : nombre, earned : gagné, stars : total des étoiles, best : la plus chère }
+    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, taxi: {}, t: Date.now() };
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (d && typeof d === 'object') for (const k in s) if (d[k] != null && typeof d[k] === typeof s[k]) s[k] = d[k];
@@ -53,6 +54,7 @@
       if (!t || typeof t !== 'object') { delete s.tune[id]; continue; }
       s.tune[id] = { c: typeof t.c === 'string' && /^#[0-9a-f]{6}$/i.test(t.c) ? t.c.toLowerCase() : '', e: clamp(t.e | 0, 0, 3), b: clamp(t.b | 0, 0, 2), t: clamp(t.t | 0, 0, 2), g: clamp(t.g | 0, 0, 1) };
     }
+    { const x = s.taxi && typeof s.taxi === 'object' && !Array.isArray(s.taxi) ? s.taxi : {}; s.taxi = { n: Math.max(0, x.n | 0), earned: Math.max(0, +x.earned || 0), stars: Math.max(0, +x.stars || 0), best: Math.max(0, +x.best || 0) }; }
     if (!(s.cash >= 0)) s.cash = 0;
     if (!(s.bank >= 0)) s.bank = 0;
     return s;
@@ -1931,7 +1933,7 @@
     if (DELIV.on) return { name: '📦 Annuler la livraison', desc: 'En cours pour ' + DELIV.to.name, priceText: '', act: () => { stopDeliv('📦 Livraison annulée'); return 'close'; } };
     const o = deliveryOffer(b);
     if (!o) return null;
-    return { name: '📦 Travailler : livrer une commande', desc: 'Pour ' + o.to.name + ' (' + dist(o.to.d) + ') · ' + clock(o.limit) + ' · pourboire si tu es rapide', priceText: '+' + money(o.pay), act: () => startDeliv(b, o) };
+    return { name: '📦 Travailler : livrer une commande', desc: 'Pour ' + o.to.name + ' (' + dist(o.to.d) + ') · ' + clock(o.limit) + ' · pourboire si tu es rapide', priceText: '+' + money(o.pay), off: TX.on ? '🚕 Finis d’abord ton service de taxi (touche K)' : false, act: () => startDeliv(b, o) };
   }
   function openFood(b) {
     const items = MENUS[b.kind === 'cafe' ? 'cafe' : 'grocery'].map(it => ({
@@ -2317,6 +2319,22 @@
       return { name: nameOf(v), desc: st + fuel + ' · ' + (v._fwSale.lot ? v._fwSale.lot.name : 'ton garage'), priceText: '›', act: () => { setTimeout(() => openOwned(v), 30); return 'close'; } };
     });
     if (!mine.length) items.push({ name: 'Aucun véhicule pour l’instant', desc: 'Achète-en un à la concession, à la marina, à l’aéroclub ou à l’héliport', priceText: '', act: () => true });
+    // le métier de taxi / VTC : prendre ou finir le service
+    const car = D && D.car;
+    if (TX.on) items.unshift({ name: '🏁 Finir le service (' + TAXI.modeName[TX.mode] + ')', desc: TX.shift.n + ' course' + (TX.shift.n > 1 ? 's' : '') + ' · ' + money(TX.shift.earned) + ' gagnés' + (TX.ride && TX.ride.phase === 'ride' ? ' · le client descend sans payer' : ''), priceText: '', red: true, act: () => { taxiEnd(); return 'close'; } });
+    else if (car && car._fwCompany && !car.wrecked) items.unshift({ name: '🚕 Reprendre le service', desc: 'Taxi de la compagnie : elle garde 30 % des courses et paie l’essence', priceText: '›', act: () => { TX.offCar = null; taxiStart('company', car); return 'close'; } });
+    else if (car && vtcOk(car)) {
+      const own = keyOf(car) === 'taxi';
+      items.unshift({ name: own ? '🚕 Courses de taxi avec ton taxi' : '📱 Courses VTC avec ' + nameOf(car), desc: own ? 'Aucune commission · le central t’envoie des clients' : 'La plateforme garde 20 % · des clients t’attendent au bord du trottoir', priceText: '›', off: DELIV.on ? '📦 Finis d’abord ta livraison' : false, act: () => { taxiStart(own ? 'own' : 'vtc', car); return 'close'; } });
+    } else if (car && isRoad(car) && owns(car) && !(car.def && car.def.bike)) items.unshift({ name: '📱 Courses VTC', desc: 'La plateforme n’accepte que les voitures à 4 portes : citadine, compacte, berline, classique, taxi, camionnette, pick-up', priceText: '', off: 'Il faut une voiture à 4 portes', act: () => true });
+    // l'essence d'un taxi de la compagnie est à sa charge : en panne, elle t'apporte 10 L
+    if (car && car._fwCompany && !car.wrecked) {
+      const t = tankOf(car);
+      if (t && fuelOf(car) < t[0] * 0.5) {
+        const q = Math.min(CAN_L, t[0] - fuelOf(car)), fn = FUELS[t[1]].name;
+        items.splice(1, 0, { name: '⛽ La compagnie t’apporte ' + litres(q) + ' de ' + fn, desc: 'Dépannage de la compagnie de taxis · gratuit', priceText: '🚕', act: () => { setFuel(car, fuelOf(car) + q); sound('pay'); later(250, '⛽ La compagnie t’a apporté ' + litres(q) + ' de ' + fn); return 'close'; } });
+      }
+    }
     PANEL.open({ title: '🔑 Mes véhicules', sub: mine.length + ' véhicule' + (mine.length > 1 ? 's' : '') + ' · valeur ' + money(mine.reduce((a, v) => a + v._fwSale.price, 0)), color: '#263238', items, stay: true });
   }
   function openOwned(v) {
@@ -2483,7 +2501,7 @@
     // panne sèche : prévenu une fois par montée (qu'il se vide en roulant ou qu'il soit déjà vide)
     if (car._fwDry && !FU.dryWarn) {
       FU.dryWarn = 1; sound('no');
-      toast('⛽ Panne sèche ! ' + (owns(car) ? 'Touche K : le dépannage t’apporte 10 L, ou ' : '') + 'achète un bidon de 10 L dans une station (⛽ sur la carte)');
+      toast('⛽ Panne sèche ! ' + (owns(car) ? 'Touche K : le dépannage t’apporte 10 L, ou ' : car._fwCompany ? 'Touche K : la compagnie t’apporte 10 L, ou ' : '') + 'achète un bidon de 10 L dans une station (⛽ sur la carte)');
       if (!DELIV.on) gpsStation(car.position);
     } else if (!car._fwDry) FU.dryWarn = 0;
     if (l / t[0] < 0.12 && FU.warn < 1 && !car._fwDry) {
@@ -2542,17 +2560,18 @@
         note: 'Gare ton véhicule le long de la pompe, descends, puis reviens ici.', items: canItems().concat([{ name: 'Compris', priceText: '', act: () => 'close' }]), stay: true });
       return;
     }
-    const t = tankOf(v), f = FUELS[t[1]], l = fuelOf(v), room = Math.max(0, t[0] - l), busy = !!FU.fill;
-    const item = (q, name) => ({ name, desc: litres(q) + ' de ' + f.name + ' à ' + num(f.price) + ' $/L', price: Math.max(1, Math.round(q * f.price)),
+    const t = tankOf(v), f = FUELS[t[1]], l = fuelOf(v), room = Math.max(0, t[0] - l), busy = !!FU.fill, comp = !!v._fwCompany;
+    const item = (q, name) => ({ name, desc: litres(q) + ' de ' + f.name + (comp ? ' · carte carburant de la compagnie' : ' à ' + num(f.price) + ' $/L'),
+      price: comp ? null : Math.max(1, Math.round(q * f.price)), priceText: comp ? '🚕 payé' : undefined,
       off: busy ? 'Un plein est déjà en cours' : q < 0.5 ? 'Le réservoir est plein' : false, act: () => { startFill(v, p, q, f); return 'close'; } });
     const items = [item(room, 'Faire le plein')];
     for (const q of [5, 10, 20]) if (q < room - 1) items.push(item(q, '+' + q + ' L'));
-    PANEL.open({ title: head, sub: nameOf(v) + ' · ' + f.name + ' · réservoir ' + litres(l) + ' / ' + t[0] + ' L', color: KIND.fuel.color, items: items.concat(canItems()), stay: true });
+    PANEL.open({ title: head, sub: nameOf(v) + ' · ' + f.name + ' · réservoir ' + litres(l) + ' / ' + t[0] + ' L' + (comp ? ' · la compagnie de taxis paie' : ''), color: KIND.fuel.color, items: items.concat(canItems()), stay: true });
   }
   function startFill(v, p, q, f) {
-    const price = Math.max(1, Math.round(q * f.price));
-    if (!pay(price, 'le carburant')) return;
-    FU.fill = { v, p, total: q, done: 0, f, price };
+    const comp = !!v._fwCompany, price = comp ? 0 : Math.max(1, Math.round(q * f.price));
+    if (!comp && !pay(price, 'le carburant')) return;
+    FU.fill = { v, p, total: q, done: 0, f, price, comp };
   }
   function fillTick(dt) {
     const F0 = FU.fill, v = F0.v;
@@ -2560,15 +2579,15 @@
     if (!away) {
       const d = Math.min(F0.total - F0.done, FILL_RATE * dt);
       F0.done += d; setFuel(v, fuelOf(v) + d);
-      HUD.bar('⛽ ' + F0.f.name + ' : ' + litres(F0.done) + ' / ' + litres(F0.total) + ' · ' + money(F0.price), F0.done / Math.max(0.01, F0.total));
+      HUD.bar('⛽ ' + F0.f.name + ' : ' + litres(F0.done) + ' / ' + litres(F0.total) + ' · ' + (F0.comp ? 'carte de la compagnie' : money(F0.price)), F0.done / Math.max(0.01, F0.total));
     }
     if (!away && F0.done < F0.total - 1e-6) return;
     FU.fill = null; HUD.bar(null);
     if (away) {
-      const back = Math.round((F0.total - F0.done) * F0.f.price);
+      const back = F0.comp ? 0 : Math.round((F0.total - F0.done) * F0.f.price);
       if (back > 0) { S.cash += back; changed(back); }
       toast('⛽ Plein interrompu : ' + litres(F0.done) + ' servis' + (back > 0 ? ', ' + money(back) + ' remboursés' : ''));
-    } else { sound('cash'); toast('⛽ ' + nameOf(v) + ' : ' + litres(F0.done) + ' de ' + F0.f.name + ' (−' + money(F0.price) + ')'); }
+    } else { sound('cash'); toast('⛽ ' + nameOf(v) + ' : ' + litres(F0.done) + ' de ' + F0.f.name + (F0.comp ? ' (payé par la compagnie)' : ' (−' + money(F0.price) + ')')); }
   }
   // le bidon : touche F près d'un véhicule qui n'est pas plein
   const CAN_SPOT = { key: 'can', label: '🛢️ Verser le bidon dans le réservoir', r: 3.2, go: null };
@@ -2827,6 +2846,515 @@
     if (btn.hidden === show) btn.hidden = !show;
   }
 
+  /* ------------------------------------------------ un métier : chauffeur de taxi --------------- */
+  // La station de taxis de l'avenue (🚕 sur la carte) : deux taxis de la compagnie attendent le long du trottoir.
+  // Monter dans l'un d'eux, c'est prendre le service : la compagnie garde 30 % des courses et paie l'essence.
+  // Avec ta propre voiture : touche K, « Courses VTC » (la plateforme garde 20 %) ; avec ton propre taxi (à la
+  // concession) : aucune commission. Le central envoie une course : un client attend au bord du trottoir (GPS).
+  // Arrête-toi près de lui : il marche jusqu'à la portière arrière et monte. Le compteur tourne avec les mètres
+  // parcourus (tarif de nuit +25 %). Les chocs, les freinages brusques, les excès de vitesse, les feux rouges et les
+  // détours font baisser la note (étoiles) et le pourboire ; renverser quelqu'un ou être recherché par la police, et
+  // le client descend sans payer. À l'arrivée, arrête-toi le long du trottoir : il paie, descend et s'en va à pied.
+  const TAXI = {
+    bays: [[-4.8, 47.6], [-4.8, 55.2]], yaw: Math.PI,       // la station : file le long du trottoir ouest de l'avenue
+    box: [-8.62, 49.3],                                       // la borne d'appel
+    base: 40, rate: 0.6, night: 1.25, com: { company: 0.3, vtc: 0.2, own: 0 },
+    modeName: { company: 'taxi de la compagnie', vtc: 'VTC', own: 'ton taxi' },
+  };
+  const TX = { on: false, mode: '', car: null, ride: null, next: 0, fleet: [], made: false, fleetT: 0, shift: { n: 0, earned: 0 }, err: 0, offCar: null };
+  const starsTxt = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+  const nightNow = () => { const O = window.__fwOmega; return !!(O && O.period === 2); };
+  // comme les vraies plateformes : une voiture à 4 portes (pas de moto, de supercar à 2 places ni de monster truck)
+  const VTC_CARS = ['kia', 'hatch', 'oldcar', 'classic', 'taxi', 'van', 'pickup'];
+  const vtcOk = v => !!(v && isRoad(v) && owns(v) && !v.wrecked && VTC_CARS.indexOf(keyOf(v)) >= 0);
+  const taxiModeOf = v => !v ? '' : v._fwCompany ? 'company' : vtcOk(v) ? (keyOf(v) === 'taxi' ? 'own' : 'vtc') : '';
+  // les deux taxis de la compagnie, garés à la station (une fois le monde prêt)
+  async function taxiFleet() {
+    const K = window.__kitV, D = window.__kitDbg;
+    if (TX.made || !K || !K.xl || !D || !Array.isArray(D.vehicles)) return;
+    TX.made = true;
+    for (const [x, z] of TAXI.bays) {
+      try { TX.fleet.push(await taxiNew(x, z)); } catch (e) { console.warn('fusion eco: taxi de la compagnie', e); }
+    }
+  }
+  async function taxiNew(x, z) {
+    const K = window.__kitV, D = window.__kitDbg;
+    const car = await K.xl.create(scene, B.shadow, 'taxi', x, z, TAXI.yaw);
+    car.onCrash = dv => { if (D.car === car) { const a = D.cam; if (a) a.shake = Math.max(a.shake || 0, Math.min(1, dv / 15)); const g = player(); if (dv > 8 && g && g.crashHurt) g.crashHurt((dv - 8) * 4); } };
+    car.onExplode = () => { const g = player(); if (D.car === car && window.__press) { window.__press('KeyF'); if (g && g.crashHurt) g.crashHurt(150); } };
+    D.vehicles.push(car);
+    Object.assign(car, { _fwSeen: true, _fwCompany: true, _fwBay: [x, z] });
+    const t = tankOf(car); if (t) setFuel(car, t[0]);
+    return car;
+  }
+  // service fini : les taxis de la compagnie retournent à la station (quand on ne les voit plus de près)
+  function taxiReturn(pos) {
+    const D = window.__kitDbg;
+    TX.fleet.forEach((car, i) => {
+      const [x, z] = car._fwBay;
+      if (D.car === car || Math.hypot(car.position.x - x, car.position.z - z) < 1.5) return;
+      if (Math.hypot(pos.x - car.position.x, pos.z - car.position.z) < 80 || Math.hypot(pos.x - x, pos.z - z) < 80) return;
+      if (car.wrecked) {
+        if (car._fwRenew) return;
+        car._fwRenew = true;
+        taxiNew(x, z).then(n => { TX.fleet[i] = n; }).catch(e => console.warn('fusion eco: taxi de la compagnie', e));
+        return;
+      }
+      try { doorsShut(car); if (car.damage && car.damage.repair) car.damage.repair(); if (car.repair) car.repair(); car.teleport(x, z, TAXI.yaw); } catch (e) { console.warn('fusion eco: taxi', e); }
+      const t = tankOf(car); if (t) setFuel(car, t[0]);
+    });
+  }
+  // les endroits connus de la ville où l'on peut prendre ou déposer un client (sur les routes reliées à la station)
+  let TX_SPOTS = null;
+  function taxiSpots() {
+    if (TX_SPOTS) return TX_SPOTS;
+    const T = window.__fwTraffic;
+    if (!T || !T.compOf || T.compOf(TAXI.bays[0][0], TAXI.bays[0][1]) < 0) return [];
+    const home = T.compOf(TAXI.bays[0][0], TAXI.bays[0][1]), out = [];
+    const add = (name, x, z) => {
+      const st = TAXI_AT[name];
+      if (st) { if (!out.some(q => q.name === name) && T.compOf(st.x, st.z) === home) out.push({ name, x: st.x, z: st.z, stop: st }); return; }
+      if (!name || Math.hypot(x - TAXI.bays[0][0], z - TAXI.bays[0][1]) < 40 || out.some(q => Math.hypot(q.x - x, q.z - z) < 25)) return;
+      if (T.compOf(x, z) === home) out.push({ name, x, z });
+    };
+    for (const b of PLACES) if (b.du0 != null) { const p = doorPt(b); add(b.name, p[0], p[1]); }
+    for (const Lt of LOTS) if (Lt.b) add(Lt.name.split(' · ')[0], (Lt.b.r[0] + Lt.b.r[2]) / 2, (Lt.b.r[1] + Lt.b.r[3]) / 2);
+    for (const ic of (B.ar && B.ar.icons) || []) if (ic.name && !/Épave|Station de taxis/.test(ic.name)) add(ic.name, ic.x, ic.z);
+    return (TX_SPOTS = out);
+  }
+  // les arrêts dessinés à la main, là où il n'y a pas de trottoir : l'aéroport (son icône est au milieu de la piste)
+  // se dessert au bord du tarmac près de la tour de contrôle (piste z 255-285, tarmac x −260…−170 / z 210…255,
+  // tour x −210…−204 / z 200…206), à l'est du blindé et du char garés devant elle (x −190 et −205, z 216) ;
+  // l'aéroclub sur le tarmac devant la porte de son kiosque (porte au nord, z 214,5) ;
+  // le taxi roule vers l'est, le client attend côté passager
+  const TAXI_AT = {
+    'Aéroport': { x: -182, z: 211.2, cap: Math.PI / 2, wx: -182, wz: 208.7, face: 0, hand: true },
+    'Aéroclub': { x: -252.5, z: 217.8, cap: Math.PI / 2, wx: -252.5, wz: 215.3, face: 0, hand: true },
+  };
+  // un arrêt au bord du trottoir près d'un endroit : la voiture le long du trottoir, le client sur le trottoir, rien entre les deux
+  // (jamais sur une chaussée : l'entrée d'une rue sans feux, une place…)
+  let ROADS = null;
+  const onRoad = (x, z, m) => {
+    if (!ROADS) ROADS = ((B.ar && B.ar.roads) || []).map(r => [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])]);
+    return ROADS.some(r => x > r[0] - m && x < r[2] + m && z > r[1] - m && z < r[3] + m);
+  };
+  // le client a un vrai sol sous les pieds, et rien entre lui et la portière (lampadaire, muret, barrière…)
+  function stopClear(c) {
+    const pe = scene.getPhysicsEngine && scene.getPhysicsEngine();
+    if (!pe || !pe.raycast) return true;
+    const g = pe.raycast(new V(c.wx, 30, c.wz), new V(c.wx, -5, c.wz)), gy = g && g.hasHit ? g.hitPointWorld.y : null;
+    if (gy == null || gy < -0.3 || gy > 0.6) return false;               // sous un toit, dans l'eau…
+    for (const h of [0.5, 1.1]) { const r = pe.raycast(new V(c.wx, gy + h, c.wz), new V(c.x, gy + h, c.z)); if (r && r.hasHit) return false; }
+    for (const [ax, az] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) { const r = pe.raycast(new V(c.wx, gy + 1, c.wz), new V(c.wx + ax, gy + 1, c.wz + az)); if (r && r.hasHit) return false; }
+    return true;
+  }
+  function taxiStop(sp, avoid) {
+    const T = window.__fwTraffic;
+    if (!T || !T.curbStops) return null;
+    if (sp.stop) {
+      const c = sp.stop, D = window.__kitDbg;
+      if (avoid && Math.hypot(c.x - avoid.x, c.z - avoid.z) < 60) return null;
+      if (D && D.vehicles && D.vehicles.some(v => v !== D.car && !v.wrecked && Math.hypot(v.position.x - c.x, v.position.z - c.z) < 5.5)) return null;   // une voiture garée là
+      return stopClear(c) ? c : null;
+    }
+    for (const c of T.curbStops(sp.x, sp.z, 1.0, 0, 50, 10)) {
+      if (avoid && Math.hypot(c.x - avoid.x, c.z - avoid.z) < 60) continue;
+      if (TAXI.bays.some(([x, z]) => Math.hypot(c.x - x, c.z - z) < 14)) continue;
+      if (onRoad(c.wx, c.wz, 0.4) || !onRoad(c.x, c.z, 0)) continue;
+      if (stopClear(c)) return c;
+    }
+    return null;
+  }
+  // une course : un client à prendre (plutôt pas trop loin de toi) et une destination à plus de 220 m
+  function taxiPick(from) {
+    const T = window.__fwTraffic, spots = taxiSpots().slice();
+    if (!T || spots.length < 2) return null;
+    let pool = spots.filter(q => { const d = Math.hypot(q.x - from.x, q.z - from.z); return d > 110 && d < 650; });
+    if (!pool.length) pool = spots.filter(q => Math.hypot(q.x - from.x, q.z - from.z) > 60);
+    for (let k = 0; k < 8 && pool.length; k++) {
+      const a = pool.splice(Math.floor(Math.random() * pool.length), 1)[0], pick = taxiStop(a, null);
+      if (!pick) continue;
+      const to = spots.filter(q => q !== a && Math.hypot(q.x - a.x, q.z - a.z) > 220);
+      for (let j = 0; j < 8 && to.length; j++) {
+        const b = to.splice(Math.floor(Math.random() * to.length), 1)[0], drop = taxiStop(b, pick);
+        if (!drop) continue;
+        const len = T.route(pick.x, pick.z, drop.x, drop.z);
+        if (len && len >= 200) return { from: a, to: b, pick, drop, len };
+      }
+    }
+    return null;
+  }
+  const taxiFare = r => Math.round((TAXI.base + TAXI.rate * Math.min(r.odo, r.len * 1.6)) * (r.night ? TAXI.night : 1));
+  // la portière arrière, côté trottoir (le côté où se trouve le point donné)
+  // (le client se met juste derrière la portière arrière ouverte, quand le modèle en a une)
+  function taxiDoor(car, nx, nz) {
+    const yaw = car.yaw || 0, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const p = car.position, side = (nx - p.x) * rx + (nz - p.z) * rz >= 0 ? 1 : -1, off = (car.size ? car.size[0] / 2 : 0.95) + 0.45;
+    const rd = rearDoor(car, side), back = rd ? 0.15 - rd.fc : 0.55;
+    return { x: p.x + rx * side * off - fx * back, z: p.z + rz * side * off - fz * back, face: Math.atan2(-rx * side, -rz * side), side };
+  }
+  // la portière arrière d'un côté (+1 droite, −1 gauche) : la plus en arrière des portes de ce côté, s'il y en a deux
+  // (taxi, police) ; repère de la voiture : lat (vers la droite), up, fwd (vers l'avant)
+  function rearDoor(car, side) {
+    const key = side > 0 ? 'r' : 'l';
+    if (!car._fwRear) car._fwRear = {};
+    if (key in car._fwRear) return car._fwRear[key];
+    let res = null;
+    try {
+      const root = car.root, p = car.position, yaw = car.yaw || 0;
+      const f = [Math.sin(yaw), Math.cos(yaw)], r = [Math.cos(yaw), -Math.sin(yaw)];
+      const loc = q => [(q.x - p.x) * r[0] + (q.z - p.z) * r[1], q.y - p.y, (q.x - p.x) * f[0] + (q.z - p.z) * f[1]];
+      const list = [], seen = new Set();
+      if (root) {
+        for (const n of root.getChildTransformNodes(false)) if (/door/i.test(n.name) && n.getChildMeshes(false).length) { list.push(n); seen.add(n); }
+        for (const m of root.getChildMeshes(false)) {
+          if (!/door/i.test(m.name)) continue;
+          let q = m.parent, inside = false; while (q) { if (seen.has(q)) { inside = true; break; } q = q.parent; }
+          if (!inside) { list.push(m); seen.add(m); }
+        }
+      }
+      const mine = [];
+      for (const n of list) {
+        const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+        for (const m of [n].concat(n.getChildMeshes(false))) {
+          if (!m.getBoundingInfo || !m.getTotalVertices || !m.getTotalVertices()) continue;
+          for (const c of m.getBoundingInfo().boundingBox.vectorsWorld) { const l = loc(c); for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], l[k]); hi[k] = Math.max(hi[k], l[k]); } }
+        }
+        if (lo[0] > hi[0] || ((lo[0] + hi[0]) / 2) * side < 0.3) continue;
+        mine.push({ n, lo, hi });
+      }
+      if (mine.length >= 2) {
+        mine.sort((a, b) => a.lo[2] + a.hi[2] - b.lo[2] - b.hi[2]);
+        const d = mine[0], x = side > 0 ? d.hi[0] : d.lo[0], y = (d.lo[1] + d.hi[1]) / 2, n = d.n;
+        const q0 = n.rotationQuaternion ? n.rotationQuaternion.clone() : null;
+        if (n.parent && (!q0 || Math.abs(q0.w) > 0.999) && !n.rotation.y && !n.rotation.x && !n.rotation.z) {
+          res = { car, n, side, fc: (d.lo[2] + d.hi[2]) / 2, hingeC: [x, y, d.hi[2]], rearC: [x, y, d.lo[2]], pos0: n.position.clone(), q0, k: 0, want: 0, sign: 0, hp: null };
+        }
+      }
+    } catch (e) { res = null; }
+    car._fwRear[key] = res;
+    return res;
+  }
+  // repère de la voiture → monde → repère du parent de la portière
+  function doorToParent(d, c) {
+    const car = d.car, yaw = car.yaw || 0, p = car.position;
+    const w = new V(p.x + Math.cos(yaw) * c[0] + Math.sin(yaw) * c[2], p.y + c[1], p.z - Math.sin(yaw) * c[0] + Math.cos(yaw) * c[2]);
+    return V.TransformCoordinates(w, d.n.parent.getWorldMatrix().clone().invert());
+  }
+  const DOORS = [];
+  const inCarTree = (n, root) => { for (let q = n; q; q = q.parent) if (q === root) return true; return false; };
+  function doorPose(d, k) {
+    const e = k * k * (3 - 2 * k), a = d.sign * 1.15 * e, c = Math.cos(a), s = Math.sin(a), h = d.hp;
+    const dx = d.pos0.x - h.x, dz = d.pos0.z - h.z;
+    d.n.position.set(h.x + dx * c + dz * s, d.pos0.y, h.z - dx * s + dz * c);
+    const Q = window.__kitV && window.__kitV.Ce;
+    if (Q) d.n.rotationQuaternion = Q.RotationAxis(new V(0, 1, 0), a);
+    else d.n.rotation.y = a;
+  }
+  // ouvrir / fermer la portière arrière du côté donné ; false si le véhicule n'en a pas (ou si elle est arrachée)
+  function doorSet(car, side, open) {
+    const d = car && rearDoor(car, side);
+    if (!d || !d.n || d.n.isDisposed() || !inCarTree(d.n, car.root)) return false;
+    try {
+      if (!d.hp) {
+        if (d.k) return false;
+        d.hp = doorToParent(d, d.hingeC);
+        // dans quel sens tourner pour que le bord arrière parte vers l'extérieur (le parent peut être en miroir)
+        const rp = doorToParent(d, d.rearC), t = 0.3, dx = rp.x - d.hp.x, dz = rp.z - d.hp.z;
+        const moved = V.TransformCoordinates(new V(d.hp.x + dx * Math.cos(t) + dz * Math.sin(t), rp.y, d.hp.z - dx * Math.sin(t) + dz * Math.cos(t)), d.n.parent.getWorldMatrix());
+        const yaw = car.yaw || 0, lat = (moved.x - car.position.x) * Math.cos(yaw) - (moved.z - car.position.z) * Math.sin(yaw);
+        d.sign = Math.abs(lat) > Math.abs(d.rearC[0]) ? 1 : -1;
+      }
+    } catch (e) { return false; }
+    d.want = open ? 1 : 0;
+    if (DOORS.indexOf(d) < 0) DOORS.push(d);
+    return true;
+  }
+  function doorTick(dt) {
+    for (let i = DOORS.length - 1; i >= 0; i--) {
+      const d = DOORS[i];
+      if (!d.n || d.n.isDisposed() || !inCarTree(d.n, d.car.root)) { d.k = 0; DOORS.splice(i, 1); continue; }
+      if (d.k !== d.want) { d.k += Math.sign(d.want - d.k) * Math.min(Math.abs(d.want - d.k), dt / 0.5); doorPose(d, d.k); }
+      if (d.k === 0 && d.want === 0) DOORS.splice(i, 1);
+    }
+  }
+  // le lumineux TAXI du toit (taxis à enseigne séparée) : allumé quand le taxi est libre, éteint avec un client à bord
+  function roofLight(car, on) {
+    if (!car || !car.root || car.wrecked) return;
+    let R0 = car._fwRoof;
+    if (R0 === undefined) {
+      R0 = null;
+      try {
+        const m = car.root.getChildMeshes(false).find(q => /decal|roof|sign/i.test(q.name) && q.material && q.getTotalVertices && q.getTotalVertices() > 0);
+        if (m && 'emissiveColor' in m.material) { const mat = m.material.clone((m.material.name || 'taxi') + '_roofLight'); m.material = mat; R0 = { m, mat, on: null }; }
+      } catch (e) { R0 = null; }
+      car._fwRoof = R0;
+    }
+    if (!R0) return;
+    // de jour il se voit à peine, la nuit il brille
+    const O = window.__fwOmega, nk = O && typeof O.nightK === 'number' ? O.nightK : (O && O.period === 2 ? 1 : O && O.period === 1 ? 0.5 : 0);
+    const k = on ? 0.3 + 0.7 * nk : 0;
+    if (R0.on === on && Math.abs((R0.k || 0) - k) < 0.03) return;
+    R0.on = on; R0.k = k;
+    const mat = R0.mat;
+    if (!mat.emissiveTexture && mat.albedoTexture) mat.emissiveTexture = mat.albedoTexture;
+    mat.emissiveColor.set(k, k * 0.92, k * 0.62);
+  }
+  function roofTick() {
+    const busy = c => TX.on && TX.car === c && TX.ride && TX.ride.phase === 'ride';
+    for (const c of TX.fleet) roofLight(c, !busy(c));
+    if (TX.on && TX.mode === 'own') roofLight(TX.car, !busy(TX.car));
+    if (TX.lastOwn && TX.lastOwn !== TX.car) { roofLight(TX.lastOwn, false); TX.lastOwn = null; }
+    if (TX.on && TX.mode === 'own') TX.lastOwn = TX.car;
+    else if (TX.lastOwn) { roofLight(TX.lastOwn, false); TX.lastOwn = null; }
+  }
+  // une portière restée ouverte (véhicule réparé, ramené à la station) : fermée tout de suite
+  function doorsShut(car) {
+    for (const k of ['l', 'r']) {
+      const d = car && car._fwRear && car._fwRear[k];
+      if (d && d.hp && d.n && !d.n.isDisposed() && inCarTree(d.n, car.root)) { d.k = 0; d.want = 0; try { doorPose(d, 0); } catch (e) {} }
+    }
+  }
+  function taxiNote(r, k, msg) {
+    r.score = Math.max(0, r.score - k);
+    if (msg) { toast(msg); sound('no'); }
+  }
+  function taxiStart(mode, car, quiet) {
+    if (TX.on && TX.mode === mode && TX.car === car) return;
+    const wasOn = TX.on;
+    TX.on = true; TX.mode = mode; TX.car = car; TX.next = 5 + Math.random() * 4;
+    if (!wasOn) TX.shift = { n: 0, earned: 0 };
+    if (quiet) return;
+    sound('pay');
+    if (mode === 'company') toast('🚕 Tu prends le service avec le taxi de la compagnie : elle garde 30 % des courses et paie l’essence');
+    else if (mode === 'own') toast('🚕 En service avec ton taxi : aucune commission, l’essence est pour toi');
+    else toast('📱 Appli VTC : en service avec ' + nameOf(car) + ' (la plateforme garde 20 %)');
+    setTimeout(() => { if (TX.on && !TX.ride) toast('📞 Le central t’envoie une course dans un instant… (finir le service : touche K)'); }, 3200);
+  }
+  function taxiEnd(msg) {
+    if (!TX.on) return;
+    TX.offCar = (window.__kitDbg && window.__kitDbg.car) || null;
+    taxiDrop(null);
+    const sh = TX.shift;
+    TX.on = false; TX.mode = ''; TX.car = null; HUD.job(null);
+    if (msg !== null) toast(msg || ('🏁 Service terminé : ' + sh.n + ' course' + (sh.n > 1 ? 's' : '') + ' · ' + money(sh.earned) + ' gagnés'));
+  }
+  // le client s'en va (fin de course, course annulée) ; out : il descend de la voiture
+  function taxiDrop(msg, out) {
+    const r = TX.ride, L0 = window.__fwLife;
+    TX.ride = null;
+    HUD.job(null);
+    try { const M = window.__fwMap, w = M && M.waypoint; if (w && r && (Math.hypot(w.x - r.pick.x, w.z - r.pick.z) < 1 || Math.hypot(w.x - r.drop.x, w.z - r.drop.z) < 1)) M.setWaypoint(null); } catch (e) {}
+    if (r && r.id && L0 && L0.client) {
+      const car = TX.car, st = L0.client.state(r.id);
+      if (st && st.hidden && car && out !== false) {
+        const d = taxiDoor(car, r.drop ? r.drop.wx : car.position.x + 10, r.drop ? r.drop.wz : car.position.z);
+        if (doorSet(car, d.side, true)) setTimeout(() => { try { doorSet(car, d.side, false); } catch (e) {} }, 1400);
+        L0.client.show(r.id, d.x, d.z, d.face);
+      }
+      if (st && st.hidden && out === false) L0.client.remove(r.id); else L0.client.leave(r.id);
+    }
+    if (r) r.dead = true;
+    TX.next = 6 + Math.random() * 6;
+    if (msg) toast(msg);
+  }
+  function taxiPay(r) {
+    const fare = taxiFare(r), com = Math.round(fare * (TAXI.com[TX.mode] || 0));
+    if (r.t > r.expect * 1.8 + 30) taxiNote(r, 1, null);
+    const stars = clamp(Math.round(r.score), 1, 5);
+    const tip = stars >= 5 ? Math.round(fare * 0.2) : stars === 4 ? Math.round(fare * 0.1) : 0;
+    const net = fare - com + tip;
+    earn(net);
+    S.taxi.n++; S.taxi.earned += net; S.taxi.stars += stars; S.taxi.best = Math.max(S.taxi.best, fare); dirty = true;
+    TX.shift.n++; TX.shift.earned += net;
+    TX.last = { fare, com, tip, stars, net, to: r.to.name };
+    const what = stars <= 2 ? (r.t > r.expect * 1.8 + 30 ? ' · « Quel détour ! »' : ' · « Plus jamais avec vous ! »') : stars === 5 ? ' · « Merci, parfait ! »' : '';
+    later(250, '🚕 Course terminée : ' + money(fare) + (com ? ' (' + (TX.mode === 'vtc' ? 'plateforme' : 'compagnie') + ' −' + money(com) + ')' : '') + (tip ? ' · pourboire +' + money(tip) : '') + ' · ' + starsTxt(stars) + what);
+  }
+  function taxiTick(dt, pos, hud) {
+    const D = window.__kitDbg, L0 = window.__fwLife, T = window.__fwTraffic;
+    if (!D || !L0 || !L0.client || !T || !T.curbStops) return;
+    if (!TX.made && (TX.fleetT += dt) > 4) taxiFleet();
+    const car = D.car || null, mode = taxiModeOf(car);
+    if (!car) TX.offCar = null;
+    // monter dans un taxi de la compagnie, c'est prendre le service ; dans ton taxi ou ta voiture, on garde le service en cours
+    // (service fini à bord : il ne reprend qu'en remontant, ou avec la touche K)
+    if (car && mode === 'company' && TX.offCar !== car && (!TX.on || TX.car !== car)) taxiStart('company', car, TX.on && TX.mode === 'company');
+    else if (car && TX.on && TX.car !== car && mode && mode !== 'company' && TX.mode !== 'company') taxiStart(mode, car, true);
+    if (!TX.on) { taxiReturn(pos); return; }
+    const inCar = !!car && car === TX.car, r = TX.ride, w = wanted();
+    if (inCar) taxiHook(car);
+    // loin du taxi de la compagnie à pied : le service s'arrête
+    if (!car && TX.mode === 'company' && TX.car && Math.hypot(pos.x - TX.car.position.x, pos.z - TX.car.position.z) > 150) { taxiEnd('🚕 Service terminé : la compagnie récupère son taxi'); return; }
+    if (TX.car && TX.car.wrecked) {
+      const pen = TX.mode === 'company' ? charge(500) : 0;
+      taxiDrop(null, true);
+      taxiEnd(TX.mode === 'company' ? '💥 Taxi détruit : la compagnie te retient ' + money(pen) + ' et arrête ton service' : '💥 Ta voiture est détruite : service terminé');
+      return;
+    }
+    // pas de course en route : le central en envoie une (si tu es dans le bon véhicule et pas recherché)
+    if (!r) {
+      if (DELIV.on) return;                                              // une livraison en cours : elle d'abord
+      if (!inCar) { HUD.job('🚕 Service en pause : remonte dans ' + (TX.mode === 'company' ? 'le taxi' : nameOf(TX.car))); return; }
+      if (w > 0) { HUD.job('🚕 En service · pas de course tant que la police te recherche', true); return; }
+      HUD.job('🚕 En service · ' + TAXI.modeName[TX.mode] + ' · le central cherche un client…');
+      if ((TX.next -= dt) > 0) return;
+      const pk = taxiPick(car.position);
+      if (!pk) { TX.next = 5; return; }
+      const nr = TX.ride = Object.assign(pk, { id: null, phase: 'spawn', t: 0, limit: 50 + (T.route(car.position.x, car.position.z, pk.pick.x, pk.pick.z) || 400) / 7, odo: 0, score: 5, expect: pk.len / 10 + 25, night: false, stopT: 0, prev: null, lastV: 0, harshT: 0, cool: { harsh: 0, speed: 0, red: 0, bump: 0 }, speedT: 0, hits: L0.carHits, wantsOut: false });
+      L0.client.spawn(pk.pick.wx, pk.pick.wz, pk.pick.face).then(id => {
+        if (TX.ride !== nr || nr.dead) { L0.client.remove(id); return; }
+        nr.id = id; nr.phase = 'wait';
+        try { if (window.__fwMap) window.__fwMap.setWaypoint({ x: pk.pick.x, z: pk.pick.z }); } catch (e) {}
+        sound('pay');
+        toast('📞 Course : un client t’attend devant ' + pk.from.name + ' (à ' + dist(Math.hypot(pk.pick.x - car.position.x, pk.pick.z - car.position.z)) + ') · GPS');
+      }).catch(e => { if (TX.err++ < 3) console.warn('fusion eco: client', e); if (TX.ride === nr) { TX.ride = null; TX.next = 8; } });
+      return;
+    }
+    if (r.phase === 'spawn') return;
+    const cs = L0.client.state(r.id);
+    if (!cs) { taxiDrop(null); return; }
+    const aboard = r.phase === 'ride';
+    // le client renversé, frappé ou effrayé (il n'attend plus) : course perdue
+    if (!aboard && !cs.fixed) { taxiDrop('😱 Le client s’est enfui : course perdue'); return; }
+    if (!aboard && w > 0) { taxiDrop('📞 Course annulée : la police te recherche'); return; }
+    // descendre du véhicule avec le client à bord : il part sans payer (sauf si on est arrivé)
+    if (aboard && !inCar) {
+      if (Math.hypot(TX.car.position.x - r.drop.x, TX.car.position.z - r.drop.z) < 16 && !r.wantsOut) { taxiPay(r); taxiDrop(null); }
+      else taxiDrop('😠 Le client descend sans payer');
+      return;
+    }
+    if (!inCar) { HUD.job('🚕 Service en pause : remonte dans ' + (TX.mode === 'company' ? 'le taxi' : nameOf(TX.car))); return; }
+    const p = car.position, v = Math.abs(car.speed || 0);
+    r.t += dt;
+    if (r.phase === 'wait' || r.phase === 'board') {
+      const dc = Math.hypot(p.x - cs.at[0], p.z - cs.at[2]);
+      r.limit -= dt;
+      if (r.limit <= 0 && r.phase === 'wait') { taxiDrop('⌛ Trop tard : le client a pris un autre taxi'); sound('no'); return; }
+      if (r.phase === 'wait') {
+        if (dc < 40) L0.client.face(r.id, Math.atan2(p.x - cs.at[0], p.z - cs.at[2]));    // il te regarde arriver
+        if (dc < 12 && v < 0.8) {
+          const d = taxiDoor(car, cs.at[0], cs.at[2]);
+          r.phase = 'board'; r.at = { x: p.x, z: p.z }; r.door = d; r.dOpen = false;
+          L0.client.walkTo(r.id, d.x, d.z, d.face, 1.45);
+        }
+        HUD.job('🚕 Client : ' + r.from.name + ' · ' + dist(dc) + ' · ' + clock(r.limit), r.limit < 20);
+        if (hud && !hud.hint && dc < 25 && dc >= 12) hud.hint = '🚕 Arrête-toi tout près du client pour qu’il monte';
+        return;
+      }
+      // il marche jusqu'à la portière : si le taxi repart, il s'arrête et attend
+      if (Math.hypot(p.x - r.at.x, p.z - r.at.z) > 1.2) { if (r.dOpen) doorSet(car, r.door.side, false); L0.client.walkTo(r.id, r.pick.wx, r.pick.wz, r.pick.face, 1.35); r.phase = 'wait'; return; }
+      HUD.job('🚕 Le client monte…');
+      if (!r.dOpen && Math.hypot(cs.at[0] - r.door.x, cs.at[2] - r.door.z) < 1.4) { r.dOpen = true; doorSet(car, r.door.side, true); }
+      if (cs.arrived) {
+        L0.client.hide(r.id);
+        { const sd = r.door.side; setTimeout(() => { try { doorSet(car, sd, false); } catch (e) {} }, 350); }
+        r.phase = 'ride'; r.t = 0; r.prev = { x: p.x, z: p.z }; r.lastV = v; r.night = nightNow(); r.hits = L0.carHits;
+        try { if (window.__fwMap) window.__fwMap.setWaypoint({ x: r.drop.x, z: r.drop.z }); } catch (e) {}
+        if (TX.mode === 'company') { const t = tankOf(car); if (t) setFuel(car, t[0]); }
+        sound('pay');
+        toast('🚕 Le client monte : « ' + r.to.name + ', s’il vous plaît ! » · ' + dist(r.len) + (r.night ? ' · tarif de nuit' : ''));
+      }
+      return;
+    }
+    // la course : le compteur, la façon de conduire
+    const step = r.prev ? Math.hypot(p.x - r.prev.x, p.z - r.prev.z) : 0;
+    if (step < 30) r.odo += step;
+    for (const k in r.cool) r.cool[k] = Math.max(0, r.cool[k] - dt);
+    if (r.prev && step < 30 && T.ranRed && T.ranRed(r.prev.x, r.prev.z, p.x, p.z) && !r.cool.red) { r.cool.red = 4; taxiNote(r, 1, '🚦 Le client : « C’était rouge ! »'); }
+    r.prev = { x: p.x, z: p.z };
+    const acc = dt > 0 ? (v - r.lastV) / dt : 0; r.lastV = v;
+    r.harshT = Math.abs(acc) > 8 ? r.harshT + dt : 0;
+    if (r.harshT > 0.25 && !r.cool.harsh) { r.cool.harsh = 5; taxiNote(r, 0.25, acc < 0 ? '😬 Le client : « Doucement avec les freins ! »' : '😬 Le client : « Doucement ! »'); }
+    const lim = T.limitAt ? T.limitAt(p.x, p.z) : null;
+    r.speedT = lim && v > lim * 1.25 + 1.4 ? r.speedT + dt : 0;
+    if (r.speedT > 3 && !r.cool.speed) { r.cool.speed = 10; taxiNote(r, 0.5, '🐢 Le client : « Moins vite, s’il vous plaît ! » (' + Math.round(lim * 3.6) + ' km/h ici)'); }
+    if (L0.carHits > r.hits) { r.hits = L0.carHits; if (!r.wantsOut) { r.wantsOut = true; taxiNote(r, 2, '😱 Le client : « Vous avez renversé quelqu’un ! Arrêtez-vous, je descends ! »'); } }
+    if (w > 0 && !r.wantsOut) { r.wantsOut = true; toast('😱 Le client : « La police ! Arrêtez-vous, je descends ! »'); sound('no'); }
+    const dd = Math.hypot(p.x - r.drop.x, p.z - r.drop.z);
+    r.stopT = v < 0.8 ? r.stopT + dt : 0;
+    if (r.wantsOut && r.stopT > 0.6) { taxiDrop('😠 Le client descend sans payer'); return; }
+    if (dd < 15 && r.stopT > 0.5) {
+      taxiPay(r);
+      const d = taxiDoor(car, r.drop.wx, r.drop.wz);
+      doorSet(car, d.side, true);
+      L0.client.show(r.id, d.x, d.z, d.face);
+      L0.client.walkTo(r.id, r.drop.wx, r.drop.wz, null, 1.35);
+      setTimeout(() => { try { doorSet(car, d.side, false); } catch (e) {} }, 1500);
+      const id = r.id;
+      setTimeout(() => { try { L0.client.leave(id); } catch (e) {} }, 2600);
+      r.id = null; taxiDrop(null);
+      return;
+    }
+    const fare = taxiFare(r), st = clamp(Math.round(r.score), 1, 5);
+    HUD.job('🚕 → ' + r.to.name + ' · ' + dist(dd) + ' · ' + money(fare) + ' · ' + starsTxt(st), r.wantsOut);
+    if (hud && !hud.hint && dd < 40 && dd >= 15) hud.hint = '🚕 Arrête-toi le long du trottoir pour déposer le client';
+  }
+  // les chocs pendant la course (le véhicule prévient le jeu à chaque choc)
+  function taxiCrash(car, dv) {
+    const r = TX.ride;
+    if (!TX.on || car !== TX.car || !r || r.phase !== 'ride' || dv < 4 || r.cool.bump) return;
+    r.cool.bump = 1.2;
+    if (dv >= 13) { if (!r.wantsOut) { r.wantsOut = true; taxiNote(r, 2, '😱 Le client : « Vous êtes fou ! Arrêtez-vous, je descends ! »'); } }
+    else if (dv >= 7) taxiNote(r, 1, '😠 Le client : « Attention ! »');
+    else taxiNote(r, 0.5, '😣 Le client : « Aïe ! »');
+  }
+  function taxiHook(car) {
+    if (!car || car._fwTaxiHook) return;
+    car._fwTaxiHook = true;
+    const prev = car.onCrash;
+    car.onCrash = function (dv) { try { if (prev) prev.call(this, dv); } finally { try { taxiCrash(car, dv); } catch (e) {} } };
+  }
+  // la station : la borne d'appel (F) et les chiffres
+  function openTaxiStand() {
+    const n = S.taxi.n, avg = n ? S.taxi.stars / n : 0, items = [];
+    if (TX.on) items.push({ name: '🏁 Finir le service', desc: TX.shift.n + ' course' + (TX.shift.n > 1 ? 's' : '') + ' pendant ce service · ' + money(TX.shift.earned), priceText: '', act: () => { taxiEnd(); return 'close'; } });
+    else {
+      const free = TX.fleet.find(c => !c.wrecked && Math.hypot(c.position.x - c._fwBay[0], c.position.z - c._fwBay[1]) < 3);
+      items.push({ name: '🚕 Prendre le service', desc: free ? 'Monte dans le premier taxi de la file : la compagnie garde 30 % des courses et paie l’essence' : 'Les taxis de la compagnie sont tous sortis : reviens plus tard', priceText: '›', off: free ? false : 'Aucun taxi libre', act: () => { toast('🚕 Monte dans le taxi (F près de la portière) : le service commence'); try { if (window.__fwMap) window.__fwMap.setWaypoint({ x: free.position.x, z: free.position.z }); } catch (e) {} return 'close'; } });
+    }
+    items.push({ name: '💲 Tarif', desc: 'Prise en charge ' + money(TAXI.base) + ' + ' + money(TAXI.rate * 1000) + ' le km · de nuit +25 %', priceText: '', act: () => true });
+    items.push({ name: '⭐ Tes courses', desc: n ? n + ' course' + (n > 1 ? 's' : '') + ' · note moyenne ' + avg.toFixed(1).replace('.', ',') + ' ★ · ' + money(S.taxi.earned) + ' gagnés · record ' + money(S.taxi.best) : 'Aucune course pour l’instant', priceText: '', act: () => true });
+    items.push({ name: '📱 Avec ta voiture (VTC)', desc: 'Dans ta voiture à 4 portes : touche K, « Courses VTC » · la plateforme garde 20 %', priceText: '', act: () => true });
+    items.push({ name: '🚖 Ton propre taxi', desc: 'À la concession (' + money(VPRICE.taxi) + ') : aucune commission', priceText: '', act: () => true });
+    PANEL.open({ title: '🚕 Station de taxis · Avenue', sub: 'Compagnie TAXIS PALM · 24 h/24 · conduis en douceur pour le pourboire', color: '#f9a825', items, stay: true });
+  }
+  // la borne, le panneau TAXIS et le marquage jaune de la file (trottoir ouest de l'avenue)
+  function taxiBuild() {
+    const [bx, bz] = TAXI.box, cl = 'nw', y0 = 0.15;
+    const b = { id: 'taxi-station', kind: 'taxi', name: 'Station de taxis', r: [bx - 0.4, bz - 0.4, bx + 0.4, bz + 0.4], door: 'e', edge: -6, cl, h: 2 };
+    setupPlace(b);
+    // le panneau TAXIS en tête de station, lisible des deux sens
+    addCyl(cl, MAT.frame, -8.55, y0, 44.4, 3.25, 0.045, 0.045, 10, { col: true });
+    const sign = signTex('TAXIS', '#1565c0', '#ffffff', { w: 512, h: 240, frame: '#ffffff' });
+    addBox(cl, MAT.frame, -8.98, 2.62, 44.37, -8.12, 3.06, 44.43, { t: 1 });
+    addPlane(cl, sgn(sign), -8.55, 2.84, 44.44, [0, 0, 1], 0.82, 0.4, sign);
+    addPlane(cl, sgn(sign), -8.55, 2.84, 44.36, [0, 0, -1], 0.82, 0.4, sign);
+    // la borne d'appel : un poteau, un boîtier jaune et son écran
+    addBox(cl, MAT.frame, bx - 0.06, y0, bz - 0.06, bx + 0.06, y0 + 1.05, bz + 0.06, { t: 1, col: true });
+    addBox(cl, MAT.yellow, bx - 0.14, y0 + 1.0, bz - 0.24, bx + 0.14, y0 + 1.62, bz + 0.24, { t: 1, col: true });
+    const box = signTex('🚕 TAXIS', '#14171a', '#ffd54f', { w: 360, h: 300, sub: 'Station de l’Avenue · 24 h/24' });
+    addPlane(cl, sgn(box), bx + 0.145, y0 + 1.31, bz, [1, 0, 0], 0.42, 0.36, box);
+    // la file : bordure jaune continue côté trottoir, pointillés côté chaussée, et « TAXIS » peint à l'entrée de la file
+    // et entre les deux places (là où on le voit, pas sous les voitures)
+    const Y = 0.018, z0 = TAXI.bays[0][1] - 3.6, z1 = TAXI.bays[1][1] + 5;
+    addBox(cl, MAT.yellow, -5.98, 0, z0, -5.83, Y, z1, { t: 1, skip: 'b' });
+    for (let z = z0; z < z1 - 0.1; z += 1.2) addBox(cl, MAT.yellow, -3.66, 0, z, -3.52, Y, Math.min(z1, z + 0.6), { t: 1, skip: 'b' });
+    for (const z of [z0, z1 - 0.15]) addBox(cl, MAT.yellow, -5.98, 0, z, -3.52, Y, z + 0.15, { t: 1, skip: 'b' });
+    if (!MAT.taxiPaint) {
+      MAT.taxiPaint = pbr('taxiPaint', { tex: canvasTex('taxiPaint', 512, 128, (c, W, H) => {
+        c.clearRect(0, 0, W, H); c.fillStyle = '#f2c200'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.font = '900 104px system-ui, sans-serif'; c.fillText('TAXIS', W / 2, H * 0.54);
+      }, { alpha: true }), rough: 0.6 });
+      MAT.taxiPaint.useAlphaFromAlbedoTexture = true; MAT.taxiPaint.transparencyMode = 1; MAT.taxiPaint.alphaCutOff = 0.4; MAT.taxiPaint.ecNoShadow = true;
+    }
+    for (const z of [(TAXI.bays[0][1] + TAXI.bays[1][1]) / 2, z1 - 0.95]) addPlane(cl, MAT.taxiPaint, TAXI.bays[0][0] + 0.05, Y + 0.004, z, [0, 1, 0], 3.2, 0.8, [0, 0, 1, 1], [0, 0, -1]);
+    spot(b, 'desk', 1.0, 0, '🚕 Station de taxis : prendre le service', openTaxiStand, 1.3);
+    b.spots[0].x = bx + 1.0; b.spots[0].z = bz;
+    B.ar.icons.push({ x: -8, z: 51, label: '🚕', color: '#f9a825', name: 'Station de taxis' });
+    return b;
+  }
+
   /* ------------------------------------------------ hôpital après une mort ---------------------- */
   let wasDead = false, deadAt = null;
   function deathTick(g) {
@@ -2838,6 +3366,7 @@
         if (S.bag > 0) { later(800, '💸 Le butin est perdu : ' + money(S.bag)); S.bag = 0; S.bagFrom = ''; changed(0); }
         cancelJobs('dead'); chaseMax = 0;
         if (DELIV.on) { stopDeliv(null); later(1600, '📦 Livraison perdue'); }
+        if (TX.on) { try { taxiEnd(null); } catch (e) {} later(2200, '🚕 Service de taxi terminé'); }
       }
       return;
     }
@@ -2891,6 +3420,8 @@
     try { vehTick(dt, pos); } catch (e) { if (vehErr++ < 3) console.warn('fusion eco: véhicules', e); }
     try { fuelTick(dt); } catch (e) { if (fuelErr++ < 3) console.warn('fusion eco: essence', e); }
     try { tuneTick(hud); } catch (e) { if (TU.err++ < 3) console.warn('fusion eco: atelier', e); }
+    try { taxiTick(dt, pos, hud); } catch (e) { if (TX.err++ < 3) console.warn('fusion eco: taxi', e); }
+    try { doorTick(dt); roofTick(); } catch (e) { if (TX.err++ < 3) console.warn('fusion eco: portière', e); }
     keysSync(dt);
     // portes des coffres
     for (const b of PLACES) {
@@ -2962,6 +3493,7 @@
       ALL = PLACES.slice();
       for (const L of LOTS) if (L.b) ALL.push(L.b);
       STREET_ATMS.forEach((a, i) => { try { ALL.push(streetAtm(i, a[0], a[1], a[2])); } catch (e) { console.warn('fusion eco: atm', e); } });
+      try { const tb = taxiBuild(); if (tb) ALL.push(tb); } catch (e) { console.warn('fusion eco: taxis', e); }
       for (const A of PAGES) A.tex.update();
       console.log('fusion eco: atlas ' + PAGES.map(A => (A.y + A.row) + ' / ' + A.H + ' px').join(' + '));
       for (const s of ALL) for (const sp of s.spots) LABELS.add(sp.label);
@@ -3003,6 +3535,7 @@
         later(12500, '🗺️ Banques, cafés, épiceries, armureries, hôpitaux : ' + (PHONE ? 'touche la mini-carte' : 'touche M') + ' pour la carte');
         later(16000, '📦 Besoin d’argent ? Livre des commandes depuis un café ou une épicerie');
         later(20000, '🔑 Voitures, bateaux, avions : achète-les à la concession, à la marina ou à l’aéroclub (touche K : tes véhicules)');
+        later(24000, '🚕 Un autre métier : chauffeur de taxi, à la station de l’avenue (🚕 sur la carte)');
       }
       console.log('fusion eco: ' + PLACES.length + ' lieux, ' + made.length + ' maillages');
     } catch (e) { console.warn('fusion eco', e); }
@@ -3071,6 +3604,38 @@
         return r;
       },
       station: (x, z) => { const st = nearestStation(x, z); return st ? { id: st.b.id, d: Math.round(st.d) } : null; },
+      // le taxi
+      taxi() {
+        const r = TX.ride, L0 = window.__fwLife, cs = r && r.id && L0 && L0.client ? L0.client.state(r.id) : null, rd = v => Math.round(v * 10) / 10;
+        return {
+          on: TX.on, mode: TX.mode, car: TX.car ? keyOf(TX.car) : null, company: !!(TX.car && TX.car._fwCompany), next: rd(TX.next), shift: Object.assign({}, TX.shift), saved: Object.assign({}, S.taxi), last: TX.last || null,
+          fleet: TX.fleet.map(c => ({ at: [rd(c.position.x), rd(c.position.z)], bay: c._fwBay, wrecked: !!c.wrecked, yaw: rd(c.yaw || 0) })),
+          ride: r ? { phase: r.phase, id: r.id, from: r.from.name, to: r.to.name, pick: [r.pick.x, r.pick.z, r.pick.cap], wait: [rd(r.pick.wx), rd(r.pick.wz)], drop: [r.drop.x, r.drop.z, r.drop.cap], len: Math.round(r.len), odo: Math.round(r.odo), score: r.score, fare: taxiFare(r), limit: Math.round(r.limit), wantsOut: r.wantsOut, bump: Math.round(r.cool.bump * 100) / 100, client: cs } : null,
+          spots: taxiSpots().length,
+        };
+      },
+      taxiStart(mode) { const D = window.__kitDbg, car = D && D.car; if (!car) return false; taxiStart(mode || taxiModeOf(car) || 'vtc', car); return true; },
+      taxiEnd() { taxiEnd(); return TX.on; },
+      taxiNow() { TX.next = 0; return true; },
+      taxiPick(x, z) { const p = taxiPick({ x, z }); return p ? { from: p.from.name, to: p.to.name, pick: [p.pick.x, p.pick.z], drop: [p.drop.x, p.drop.z], len: Math.round(p.len) } : null; },
+      taxiStand() { openTaxiStand(); return PANEL.state; },
+      taxiCrash(dv) { if (!TX.car) return false; taxiCrash(TX.car, dv); return TX.ride ? TX.ride.score : null; },
+      taxiLimit(s) { if (TX.ride) TX.ride.limit = s; return true; },
+      taxiDrop() { taxiDrop(null); return !TX.ride; },
+      taxiDoors() {
+        const car = TX.car || (window.__kitDbg && window.__kitDbg.car); if (!car) return null;
+        const o = {};
+        for (const side of [-1, 1]) {
+          const d = rearDoor(car, side);
+          if (!d) { o[side] = null; continue; }
+          const bb = d.n.getHierarchyBoundingVectors(true), c = bb.min.add(bb.max).scale(0.5), yaw = car.yaw || 0;
+          o[side] = { name: d.n.name, k: Math.round(d.k * 100) / 100, sign: d.sign, fc: Math.round(d.fc * 100) / 100, lat: Math.round(((c.x - car.position.x) * Math.cos(yaw) - (c.z - car.position.z) * Math.sin(yaw)) * 100) / 100, fwd: Math.round(((c.x - car.position.x) * Math.sin(yaw) + (c.z - car.position.z) * Math.cos(yaw)) * 100) / 100 };
+        }
+        return o;
+      },
+      taxiRoof() { return TX.fleet.map(c => (c._fwRoof ? { on: c._fwRoof.on, mesh: c._fwRoof.m.name, emi: c._fwRoof.mat.emissiveColor.r } : null)); },
+      taxiDoorSet(side, open) { const car = TX.car || (window.__kitDbg && window.__kitDbg.car); return doorSet(car, side, open); },
+      taxiStops: () => taxiSpots().map(sp => { const c = taxiStop(sp, null); return c ? { name: sp.name, pick: [c.x, c.z], wait: [c.wx, c.wz], hand: !!c.hand } : { name: sp.name, none: true }; }),
     },
   };
 })();

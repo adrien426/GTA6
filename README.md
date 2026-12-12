@@ -1,6 +1,6 @@
 # 🎮 GTA6
 
-Un jeu en monde ouvert en 3D, jouable directement dans le navigateur, avec notre propre ville. On peut conduire des voitures et des motos, piloter des bateaux, des avions et un hélicoptère. Il y a des banques, des cafés, des épiceries, des armureries, des pharmacies, un hôtel, des stations-service, une concession, un atelier de préparation (peinture, moteur, freins, pneus, boîte), un hôpital, la police et l'armée. Tous nos jeux sont dans la ville : FC27, Fusion Fighters, Néo Cité, Palmera, Port Ardent, la Base Omega…
+Un jeu en monde ouvert en 3D, jouable directement dans le navigateur, avec notre propre ville. On peut conduire des voitures et des motos, piloter des bateaux, des avions et un hélicoptère. Il y a des banques, des cafés, des épiceries, des armureries, des pharmacies, un hôtel, des stations-service, une concession, un atelier de préparation (peinture, moteur, freins, pneus, boîte), une station de taxis (le métier de chauffeur : clients en 3D, compteur, note et pourboire), un hôpital, la police et l'armée. Tous nos jeux sont dans la ville : FC27, Fusion Fighters, Néo Cité, Palmera, Port Ardent, la Base Omega…
 
 **▶ Jouer : https://adrien426.github.io/GTA6/**
 
@@ -69,6 +69,7 @@ node tools/probe_v14.js v14 8841    # pharmacies, hôtel, concession, marina, a�
 node tools/probe_v15.js v15 8851    # stations-service et essence
 node tools/probe_v16.js v16 8862    # Atelier CHROME : peinture, moteur, freins, pneus, boîte
 node tools/probe_net.js net1 8880   # réseau fragile : fichiers redemandés, rechargement automatique
+node tools/probe_v17.js v17 8890    # taxi : station, flotte, client 3D, compteur, note, paiement, VTC
 ```
 
 Sur téléphone, le jeu télécharge environ 600 fichiers. Un fichier qui n'arrive pas (coupure du réseau, serveur occupé) est redemandé jusqu'à 3 fois. Si le chargement échoue quand même, la page se recharge une fois toute seule, puis un bouton « Recharger » s'affiche.
