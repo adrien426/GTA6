@@ -68,4 +68,7 @@ node tools/probe_final.js           # tour complet avec captures
 node tools/probe_v14.js v14 8841    # pharmacies, hôtel, concession, marina, aéroclub, héliport
 node tools/probe_v15.js v15 8851    # stations-service et essence
 node tools/probe_v16.js v16 8862    # Atelier CHROME : peinture, moteur, freins, pneus, boîte
+node tools/probe_net.js net1 8880   # réseau fragile : fichiers redemandés, rechargement automatique
 ```
+
+Sur téléphone, le jeu télécharge environ 600 fichiers. Un fichier qui n'arrive pas (coupure du réseau, serveur occupé) est redemandé jusqu'à 3 fois. Si le chargement échoue quand même, la page se recharge une fois toute seule, puis un bouton « Recharger » s'affiche.

@@ -4,6 +4,65 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Monde Fusion</title>
+  <script>
+    /* Réseau fragile (téléphone, wifi qui coupe) : le jeu télécharge environ 600 fichiers. Un fichier qui n'arrive pas
+       (coupure, serveur occupé) est redemandé jusqu'à 3 fois, de plus en plus tard, au lieu de bloquer le chargement.
+       Un fichier absent (404) n'est pas redemandé : le jeu sait quoi faire. Si le chargement échoue quand même, la page
+       se recharge une fois toute seule ; la fois suivante, un bouton « Recharger » s'affiche. */
+    (() => {
+      const F = window.fetch;
+      if (!F || window.__net) return;
+      const N = window.__net = { retries: 0, fails: 0, last: '', error: '' };
+      const ASSET = /\.(json|glb|gltf|bin|png|jpe?g|webp|ktx2?|env|dds|mp3|ogg|wav|wasm|js|txt)([?#]|$)/i;
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      window.fetch = async function (input, init) {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input && input.url;
+        const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+        let same = false;
+        try { same = new URL(url, location.href).origin === location.origin; } catch (e) {}
+        if (!url || method !== 'GET' || !same || !ASSET.test(url)) return F.call(window, input, init);
+        let last = null;
+        for (let i = 0; i < 4; i++) {
+          if (i) { N.retries++; N.last = String(url); await wait(400 * 2 ** i + Math.random() * 400); }
+          try {
+            const r = await F.call(window, input, init);
+            if (r.status >= 500 || r.status === 408 || r.status === 429) { last = new Error('HTTP ' + r.status + ' : ' + url); continue; }
+            if (!r.ok) return r;
+            const buf = await r.arrayBuffer();         // le fichier entier : une coupure pendant la lecture se rattrape aussi
+            const out = new Response(buf, { status: r.status, statusText: r.statusText, headers: r.headers });
+            try { Object.defineProperty(out, 'url', { value: r.url }); } catch (e) {}
+            return out;
+          } catch (e) { last = e; if (init && init.signal && init.signal.aborted) throw e; }
+        }
+        N.fails++;
+        throw last;
+      };
+      const KEY = 'fw-reload';
+      function watch() {
+        const t = document.getElementById('load-text');
+        if (!t) return;
+        let done = false;
+        new MutationObserver(() => {
+          if (done || !/^Erreur/.test(t.textContent || '')) return;
+          done = true; N.error = t.textContent;
+          console.warn('chargement : ' + N.error);
+          let at = 0;
+          try { at = +sessionStorage.getItem(KEY) || 0; } catch (e) {}
+          if (Date.now() - at > 120000) {
+            try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+            t.textContent = 'Un fichier n’est pas arrivé (réseau). Nouvel essai…';
+            setTimeout(() => location.reload(), 1500);
+            return;
+          }
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'reload'; b.textContent = '↻ Recharger';
+          b.addEventListener('click', () => location.reload());
+          t.after(b);
+        }).observe(t, { childList: true, characterData: true, subtree: true });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
+    })();
+  </script>
   <script src="fusion/worlds.js"></script>
   <script src="fusion/world.js"></script>
   <script src="fusion/life.js"></script>
@@ -32,6 +91,8 @@
     #hud #xray svg { width: 24px; height: 68px; }
     #hud #xray ol { font-size: 9.5px; font-weight: 600; gap: 0; padding-left: 13px; line-height: 1.25; }
     #hud #hitinfo { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; top: calc(50% + 32px); }
+    /* le chargement a échoué deux fois : un bouton pour recharger */
+    #loading .reload { margin-top: 14px; padding: 10px 22px; border: 0; border-radius: 999px; font: 600 16px system-ui, sans-serif; color: #0b1220; background: linear-gradient(90deg, #4fc3f7, #a78bfa); cursor: pointer; }
   </style>
 </head>
 <body>
