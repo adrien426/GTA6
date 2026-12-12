@@ -313,9 +313,14 @@ const check = (name, ok, info) => { log((ok ? 'OK   ' : 'FAIL ') + name, info ==
       const sv = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('fw-eco')).taxi; } catch (e) { return null; } });
       check('taxi stats saved', sv && sv.n === 2 && sv.earned === A.gain + B.gain, sv);
       // les clients partis disparaissent une fois loin
-      await leaveCar(); await tp(-4, 300); await W(2000);
+      // loin (> 160 m) de l'endroit où le dernier client est descendu : le joueur y est encore
+      await leaveCar();
+      const here = await page.evaluate(() => { const p = __game.player.position; return [p.x, p.z]; });
+      const away = [[-4, 300], [-4, -150], [-4, -250], [-150, 4], [80, -260]].find(p => Math.hypot(p[0] - here[0], p[1] - here[1]) > 160) || [-4, -250];
+      await tp(away[0], away[1]);
+      await until(() => __fwLife.client.count === 0, null, 8000);
       const cl = await page.evaluate(() => __fwLife.client.count);
-      check('former clients are removed once far away', cl === 0, cl);
+      check('former clients are removed once far away', cl === 0, { cl, here: here.map(Math.round), away });
     } catch (e) { check('taxi', false, String(e).slice(0, 400)); }
     await page.evaluate(() => __fwEco.test.close()).catch(() => null);
   }
