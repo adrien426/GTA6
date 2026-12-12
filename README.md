@@ -1,51 +1,63 @@
-# GTA6
+# 🎮 GTA6
 
-Un jeu en monde ouvert en 3D qui marche dans le navigateur, avec notre propre ville. On peut conduire des voitures et des motos, piloter des bateaux, des avions et un hélicoptère. Il y a des banques, des cafés, des épiceries, des armureries, un hôpital, la police et l'armée. Tous nos jeux sont dans la ville : FC27, Fusion Fighters, Néo Cité, Palmera, Port Ardent, la Base Omega…
+Un jeu en monde ouvert en 3D, jouable directement dans le navigateur, avec notre propre ville. On peut conduire des voitures et des motos, piloter des bateaux, des avions et un hélicoptère. Il y a des banques, des cafés, des épiceries, des armureries, des pharmacies, un hôtel, des stations-service, une concession, un atelier de préparation (peinture, moteur, freins, pneus, boîte), un hôpital, la police et l'armée. Tous nos jeux sont dans la ville : FC27, Fusion Fighters, Néo Cité, Palmera, Port Ardent, la Base Omega…
 
-## Jouer
+**▶ Jouer : https://adrien426.github.io/GTA6/**
 
-- **Version officielle** (branche `main`) : https://adrien426.github.io/GTA6/
-- **Aperçus des branches en cours** : https://adrien426.github.io/GTA6/preview/
-  - Chaque branche a son lien : `https://adrien426.github.io/GTA6/preview/<branche>/`
+## Versions en ligne
 
-## Comment on travaille
+| Branche | Adresse |
+| --- | --- |
+| `main` | https://adrien426.github.io/GTA6/ |
+| toute autre branche | `https://adrien426.github.io/GTA6/preview/<branche>/` |
+| liste des previews | https://adrien426.github.io/GTA6/preview/ |
 
-1. On ne modifie jamais `main` directement : chaque nouveauté se fait sur une branche.
-2. À chaque `git push`, le workflow **Pages** (onglet *Actions*) publie la branche sous `/preview/<branche>/`. Le lien marche une à trois minutes après l'envoi.
-3. Quand l'aperçu est bon, on met la branche dans `main`. Le lien officiel se met à jour, on supprime la branche et son aperçu disparaît tout seul.
+Dans l'adresse d'une preview, le nom de la branche est écrit en minuscules et les caractères spéciaux deviennent des `-`.
+Par exemple, `feature/taxi` donne `preview/feature-taxi/`.
 
-Deux règles pour les aperçus :
+Le workflow **Pages** (`.github/workflows/pages.yml`) se lance à chaque push :
 
-- Les caractères spéciaux du nom de la branche (comme `/`) deviennent des tirets dans le lien.
-- Il y a au plus 2 aperçus en ligne, et les plus anciens partent : le jeu pèse environ 230 Mo et un site GitHub Pages ne doit pas dépasser 1 Go.
+1. Il copie le jeu (le dossier `game/`) sur la branche `gh-pages`. Pour `main`, il le met à la racine. Pour une autre branche, il le met dans `preview/<branche>/`.
+2. Il attend que GitHub Pages ait mis la version en ligne. Le lien est dans le résumé du run (onglet *Actions*).
+3. Quand une branche est supprimée, sa preview est effacée.
 
-### Réglage à faire une seule fois
+Le jeu pèse environ 230 Mo et un site GitHub Pages ne doit pas dépasser 1 Go. Il y a donc au plus 2 previews en ligne : à chaque nouvelle, la plus ancienne est effacée.
 
-Ouvre **Settings → Pages → Build and deployment**, puis règle :
+La façon de travailler :
 
-- **Source** : *Deploy from a branch*
-- **Branch** : `gh-pages`, dossier `/ (root)`
+1. Chaque demande est faite sur une nouvelle branche.
+2. Le push de la branche crée une preview à tester.
+3. Quand la preview est validée, la branche est fusionnée dans `main`, ce qui met à jour le site principal.
 
-Clique sur **Save**.
+### Réglage unique de GitHub Pages
 
-## Dossiers
+*Settings → Pages → Build and deployment → Source : **Deploy from a branch** → Branch : **gh-pages** / **(root)** → Save*
 
-- `game/` : le jeu, publié tel quel, sans compilation.
-  - `index.html` : la page d'entrée.
-  - `fusion/` : les modules du monde : ville, habitants, économie, circulation, conduite, ciel et météo…
-  - `assets/` : le moteur 3D (Babylon.js).
-  - `kj/`, `models/`, `palmera/`, `fc27/`… : les modèles 3D.
-- `tools/` : des tests automatiques dans un vrai navigateur (Playwright).
-- `.github/` : le workflow de publication sur GitHub Pages.
+Tant que Pages publie `main`, le site principal fonctionne (grâce au `index.html` de la racine, qui ouvre `game/`) mais les previews ne sont pas en ligne. Le résumé du run le signale.
 
-## Tester sur son ordinateur
+## Contenu du dépôt
+
+| Fichier | Rôle |
+| --- | --- |
+| `game/index.html` | la page d'entrée du jeu, publiée telle quelle, sans compilation |
+| `game/fusion/` | les modules du monde : ville, habitants, économie, circulation, conduite, ciel et météo… |
+| `game/assets/`, `game/lib/` | le moteur 3D (Babylon.js) |
+| `game/kj/`, `game/models/`, `game/palmera/`, `game/fc27/`… | les modèles 3D de nos jeux |
+| `index.html` | ouvre `game/` (sert seulement si Pages publie `main` telle quelle) |
+| `tools/pages.py` | publication sur `gh-pages`, utilisée par GitHub Actions |
+| `tools/probe_*.js`, `tools/qa_world.js` | tests automatiques dans un vrai navigateur (Playwright) |
+| `.github/workflows/pages.yml` | déploiement automatique (site principal et previews) |
+
+La branche `gh-pages` est générée automatiquement. Ne la modifie pas à la main.
+
+## Lancer le jeu en local
 
 ```sh
 cd game
-python3 -m http.server 8000
+python3 -m http.server 8000        # puis ouvrir http://localhost:8000/
 ```
 
-Puis ouvre http://localhost:8000/ dans le navigateur.
+Les commandes du jeu (clavier, souris, manette) sont dans l'aide du menu.
 
 Les tests ont besoin de Node.js et de Playwright. Ils mettent leurs captures dans `qa/`, que git ignore.
 
@@ -53,4 +65,7 @@ Les tests ont besoin de Node.js et de Playwright. Ils mettent leurs captures dan
 node tools/probe_eco.js eco1 8825   # l'économie : banques, magasins, hôpital, braquages
 node tools/qa_world.js              # tour du monde : repères, lieux, ponts, sol
 node tools/probe_final.js           # tour complet avec captures
+node tools/probe_v14.js v14 8841    # pharmacies, hôtel, concession, marina, aéroclub, héliport
+node tools/probe_v15.js v15 8851    # stations-service et essence
+node tools/probe_v16.js v16 8862    # Atelier CHROME : peinture, moteur, freins, pneus, boîte
 ```

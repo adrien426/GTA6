@@ -1,8 +1,8 @@
-# Publie le jeu sur GitHub Pages, à chaque envoi (push) :
-#   - main                → https://adrien426.github.io/GTA6/                    (le lien officiel)
-#   - toute autre branche → https://adrien426.github.io/GTA6/preview/<branche>/  (un aperçu)
-# Quand une branche est supprimée, son aperçu disparaît. La liste des aperçus : https://adrien426.github.io/GTA6/preview/
-# Réglage à faire une seule fois : Settings → Pages → Source « Deploy from a branch » → branche gh-pages, dossier / (root).
+# Publication du jeu sur GitHub Pages (branche gh-pages)
+#   push sur main             -> https://adrien426.github.io/GTA6/
+#   push sur une autre branche -> https://adrien426.github.io/GTA6/preview/<branche>/
+#   branche supprimée          -> sa preview est effacée
+# Réglage unique du dépôt : Settings → Pages → Deploy from a branch → gh-pages / (root)
 name: Pages
 
 on:
@@ -12,36 +12,42 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write   # écrire la branche gh-pages
+  pages: read       # vérifier le réglage de GitHub Pages
+
+concurrency:
+  group: pages-${{ github.event_name == 'delete' && 'delete' || github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  publier:
+  deploy:
     if: github.event_name != 'delete'
+    name: ${{ github.ref_name == github.event.repository.default_branch && 'Version principale' || 'Preview' }}
     runs-on: ubuntu-latest
-    concurrency:
-      group: pages-${{ github.ref_name }}
-      cancel-in-progress: true
+    timeout-minutes: 30
+    environment:
+      name: ${{ github.ref_name == github.event.repository.default_branch && 'production' || 'preview' }}
+      url: ${{ steps.pages.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Publier sur GitHub Pages
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          BRANCH: ${{ github.ref_name }}
-        run: bash .github/scripts/pages.sh publish "$BRANCH" game
+      - uses: actions/checkout@v5
 
-  retirer:
-    if: github.event_name == 'delete' && github.event.ref_type == 'branch'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Retirer l'aperçu de la branche supprimée
+      - name: Publier sur GitHub Pages
+        id: pages
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          BRANCH: ${{ github.event.ref }}
-        run: bash .github/scripts/pages.sh remove "$BRANCH"
+        run: python3 tools/pages.py deploy --branch "$GITHUB_REF_NAME" --sha "$GITHUB_SHA"
+
+  cleanup:
+    if: github.event_name == 'delete' && github.event.ref_type == 'branch'
+    name: Nettoyage des previews
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Effacer les previews des branches supprimées
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 tools/pages.py prune
