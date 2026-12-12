@@ -35,7 +35,8 @@
   try { FRESH = !localStorage.getItem(KEY); } catch (e) {}
   const S = (() => {
     // cars : les véhicules achetés (leur identifiant), garage : la voiture du garage du jeu déjà donnée
-    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, t: Date.now() };
+    // fuel : l'essence de tes véhicules (litres), can : le bidon que tu portes ('' , 'essence' ou 'gazole')
+    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', t: Date.now() };
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (d && typeof d === 'object') for (const k in s) if (d[k] != null && typeof d[k] === typeof s[k]) s[k] = d[k];
@@ -43,6 +44,8 @@
     if (!Array.isArray(s.sup)) s.sup = [];
     if (!Array.isArray(s.loan)) s.loan = [];
     if (!Array.isArray(s.cars)) s.cars = [];
+    if (!s.fuel || typeof s.fuel !== 'object' || Array.isArray(s.fuel)) s.fuel = {};
+    if (s.can !== 'essence' && s.can !== 'gazole') s.can = '';
     if (!(s.cash >= 0)) s.cash = 0;
     if (!(s.bank >= 0)) s.bank = 0;
     return s;
@@ -175,6 +178,9 @@
     '#eco-sleep{position:fixed;inset:0;z-index:60;background:#000;opacity:0;pointer-events:none;transition:opacity .9s;display:flex;align-items:center;justify-content:center;color:#e8c46a;font:800 26px system-ui,sans-serif;text-align:center;padding:20px}' +
     '#eco-sleep.on{opacity:1;pointer-events:auto}' +
     '#eco-keys{position:fixed;left:12px;top:34px;z-index:12;width:40px;height:40px;border-radius:50%;border:0;padding:0;background:#0d1117cc;color:#fff;font-size:18px;line-height:40px;cursor:pointer;box-shadow:0 2px 8px #0007;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+    '#eco-fuel{display:flex;align-items:center;gap:6px;margin-top:4px;font:700 11px system-ui,sans-serif;letter-spacing:.05em}#eco-fuel[hidden]{display:none}' +
+    '#eco-fuel .tank{width:90px;height:7px;border-radius:4px;background:#fff3;overflow:hidden}#eco-fuel .tank div{height:100%;width:50%;transition:width .4s}' +
+    '#eco-fuel em{font-style:normal;min-width:40px;text-align:right}#eco-fuel.low span,#eco-fuel.low em{color:#ff8a80;animation:ecoBlink 1s steps(2) infinite}@keyframes ecoBlink{50%{opacity:.3}}' +
     '#eco-keys[hidden]{display:none}#eco-keys:focus-visible{outline:2px solid #8fe39a;outline-offset:2px}';
   const HUD = (() => {
     let el = null, cashEl, bankEl, bagEl, jobEl, dEl, dT = 0, last = { c: -1, b: -1, g: -1 };
@@ -839,7 +845,7 @@
 
   /* ------------------------------------------------ les enseignes (un seul atlas) --------------- */
   const ATL = { W: 2048, H: 2048, x: 0, y: 0, row: 0, tex: null, ctx: null, mat: null };
-  const PAGES = [];                                // les pages de l'atlas : la première, puis des pages 2048 x 1024 au besoin
+  const PAGES = [];                                // les pages de l'atlas : la première, puis des pages 2048 x 1024 (et 2048 x 512) au besoin
   function atlasPage(name, W, H) {
     const A = { W, H, x: 0, y: 0, row: 0 };
     A.tex = new B.zo('ec_' + name + 'T', { width: W, height: H }, scene, true);
@@ -857,7 +863,7 @@
     w = Math.min(w, ATL.W);
     let A = PAGES.find(P => fitsIn(P, w, h));
     if (!A) {
-      if (PAGES.length < 5) { A = atlasPage('signs' + (PAGES.length + 1), 2048, Math.max(1024, h)); PAGES.push(A); }
+      if (PAGES.length < 6) { A = atlasPage('signs' + (PAGES.length + 1), 2048, Math.max(PAGES.length >= 3 ? 512 : 1024, h)); PAGES.push(A); }
       else A = PAGES[PAGES.length - 1];
     }
     if (A.x + w > A.W) { A.x = 0; A.y += A.row + 4; A.row = 0; }
@@ -935,6 +941,10 @@
     // la grande route, à l'ouest, côté sud (entrées au nord)
     { id: 'pharmacie-ouest', kind: 'pharmacy', name: 'Pharmacie de l’Ouest', r: [-238, -26, -222, -12], door: 'n', edge: -9, h: 7.6, style: 'plaster', cl: 'w' },
     { id: 'hotel', kind: 'hotel', name: 'Grand Hôtel', r: [-292, -44, -252, -12], door: 'n', edge: -9, h: 31, style: 'stone', cl: 'w' },
+    // les stations-service ÉNERGIA : la boutique au fond, le parvis et les pompes sous l'auvent jusqu'au trottoir
+    { id: 'station-nord', kind: 'fuel', name: 'Station ÉNERGIA Avenue Nord', r: [-44, 182, -33, 196], door: 'e', edge: -9, h: 4.8, style: 'white', cl: 'nw' },
+    { id: 'station-ouest', kind: 'fuel', name: 'Station ÉNERGIA de l’Ouest', r: [-194, -44, -180, -33], door: 'n', edge: -9, h: 4.8, style: 'white', cl: 'w' },
+    { id: 'station-sud', kind: 'fuel', name: 'Station ÉNERGIA Palm Key', r: [79, -188.5, 93, -177.5], door: 'n', edge: -153.5, h: 4.8, style: 'white', cl: 'se' },
   ];
   // distributeurs de billets dans la rue (en plus de ceux des banques et des épiceries)
   // (sur le bord extérieur des trottoirs : avenue x = ±6..9, grande route z = 6..9)
@@ -942,7 +952,7 @@
   const KIND = {
     bank: { icon: '🏦', color: '#1565c0' }, cafe: { icon: '☕', color: '#6d4c41' }, grocery: { icon: '🛒', color: '#2e7d32' },
     guns: { icon: '🔫', color: '#6d4c41' }, hospital: { icon: '🏥', color: '#c62828' }, pharmacy: { icon: '💊', color: '#2e7d32' },
-    hotel: { icon: '🛏️', color: '#6d4c41' },
+    hotel: { icon: '🛏️', color: '#6d4c41' }, fuel: { icon: '⛽', color: '#e65100' },
   };
   const FLOOR = 0.15, T = 0.3;
   function setupPlace(b) {
@@ -1021,7 +1031,7 @@
     b.H0 = H0;
     const ST = STY[b.style], ext = ST.plain, int = o.int || MAT.inWall;
     // parvis (au niveau du trottoir) et sol intérieur
-    lbox(b, MAT.pave, -0.6, 0, -b.P, U + 0.6, FLOOR, 0, { t: 2, col: true, skip: 'b' });
+    if (!o.noApron) lbox(b, MAT.pave, -0.6, 0, -b.P, U + 0.6, FLOOR, 0, { t: 2, col: true, skip: 'b' });
     lbox(b, o.floor || MAT.tile, 0, 0, 0, U, b.F, D, { t: o.floorT || 2.4, col: true, skip: 'b' });
     // façade : porte et vitrines
     b.doorH = o.doorH || 2.9;
@@ -1169,7 +1179,7 @@
     staff(b, b.diner ? KIT('pnj_femme') : PAL('pnj_blond'), U / 2, D - 2.3, U / 2, 1, b.diner ? 1.72 : 1.75);
     spot(b, 'counter', U / 2, cw0 - 0.75, '☕ ' + b.name + ' : commander', () => openFood(b));
   }
-  function groceryInside(b) {
+  function groceryInside(b, open) {
     const U = b.U, D = b.D;
     // rayons
     for (let w = 4.6; w < D - 2.6; w += 2.6) {
@@ -1185,7 +1195,7 @@
     lbox(b, MAT.shelfP, U - 0.9, b.F + 0.9, 1.2, U - T, b.F + 2.4, 3.6, { t: [2, 2] });
     lplane(b, sgn(OPEN_UV), U / 2, 2.9, T + 0.02, 'b', 3.2, 0.8, OPEN_UV);
     staff(b, PAL('pnj_pull'), U - 1.45, 2.45, U - 4, 2.45, 1.76);
-    spot(b, 'till', U - 3.55, 2.45, '🛒 ' + b.name + ' : caisse', () => openFood(b));
+    spot(b, 'till', U - 3.55, 2.45, (open ? '⛽ ' : '🛒 ') + b.name + ' : caisse', () => (open || openFood)(b));
     atm(b, T + 0.3, 1.6, 'r', 'Distributeur de billets');
   }
   function gunInside(b) {
@@ -1445,6 +1455,65 @@
     staff(b, PAL('pnj_pull'), b.du1 + 1.4, -1.5, b.du1 + 1.4, -6, 1.78);
   }
 
+  /* --- la station-service : parvis en béton, auvent sur poteaux, deux îlots de deux pompes, totem des prix --- */
+  function stationFront(b) {
+    const cur = CUR; CUR = null;
+    const U = b.U, D = b.D, P = b.P, F = FLOOR, mid = U / 2;
+    b.fu0 = -11; b.fu1 = U + 11;
+    // le parvis jusqu'au trottoir, et de chaque côté de la boutique (avec trois places de stationnement)
+    lbox(b, MAT.forecourt, b.fu0, 0, -P, b.fu1, F, 0, { t: 4, col: true, skip: 'b' });
+    lbox(b, MAT.forecourt, b.fu0, 0, 0, -0.02, F, D + 1, { t: 4, col: true, skip: 'b' });
+    lbox(b, MAT.forecourt, U + 0.02, 0, 0, b.fu1, F, D + 1, { t: 4, col: true, skip: 'b' });
+    for (let k = 0; k <= 3; k++) { const u = U + 1.4 + k * 2.6; lbox(b, MAT.paint, u - 0.06, F, 0.6, u + 0.06, F + 0.012, 5.4, { uv: [0, 0, 1, 1], skip: 'b' }); }
+    // l'auvent : toit blanc, bandeau à la marque tout autour, dalles lumineuses dessous
+    const wc = -P + 10.5, c0 = mid - 10, c1 = mid + 10, w0 = wc - 5.5, w1 = wc + 5.5, y0 = 5.0, y1 = 5.85, ym = (y0 + y1) / 2;
+    lbox(b, MAT.canopy, c0, y0, w0, c1, y1, w1, { t: 2, col: true });
+    lplane(b, sgn(FASCIA_UV), mid, ym, w0 - 0.012, 'f', c1 - c0, y1 - y0, FASCIA_UV);
+    lplane(b, sgn(FASCIA_UV), mid, ym, w1 + 0.012, 'b', c1 - c0, y1 - y0, FASCIA_UV);
+    lplane(b, sgn(FASCIA2_UV), c0 - 0.012, ym, wc, 'l', w1 - w0, y1 - y0, FASCIA2_UV);
+    lplane(b, sgn(FASCIA2_UV), c1 + 0.012, ym, wc, 'r', w1 - w0, y1 - y0, FASCIA2_UV);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+      const u = c0 + 2.5 + i * 5, w = w0 + 2.75 + j * 5.5;
+      lbox(b, MAT.lamp, u - 0.9, y0 - 0.04, w - 0.35, u + 0.9, y0, w + 0.35, { uv: [0, 0, 1, 1], skip: 't' });
+    }
+    // les îlots : bordure, deux poteaux de l'auvent, des bornes jaunes, deux pompes (écrans et pistolets des deux côtés)
+    b.pumps = [];
+    let n = 0;
+    for (const wi of [wc - 2.75, wc + 2.75]) {
+      const top = F + 0.2;
+      lbox(b, MAT.island, mid - 5.6, F, wi - 0.65, mid + 5.6, top, wi + 0.65, { t: 2, col: true });
+      for (const u of [mid - 4.6, mid + 4.6]) lbox(b, MAT.canopy, u - 0.22, top, wi - 0.22, u + 0.22, y0, wi + 0.22, { t: 2, col: true });
+      for (const u of [mid - 5.3, mid + 5.3]) lcyl(b, MAT.yellow, u, top, wi, top + 0.9, 0.09, 0.09, 10, { col: true });
+      for (const u of [mid - 2.3, mid + 2.3]) {
+        n++;
+        lbox(b, MAT.pumpBody, u - 0.55, top, wi - 0.3, u + 0.55, top + 1.85, wi + 0.3, { t: 1, col: true });
+        lbox(b, MAT.brand, u - 0.6, top + 1.85, wi - 0.34, u + 0.6, top + 2.15, wi + 0.34, { t: 1 });
+        lbox(b, MAT.black, u - 0.6, top, wi - 0.34, u + 0.6, top + 0.12, wi + 0.34, { t: 1 });
+        for (const side of [-1, 1]) {
+          const wf = wi + side * 0.305, uv = PUMP_UV[n - 1];
+          lplane(b, sgn(uv), u, top + 1.45, wf, side < 0 ? 'f' : 'b', 0.86, 0.6, uv);
+          [-0.3, 0, 0.3].forEach((du, k) => {
+            const m = k === 2 ? MAT.nozYellow : MAT.nozGreen, a = wi + side * 0.3, e = wi + side * 0.42;
+            lbox(b, m, u + du - 0.06, top + 0.85, Math.min(a, e), u + du + 0.06, top + 1.05, Math.max(a, e), { t: 1 });
+            lbox(b, MAT.hose, u + du - 0.025, top + 0.3, Math.min(a, wi + side * 0.34), u + du + 0.025, top + 0.86, Math.max(a, wi + side * 0.34), { t: 1 });
+          });
+        }
+        const p = L(b, u, wi), pump = { n, x: p[0], z: p[1] };
+        b.pumps.push(pump);
+        for (const side of [-1, 1]) spot(b, 'pump' + n + (side < 0 ? 'a' : 'b'), u, wi + side * 1.15, '⛽ Pompe ' + n + ' · ' + b.name, () => openPump(b, pump), 1.1);
+      }
+    }
+    // le totem des prix au bord du trottoir, lisible dans les deux sens de la rue
+    const tu = b.fu0 + 1.6, tw = -P + 1.6;
+    lbox(b, MAT.black, tu - 0.3, F, tw - 1.1, tu + 0.3, F + 0.5, tw + 1.1, { t: 1, col: true });
+    lbox(b, MAT.totem, tu - 0.22, F + 0.5, tw - 1.0, tu + 0.22, F + 6.3, tw + 1.0, { t: 2, col: true });
+    for (const face of ['l', 'r']) lplane(b, sgn(TOTEM_UV), tu + (face === 'l' ? -0.225 : 0.225), F + 3.45, tw, face, 1.9, 5.5, TOTEM_UV);
+    // gonfleur et poubelle près de la boutique
+    lbox(b, MAT.whiteBlue, -2.4, F, -1.3, -1.8, F + 1.45, -0.8, { t: 1, col: true });
+    lcyl(b, MAT.black, U + 1.0, F, -1.0, F + 0.95, 0.28, 0.25, 12, { col: true });
+    CUR = cur;
+  }
+
   /* --- un bâtiment complet --- */
   function build(b) {
     setupPlace(b);
@@ -1452,7 +1521,7 @@
     const dwid = b.kind === 'bank' ? (b.bank === 'centrale' ? 3.6 : 2.8) : b.kind === 'hospital' ? (b.small ? 3 : 4.4) : b.kind === 'hotel' ? 4.2 : 2.2;
     b.du0 = U / 2 - dwid / 2; b.du1 = U / 2 + dwid / 2;
     let windows = [], sideWin = [];
-    if (b.kind === 'cafe' || b.kind === 'grocery' || b.kind === 'pharmacy') windows = [{ a: 0.8, b: b.du0 - 0.5, bottom: 0.5, top: 3.2 }, { a: b.du1 + 0.5, b: U - 0.8, bottom: 0.5, top: 3.2 }];
+    if (b.kind === 'cafe' || b.kind === 'grocery' || b.kind === 'pharmacy' || b.kind === 'fuel') windows = [{ a: 0.8, b: b.du0 - 0.5, bottom: 0.5, top: 3.2 }, { a: b.du1 + 0.5, b: U - 0.8, bottom: 0.5, top: 3.2 }];
     else if (b.kind === 'guns') windows = [{ a: 1, b: b.du0 - 1, bottom: 1.1, top: 2.6 }, { a: b.du1 + 1, b: U - 1, bottom: 1.1, top: 2.6 }];
     else if (b.kind === 'hospital') windows = [{ a: 1, b: b.du0 - 0.8, bottom: 0.35, top: 3.5 }, { a: b.du1 + 0.8, b: U - 1, bottom: 0.35, top: 3.5 }];
     else if (b.kind === 'hotel') windows = [{ a: 1.4, b: b.du0 - 3.2, bottom: 0.45, top: 4.6 }, { a: b.du1 + 3.2, b: U - 1.4, bottom: 0.45, top: 4.6 }];
@@ -1468,6 +1537,7 @@
       bank: { floor: MAT.marble, floorT: 3, int: MAT.inBank, windows, doorH: b.bank === 'centrale' ? 3.8 : 3.0 },
       pharmacy: { floor: MAT.tile, int: MAT.inWhite, windows, sideWin },
       hotel: { floor: MAT.marble, floorT: 3, int: MAT.inWarm, windows, doorH: 3.6 },
+      fuel: { floor: MAT.tile, int: MAT.inWall, windows, sideWin, noApron: true },
     }[b.kind];
     shell(b, conf);
     lampsOut(b);
@@ -1497,10 +1567,14 @@
       crossFlag(b, U - 1.1, 4.75);
       pharmacyInside(b);
     } else if (b.kind === 'hotel') { hotelFront(b); hotelInside(b); }
+    else if (b.kind === 'fuel') {
+      mainSign(b, 'ÉNERGIA', '#ffffff', '#e65100', { y: 3.95, height: 0.75, width: Math.min(U - 2, 7), sub: 'Boutique · café · 24h/24' });
+      stationFront(b); groceryInside(b, openStation);
+    }
     // carte, bâtiments, trottoirs
     B.ar.icons.push({ x: (b.r[0] + b.r[2]) / 2, z: (b.r[1] + b.r[3]) / 2, label: KIND[b.kind].icon, color: KIND[b.kind].color, name: b.name });
     B.ar.buildings.push(b.r.slice());
-    const p0 = L(b, -0.6, -b.P), p1 = L(b, U + 0.6, 0);
+    const p0 = L(b, b.fu0 != null ? b.fu0 : -0.6, -b.P), p1 = L(b, b.fu1 != null ? b.fu1 : U + 0.6, 0);
     B.ar.walks.push([Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]), Math.max(p0[0], p1[0]), Math.max(p0[1], p1[1])]);
     // pour savoir si l'on est dedans
     b.inside = b.r.slice();
@@ -1517,7 +1591,7 @@
   /* ------------------------------------------------ matériaux communs --------------------------- */
   const KIT = n => 'kj/characters_' + n + '.json', PAL = n => 'fusion/life/' + n + '.json';
   let STY = null, ATM_UV, ATM_SIGN, MENU_UV, OPEN_UV, GUNPOSTER_UV, RECEPT_UV, URG_UV, CROSS_UV, VAULT_UV, GUICHET_UV;
-  let PCROSS_UV, PBOARD_UV, HOTEL_UV, RECEPT2_UV, TARIF_UV;
+  let PCROSS_UV, PBOARD_UV, HOTEL_UV, RECEPT2_UV, TARIF_UV, FASCIA_UV, FASCIA2_UV, TOTEM_UV, PUMP_UV = [];
   function materials() {
     const tex = (n, d) => canvasTex(n, 256, 256, d);
     MAT.glass = pbr('glass', { color: '#8fb3c9', rough: 0.05, metal: 0.2, alpha: 0.3 });
@@ -1579,6 +1653,26 @@
     MAT.carpet = pbr('carpet', { tex: carpetTex('carpet'), rough: 0.95, emi: 0.04 });
     MAT.pot = pbr('pot', { color: '#2b2622', rough: 0.6 });
     MAT.leaf = pbr('leaf', { color: '#2f5f2a', rough: 0.8 });
+    // la station-service : béton du parvis (joints de dalle, taches d'huile), auvent, pompes, couleurs de la marque
+    MAT.forecourt = pbr('forecourt', { tex: canvasTex('forecourt', 512, 512, (c, W, H) => {
+      c.fillStyle = '#a9abab'; c.fillRect(0, 0, W, H); speckle(c, W, H, ['#9a9c9c', '#b9bbbb', '#8f9191'], 5000, 1, 3);
+      for (let i = 0; i < 5; i++) {
+        const x = rnd() * W, y = rnd() * H, r = 14 + rnd() * 40, g = c.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(40,38,36,.26)'); g.addColorStop(1, 'rgba(40,38,36,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      c.fillStyle = 'rgba(60,60,60,.55)'; c.fillRect(0, 0, W, 3); c.fillRect(0, 0, 3, H);
+    }), rough: 0.85 });
+    MAT.paint = pbr('paint', { color: '#f2f2ee', rough: 0.6, emi: 0.05 });
+    MAT.canopy = pbr('canopy', { color: '#f3f4f5', rough: 0.45, metal: 0.15, shadow: true });
+    MAT.island = pbr('island', { color: '#cfcfca', rough: 0.8 });
+    MAT.pumpBody = pbr('pumpBody', { color: '#eceff1', rough: 0.35, metal: 0.2, shadow: true });
+    MAT.brand = pbr('brand', { color: '#e65100', rough: 0.45, emi: 0.12 });
+    MAT.totem = pbr('totem', { color: '#26292c', rough: 0.5, metal: 0.3, shadow: true });
+    MAT.yellow = pbr('yellow', { color: '#f2c200', rough: 0.5 });
+    MAT.hose = pbr('hose', { color: '#121314', rough: 0.6 });
+    MAT.nozGreen = pbr('nozGreen', { color: '#2e7d32', rough: 0.45 });
+    MAT.nozYellow = pbr('nozYellow', { color: '#f9a825', rough: 0.45 });
+    for (const k of ['forecourt', 'paint', 'canopy', 'island', 'pumpBody', 'brand', 'totem', 'yellow', 'hose', 'nozGreen', 'nozYellow']) MAT[k].ecExt = true;
     STY = {};
     for (const s of ['brick', 'stone', 'plaster', 'white', 'dark', 'glass']) STY[s] = { plain: plainMat('plain_' + s, s), facade: facade('fac_' + s, s) };
     for (const s in STY) STY[s].plain.ecExt = STY[s].facade.ecExt = true;
@@ -1609,6 +1703,47 @@
     PBOARD_UV = signTex('CONSEILS · ORDONNANCES', '#ffffff', '#1b5e20', { w: 768, h: 132 });
     HOTEL_UV = signTex('HÔTEL', '#17140f', '#e8c46a', { w: 512, h: 66, family: 'Georgia, serif' });
     RECEPT2_UV = signTex('RÉCEPTION', '#17140f', '#e8c46a', { w: 640, h: 113, family: 'Georgia, serif' });
+    // la marque ÉNERGIA : bandeau de l'auvent (face et côtés), totem des prix, écrans des pompes
+    const band = (c, w, h, side) => {
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#e65100'; c.fillRect(0, h * 0.74, w, h * 0.26);
+      c.fillStyle = '#c62828'; c.fillRect(0, h * 0.7, w, h * 0.04);
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#e65100'; fit(c, 'ÉNERGIA', w * 0.5, Math.round(h * 0.56), 900); c.fillText('ÉNERGIA', w / 2, h * 0.37);
+      if (side) return;
+      c.fillStyle = '#37474f';
+      fit(c, 'CARBURANTS', w * 0.2, Math.round(h * 0.3), 800); c.fillText('CARBURANTS', w * 0.14, h * 0.37);
+      fit(c, 'BOUTIQUE 24h/24', w * 0.2, Math.round(h * 0.3), 800); c.fillText('BOUTIQUE 24h/24', w * 0.86, h * 0.37);
+    };
+    FASCIA_UV = atlas(2048, 88, (c, w, h) => band(c, w, h, false));
+    FASCIA2_UV = atlas(1024, 76, (c, w, h) => band(c, w, h, true));
+    const P3 = [['SP95', FUELS.sp95.price], ['SP98', FUELS.sp98.price], ['GAZOLE', FUELS.gazole.price]];
+    TOTEM_UV = atlas(240, 680, (c, w, h) => {
+      c.fillStyle = '#1d2023'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#e65100'; c.fillRect(0, 0, w, h * 0.27);
+      c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      fit(c, 'ÉNERGIA', w * 0.86, 58, 900); c.fillText('ÉNERGIA', w / 2, h * 0.11);
+      fit(c, 'CARBURANTS · BOUTIQUE', w * 0.88, 19, 700); c.fillText('CARBURANTS · BOUTIQUE', w / 2, h * 0.21);
+      P3.forEach(([n, pr], i) => {
+        const y = h * (0.37 + i * 0.17), t = num(pr);
+        c.fillStyle = '#0b0c0d'; c.fillRect(w * 0.06, y - h * 0.065, w * 0.88, h * 0.13);
+        c.fillStyle = i === 2 ? '#f9a825' : '#43a047'; c.fillRect(w * 0.06, y - h * 0.065, w * 0.05, h * 0.13);
+        c.fillStyle = '#ffffff'; c.textAlign = 'left'; fit(c, n, w * 0.32, 26, 800); c.fillText(n, w * 0.15, y);
+        c.fillStyle = '#ffb300'; c.textAlign = 'right'; fit(c, t, w * 0.46, 50, 900, 'ui-monospace, Menlo, monospace'); c.fillText(t, w * 0.9, y);
+      });
+      c.fillStyle = '#cfd8dc'; c.textAlign = 'center'; fit(c, '24h/24 · CB', w * 0.8, 24, 700); c.fillText('24h/24 · CB', w / 2, h * 0.92);
+    });
+    PUMP_UV = [1, 2, 3, 4].map(k => atlas(256, 180, (c, w, h) => {
+      c.fillStyle = '#202326'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#e65100'; c.fillRect(0, 0, w, h * 0.24);
+      c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; fit(c, 'POMPE ' + k, w * 0.8, 30, 900); c.fillText('POMPE ' + k, w / 2, h * 0.12);
+      P3.forEach(([n, pr], i) => {
+        const y = h * (0.4 + i * 0.2), t = num(pr) + ' $/L';
+        c.fillStyle = i === 2 ? '#f9a825' : '#43a047'; c.fillRect(w * 0.06, y - 11, 14, 22);
+        c.fillStyle = '#e0e0e0'; c.textAlign = 'left'; fit(c, n, w * 0.38, 21, 700); c.fillText(n, w * 0.14, y);
+        c.fillStyle = '#7fff8e'; c.textAlign = 'right'; fit(c, t, w * 0.44, 22, 800, 'ui-monospace, Menlo, monospace'); c.fillText(t, w * 0.95, y);
+      });
+    }));
     TARIF_UV = boardTex('TARIFS · LA NUIT', [['Chambre', '139 $'], ['Suite', '690 $'], ['Petit-déjeuner', '24 $'], ['Départ', 'avant 11 h']], '#17140f', '#e8c46a', 400, 200);
   }
 
@@ -1988,6 +2123,7 @@
       const base = (lot ? lot.id : 'garage') + ':' + (key || name) + ':';
       let n = 0; while (VEH.all.some(q => q._fwId === base + n)) n++;
       v._fwId = base + n;
+      if (typeof S.fuel[v._fwId] === 'number') { v._fwFuel = S.fuel[v._fwId]; v._fwDry = v._fwFuel <= 0.0005; }
       v._fwSale = { lot, price, name, key };
       v._fwHome = { x: p.x, y: p.y, z: p.z, yaw: v.yaw || 0 };
       VEH.all.push(v);
@@ -2055,7 +2191,8 @@
     const items = mine.map(v => {
       const d = p ? Math.hypot(v.position.x - p.x, v.position.z - p.z) : 0;
       const st = v.wrecked ? 'détruit · assurance' : D && D.car === v ? 'tu es dedans' : 'à ' + dist(d);
-      return { name: nameOf(v), desc: st + ' · ' + (v._fwSale.lot ? v._fwSale.lot.name : 'ton garage'), priceText: '›', act: () => { setTimeout(() => openOwned(v), 30); return 'close'; } };
+      const t = tankOf(v), fuel = t && !v.wrecked ? ' · ⛽ ' + Math.round(fuelOf(v) / t[0] * 100) + ' %' : '';
+      return { name: nameOf(v), desc: st + fuel + ' · ' + (v._fwSale.lot ? v._fwSale.lot.name : 'ton garage'), priceText: '›', act: () => { setTimeout(() => openOwned(v), 30); return 'close'; } };
     });
     if (!mine.length) items.push({ name: 'Aucun véhicule pour l’instant', desc: 'Achète-en un à la concession, à la marina, à l’aéroclub ou à l’héliport', priceText: '', act: () => true });
     PANEL.open({ title: '🔑 Mes véhicules', sub: mine.length + ' véhicule' + (mine.length > 1 ? 's' : '') + ' · valeur ' + money(mine.reduce((a, v) => a + v._fwSale.price, 0)), color: '#263238', items, stay: true });
@@ -2066,10 +2203,15 @@
     if (road && v.wrecked) items.push({ name: 'Assurance : un véhicule neuf livré près de toi', desc: 'Franchise de 5 % (au moins 250 $)', price: franchise(v), act: () => { insure(v); return 'close'; } });
     else if (road) items.push({ name: 'Livrer près de moi', desc: inside ? 'Tu es dedans' : 'Garé au bord du trottoir le plus proche', price: 150, off: inside ? 'Tu es déjà dedans' : false, act: () => { deliver(v); return 'close'; } });
     else items.push({ name: 'Ramener ' + (s.lot ? s.lot.at : 'à sa place'), desc: 'Remorqué, réparé et remis à sa place', price: 250, off: inside ? 'Descends d’abord' : false, act: () => { if (!pay(250, 'le remorquage')) return true; homeVeh(v, true); toast('⚓ ' + nameOf(v) + ' ramené ' + (s.lot ? s.lot.at : 'à sa place')); return 'close'; } });
+    const t = tankOf(v);
+    if (t && !v.wrecked && fuelOf(v) < t[0] * 0.5) {
+      const q = Math.min(CAN_L, t[0] - fuelOf(v));
+      items.push({ name: 'Dépannage : ' + litres(q) + ' de ' + FUELS[t[1]].name + ' apportés', desc: 'Où qu’il soit · ' + FUELS[t[1]].name + ' ' + num(FUELS[t[1]].price) + ' $/L + ' + money(RESCUE) + ' de déplacement', price: Math.round(q * FUELS[t[1]].price + RESCUE), act: () => { rescue(v); return 'close'; } });
+    }
     items.push({ name: 'Le retrouver au GPS', desc: 'Repère sur la carte', priceText: '📍', act: () => { gpsVeh(v); return 'close'; } });
     items.push({ name: 'Le revendre', desc: v.wrecked ? 'Épave reprise à 5 % du prix' : 'Repris à 50 % de son prix', priceText: '+' + money(resale(v)), red: true, off: inside ? 'Descends d’abord du véhicule' : false, act: () => { sellVeh(v); return 'close'; } });
     items.push({ name: '‹ Mes véhicules', priceText: '', act: () => { setTimeout(openGarage, 30); return 'close'; } });
-    PANEL.open({ title: nameOf(v), sub: 'Valeur neuve : ' + money(s.price), color: '#263238', items, stay: true });
+    PANEL.open({ title: nameOf(v), sub: 'Valeur neuve : ' + money(s.price) + (t && !v.wrecked ? ' · ⛽ ' + litres(fuelOf(v)) + ' / ' + t[0] + ' L' : ''), color: '#263238', items, stay: true });
   }
   // déplacer un véhicule qui n'a pas de « teleport » (bateau, avion, hélicoptère)
   function tpVeh(v, x, y, z, yaw) {
@@ -2127,6 +2269,7 @@
       car.onExplode = () => { const g = player(); if (D.car === car && window.__press) { window.__press('KeyF'); if (g && g.crashHurt) g.crashHurt(150); } };
       D.vehicles.push(car);
       Object.assign(car, { _fwSeen: true, _fwId: v._fwId, _fwSale: v._fwSale, _fwHome: v._fwHome, _fwTaken: true });
+      { const t = tankOf(car); if (t) setFuel(car, t[0]); }
       v._fwId = null; v._fwSale = null;
       const i = VEH.all.indexOf(v); if (i >= 0) VEH.all[i] = car; else VEH.all.push(car);
       const g = player();
@@ -2140,11 +2283,217 @@
     if (D && D.car === v) { toast('Descends d’abord du véhicule'); return; }
     const p = resale(v);
     S.cars = S.cars.filter(id => id !== v._fwId);
+    delete S.fuel[v._fwId];
     v._fwTaken = false;
     if (!v.wrecked) homeVeh(v, true);
     earn(p, true); save();
     later(300, '💵 ' + nameOf(v) + ' revendu : +' + money(p) + ' sur ton compte');
   }
+  /* ------------------------------------------------ l'essence ---------------------------------- */
+  // Chaque véhicule à moteur a son vrai réservoir et consomme selon la puissance que le moteur fournit
+  // vraiment (environ 0,36 L par kWh pour l'essence, 0,25 L pour le gazole, plus le ralenti). Le temps du jeu
+  // passe plus vite que la vraie vie : la consommation est multipliée d'autant (FUEL_K). À sec, le moteur se
+  // tait (on freine toujours) : la pompe d'une station, un bidon de 10 L, ou le dépannage (touche K).
+  const FUELS = {
+    sp95: { name: 'SP95', price: 1.89, lkwh: 0.36 }, sp98: { name: 'SP98', price: 1.99, lkwh: 0.35 }, gazole: { name: 'Gazole', price: 1.79, lkwh: 0.25 },
+  };
+  // capacité du réservoir (litres) et carburant, modèle par modèle (vélos, BMX et trottinette électrique : rien)
+  const TANK = {
+    kia: [35, 'sp95'], hatch: [50, 'sp95'], oldcar: [55, 'sp95'], classic: [70, 'sp95'], taxi: [72, 'sp95'], police: [72, 'sp95'], volvo: [60, 'sp95'],
+    pickup: [136, 'sp95'], muscle: [70, 'sp98'], nsx: [59, 'sp98'], concept: [80, 'sp98'], sport: [75, 'sp98'], ferrari: [86, 'sp98'], monster: [150, 'sp98'],
+    van: [80, 'gazole'], military: [95, 'gazole'], wolverine: [380, 'gazole'],
+    h2r: [17, 'sp98'], spy: [17, 'sp98'], sonic: [4, 'sp95'], jawa: [14, 'sp95'], vespa: [8.5, 'sp95'],
+  };
+  const FUEL_K = 6, FILL_RATE = 4, CAN_L = 10, CAN_BOX = 9, RESCUE = 35;
+  const num = (v, d) => v.toFixed(d == null ? 2 : d).replace('.', ',');
+  const litres = l => num(l, 1) + ' L';
+  const tankOf = v => (v && isRoad(v) && TANK[keyOf(v)]) || null;
+  const FU = { car: null, last: null, warn: 0, dryWarn: 0, saveT: 0, fill: null, el: null, txt: '', w: -1 };
+  // le niveau d'un véhicule (fixé la première fois qu'on le regarde : le tien est sauvegardé)
+  function fuelOf(v) {
+    if (v._fwFuel == null) {
+      const t = tankOf(v); if (!t) return 0;
+      const saved = v._fwId ? S.fuel[v._fwId] : null;
+      const k = v._fwSale && v._fwSale.lot ? 0.6 + Math.random() * 0.3 : v._fwId ? 0.7 : 0.3 + Math.random() * 0.6;
+      v._fwFuel = typeof saved === 'number' ? clamp(saved, 0, t[0]) : Math.round(t[0] * k * 10) / 10;
+      v._fwDry = v._fwFuel <= 0.0005;
+    }
+    return v._fwFuel;
+  }
+  function setFuel(v, l) {
+    const t = tankOf(v); if (!t) return;
+    v._fwFuel = clamp(l, 0, t[0]);
+    v._fwDry = v._fwFuel <= 0.0005;
+    if (v._fwId && owns(v)) { S.fuel[v._fwId] = Math.round(v._fwFuel * 10) / 10; dirty = true; }
+    if (v === FU.car && v._fwFuel / t[0] > 0.15) FU.warn = 0;
+  }
+  function nearestStation(x, z) {
+    let best = null, bd = 1e9;
+    for (const b of PLACES) {
+      if (b.kind !== 'fuel' || !b.pumps) continue;
+      const p = L(b, b.U / 2, -b.P + 10.5), d = Math.hypot(p[0] - x, p[1] - z);
+      if (d < bd) { bd = d; best = { b, x: p[0], z: p[1], d }; }
+    }
+    return best;
+  }
+  function gpsStation(pos) {
+    const st = pos && nearestStation(pos.x, pos.z);
+    if (st) { try { if (window.__fwMap) window.__fwMap.setWaypoint({ x: st.x, z: st.z }); } catch (e) {} }
+    return st;
+  }
+  // à chaque image : la consommation du véhicule où l'on est, la jauge, la panne sèche
+  function fuelTick(dt) {
+    const D = window.__kitDbg, car = D ? D.car : null;
+    if (car !== FU.car) { if (FU.car && !car) FU.last = FU.car; FU.car = car; FU.warn = 0; FU.dryWarn = 0; }
+    const t = tankOf(car);
+    fuelHud(car, t);
+    if (FU.fill) fillTick(dt);
+    if (!t || car.wrecked) return;
+    const s = car._fw, sp = s && s.spec;
+    if (!sp) return;
+    const idle = car._fwDry ? 0 : 0.4 + sp.kw * 0.004;            // litres par heure au ralenti
+    const lph = idle + FUELS[t[1]].lkwh * Math.max(0, s.pwOut || 0) / 1000;
+    const l = Math.max(0, fuelOf(car) - lph * dt / 3600 * FUEL_K);
+    car._fwFuel = l;
+    car._fwDry = l <= 0.0005;
+    // panne sèche : prévenu une fois par montée (qu'il se vide en roulant ou qu'il soit déjà vide)
+    if (car._fwDry && !FU.dryWarn) {
+      FU.dryWarn = 1; sound('no');
+      toast('⛽ Panne sèche ! ' + (owns(car) ? 'Touche K : le dépannage t’apporte 10 L, ou ' : '') + 'achète un bidon de 10 L dans une station (⛽ sur la carte)');
+      if (!DELIV.on) gpsStation(car.position);
+    } else if (!car._fwDry) FU.dryWarn = 0;
+    if (l / t[0] < 0.12 && FU.warn < 1 && !car._fwDry) {
+      FU.warn = 1;
+      const st = DELIV.on ? nearestStation(car.position.x, car.position.z) : gpsStation(car.position);
+      toast('⛽ Réserve : il reste ' + litres(l) + (st ? ' · station la plus proche à ' + dist(st.d) + (DELIV.on ? '' : ' (repère sur la carte)') : ''));
+    }
+    if (owns(car) && (FU.saveT -= dt) <= 0) { FU.saveT = 4; S.fuel[car._fwId] = Math.round(l * 10) / 10; dirty = true; }
+  }
+  // la jauge sous le compteur de vitesse
+  function fuelHud(car, t) {
+    const sp = document.getElementById('speed');
+    if (!sp) return;
+    let el = FU.el;
+    if (!el || !el.isConnected) {
+      el = FU.el = document.createElement('div'); el.id = 'eco-fuel'; el.hidden = true;
+      el.innerHTML = '<span>⛽</span><div class="tank"><div></div></div><em></em>';
+      sp.appendChild(el); FU.txt = ''; FU.w = -1;
+    }
+    const show = !!t && !sp.hidden;
+    if (el.hidden === show) el.hidden = !show;
+    if (!show) return;
+    const l = fuelOf(car), k = clamp(l / t[0], 0, 1), w = Math.round(k * 200) / 2;
+    if (w !== FU.w) {
+      FU.w = w;
+      const bar = el.children[1].firstChild;
+      bar.style.width = w + '%'; bar.style.background = k < 0.12 ? '#ff5252' : k < 0.25 ? '#ffb300' : '#8fe39a';
+      el.classList.toggle('low', k < 0.12);
+    }
+    const txt = car._fwDry ? 'VIDE' : num(l, l < 10 ? 1 : 0) + ' L';
+    if (txt !== FU.txt) { FU.txt = txt; el.children[2].textContent = txt; }
+  }
+  // la pompe : le véhicule garé à côté (celui dont on vient de descendre de préférence), le plein payé d'avance
+  function pumpCar(p) {
+    const D = window.__kitDbg; if (!D || !D.vehicles) return null;
+    let best = null, bd = 7;
+    for (const v of D.vehicles) {
+      if (v.wrecked || !tankOf(v)) continue;
+      const d = Math.hypot(v.position.x - p.x, v.position.z - p.z) - (v === FU.last ? 1.5 : 0);
+      if (d < bd) { bd = d; best = v; }
+    }
+    return best;
+  }
+  function canItems() {
+    if (S.can) return [{ name: 'Bidon de 10 L', desc: 'Tu portes déjà un bidon d’' + S.can + ' : verse-le d’abord (touche F près du véhicule)', priceText: '🛢️', off: 'Tu portes déjà un bidon plein', act: () => true }];
+    return [['essence', 'Bidon de 10 L · essence', FUELS.sp95.price], ['gazole', 'Bidon de 10 L · gazole', FUELS.gazole.price]].map(([k, n, pr]) => {
+      const price = Math.round(CAN_L * pr + CAN_BOX);
+      return { name: n, desc: 'Pour une panne sèche : approche-toi du véhicule et touche F', price,
+        act: () => { if (!pay(price, 'le bidon')) return true; S.can = k; save(); later(250, '🛢️ Bidon de 10 L d’' + k + ' : approche-toi d’un véhicule et touche F pour le verser'); return 'close'; } };
+    });
+  }
+  function openPump(b, p) {
+    const v = pumpCar(p), head = '⛽ Pompe ' + p.n + ' · ' + b.name.replace('Station ', '');
+    if (!v) {
+      PANEL.open({ title: head, sub: 'SP95 ' + num(FUELS.sp95.price) + ' · SP98 ' + num(FUELS.sp98.price) + ' · Gazole ' + num(FUELS.gazole.price) + ' $/L', color: KIND.fuel.color,
+        note: 'Gare ton véhicule le long de la pompe, descends, puis reviens ici.', items: canItems().concat([{ name: 'Compris', priceText: '', act: () => 'close' }]), stay: true });
+      return;
+    }
+    const t = tankOf(v), f = FUELS[t[1]], l = fuelOf(v), room = Math.max(0, t[0] - l), busy = !!FU.fill;
+    const item = (q, name) => ({ name, desc: litres(q) + ' de ' + f.name + ' à ' + num(f.price) + ' $/L', price: Math.max(1, Math.round(q * f.price)),
+      off: busy ? 'Un plein est déjà en cours' : q < 0.5 ? 'Le réservoir est plein' : false, act: () => { startFill(v, p, q, f); return 'close'; } });
+    const items = [item(room, 'Faire le plein')];
+    for (const q of [5, 10, 20]) if (q < room - 1) items.push(item(q, '+' + q + ' L'));
+    PANEL.open({ title: head, sub: nameOf(v) + ' · ' + f.name + ' · réservoir ' + litres(l) + ' / ' + t[0] + ' L', color: KIND.fuel.color, items: items.concat(canItems()), stay: true });
+  }
+  function startFill(v, p, q, f) {
+    const price = Math.max(1, Math.round(q * f.price));
+    if (!pay(price, 'le carburant')) return;
+    FU.fill = { v, p, total: q, done: 0, f, price };
+  }
+  function fillTick(dt) {
+    const F0 = FU.fill, v = F0.v;
+    const away = v.wrecked || Math.hypot(v.position.x - F0.p.x, v.position.z - F0.p.z) > 9;
+    if (!away) {
+      const d = Math.min(F0.total - F0.done, FILL_RATE * dt);
+      F0.done += d; setFuel(v, fuelOf(v) + d);
+      HUD.bar('⛽ ' + F0.f.name + ' : ' + litres(F0.done) + ' / ' + litres(F0.total) + ' · ' + money(F0.price), F0.done / Math.max(0.01, F0.total));
+    }
+    if (!away && F0.done < F0.total - 1e-6) return;
+    FU.fill = null; HUD.bar(null);
+    if (away) {
+      const back = Math.round((F0.total - F0.done) * F0.f.price);
+      if (back > 0) { S.cash += back; changed(back); }
+      toast('⛽ Plein interrompu : ' + litres(F0.done) + ' servis' + (back > 0 ? ', ' + money(back) + ' remboursés' : ''));
+    } else { sound('cash'); toast('⛽ ' + nameOf(v) + ' : ' + litres(F0.done) + ' de ' + F0.f.name + ' (−' + money(F0.price) + ')'); }
+  }
+  // le bidon : touche F près d'un véhicule qui n'est pas plein
+  const CAN_SPOT = { key: 'can', label: '🛢️ Verser le bidon dans le réservoir', r: 3.2, go: null };
+  function canSpot(x, z) {
+    if (!S.can) return null;
+    const D = window.__kitDbg; if (!D || !D.vehicles || D.car) return null;
+    let best = null, bd = 3.2;
+    for (const v of D.vehicles) {
+      const t = tankOf(v); if (!t || v.wrecked) continue;
+      const d = Math.hypot(v.position.x - x, v.position.z - z);
+      if (d < bd && fuelOf(v) < t[0] - 0.5) { bd = d; best = v; }
+    }
+    if (!best) return null;
+    CAN_SPOT.go = () => pourCan(best);
+    return CAN_SPOT;
+  }
+  function pourCan(v) {
+    const t = tankOf(v); if (!t || !S.can) return;
+    if ((t[1] === 'gazole') !== (S.can === 'gazole')) {
+      sound('no');
+      toast('⚠️ Mauvais carburant : ' + nameOf(v) + ' roule ' + (t[1] === 'gazole' ? 'au gazole' : 'à l’essence') + ', ton bidon contient de l’' + S.can);
+      return;
+    }
+    const q = Math.min(CAN_L, t[0] - fuelOf(v));
+    setFuel(v, fuelOf(v) + q); S.can = ''; save(); sound('pay');
+    toast('🛢️ ' + litres(q) + ' versés · ' + nameOf(v) + ' : ' + litres(fuelOf(v)) + ' dans le réservoir');
+  }
+  // le dépannage (tes véhicules, touche K) : 10 L apportés où qu'il soit
+  function rescue(v) {
+    const t = tankOf(v); if (!t) return;
+    const f = FUELS[t[1]], q = Math.min(CAN_L, t[0] - fuelOf(v)), price = Math.round(q * f.price + RESCUE);
+    if (!pay(price, 'le dépannage')) return;
+    setFuel(v, fuelOf(v) + q);
+    toast('⛽ Dépannage : ' + litres(q) + ' de ' + f.name + ' dans ' + nameOf(v) + ' (−' + money(price) + ')');
+  }
+  // la boutique de la station : café, boissons, en-cas, bidons ; une commande à livrer ; la caisse
+  const SHOP = [
+    { n: 'Café à emporter', d: '+4 santé', p: 2, hp: 4 }, { n: 'Bouteille d’eau', d: '+4 santé', p: 2, hp: 4 }, { n: 'Boisson énergisante', d: '+6 santé', p: 3, hp: 6 },
+    { n: 'Barre chocolatée', d: '+6 santé', p: 2, hp: 6 }, { n: 'Hot-dog', d: '+18 santé', p: 5, hp: 18 }, { n: 'Sandwich', d: '+16 santé', p: 6, hp: 16 },
+  ];
+  function openStation(b) {
+    const items = SHOP.map(it => ({ name: it.n, desc: it.d, price: it.p, act: () => { if (!pay(it.p, it.n)) return true; heal(it.hp); toast('⛽ ' + it.n + ' : −' + money(it.p)); return true; } }));
+    for (const it of canItems()) items.push(it);
+    const job = deliveryItem(b);
+    if (job) items.push(job);
+    items.push(robItem(b, 400 + Math.round(rnd() * 900), 2, 'la caisse'));
+    PANEL.open({ title: b.name, sub: 'Boutique 24h/24 · le carburant se paie à la pompe', color: KIND.fuel.color, items, stay: true });
+  }
+
   // la touche K et le bouton 🔑 : tes véhicules
   const overlay = () => ['minigame', 'loading', 'bigmap', 'pause', 'help', 'charsel', 'dressing', 'wheel', 'bodyhelp'].some(id => { const e = document.getElementById(id); return !!e && !e.hidden; });
   function keysOk() { const h = document.getElementById('hud'), g = player(); return built && !!h && !h.hidden && !PANEL.isOpen && !overlay() && !sleeping && !!(g && g.alive !== false); }
@@ -2210,10 +2559,11 @@
   }
 
   /* ------------------------------------------------ la mise à jour ------------------------------ */
-  let built = false, tAcc = 0, nightT = 0, lastStars = 0, cullT = 0, TIME_K = 1, vehErr = 0;
+  let built = false, tAcc = 0, nightT = 0, lastStars = 0, cullT = 0, TIME_K = 1, vehErr = 0, fuelErr = 0;
   function update(pos, hud, dt) {
     if (!built || !pos) return;
-    dt = (dt > 0 && dt < 0.5 ? dt : 1 / 60) * TIME_K;
+    // une image lente compte pour 0,25 s au plus (un onglet en pause ne fait pas sauter le temps)
+    dt = (dt > 0 ? Math.min(dt, 0.25) : 1 / 60) * TIME_K;
     const g = player(), now = performance.now();
     HUD.tick(dt);
     deathTick(g);
@@ -2230,6 +2580,7 @@
     jobTick(dt, pos);
     delivTick(dt, pos);
     try { vehTick(dt, pos); } catch (e) { if (vehErr++ < 3) console.warn('fusion eco: véhicules', e); }
+    try { fuelTick(dt); } catch (e) { if (fuelErr++ < 3) console.warn('fusion eco: essence', e); }
     keysSync(dt);
     // portes des coffres
     for (const b of PLACES) {
@@ -2276,6 +2627,8 @@
   }
   function spotAt(x, z) {
     if (!built || PANEL.isOpen) return null;
+    const cs = canSpot(x, z);
+    if (cs) { LABELS.add(cs.label); return cs; }
     let best = null, bd = 1e9;
     for (const b of ALL) for (const s of b.spots) {
       const d = Math.hypot(x - s.x, z - s.z);
@@ -2302,6 +2655,7 @@
       for (const A of PAGES) A.tex.update();
       console.log('fusion eco: atlas ' + PAGES.map(A => (A.y + A.row) + ' / ' + A.H + ' px').join(' + '));
       for (const s of ALL) for (const sp of s.spots) LABELS.add(sp.label);
+      LABELS.add(CAN_SPOT.label);
       const made = finalize();
       nightInit();
       for (const b of PLACES) if (b.vdoor) { try { vaultDoor(b); } catch (e) { console.warn('fusion eco: coffre', e); } }
@@ -2375,6 +2729,24 @@
       wreck(id) { const v = VEH.all.find(q => q._fwId === id); if (!v || !v.explode) return false; v.explode(); return true; },
       give(id) { if (S.cars.indexOf(id) < 0) S.cars.push(id); return S.cars.slice(); },
       sleeping: () => sleeping,
+      // l'essence
+      fuel(l) {
+        const D = window.__kitDbg, v = (D && D.car) || FU.last; if (!v) return null;
+        const t = tankOf(v); if (!t) return { none: true, key: keyOf(v) };
+        if (l != null) setFuel(v, l);
+        return { key: keyOf(v), l: Math.round(fuelOf(v) * 100) / 100, cap: t[0], type: t[1], dry: !!v._fwDry, id: v._fwId || null, inside: !!(D && D.car === v) };
+      },
+      fuelOf(id) { const v = VEH.all.find(q => q._fwId === id); return v ? Math.round(fuelOf(v) * 100) / 100 : null; },
+      setFuelOf(id, l) { const v = VEH.all.find(q => q._fwId === id); if (!v) return false; setFuel(v, l); return Math.round(fuelOf(v) * 100) / 100; },
+      pump(id, n) { const b = ALL.find(q => q.id === id), sp = b && b.spots.find(q => q.key === 'pump' + n + 'a'); if (!sp) return false; sp.go(); return PANEL.state; },
+      pumpAt(id, n) { const b = ALL.find(q => q.id === id), p = b && b.pumps && b.pumps[n - 1]; return p ? [p.x, p.z] : null; },
+      filling: () => (FU.fill ? { done: Math.round(FU.fill.done * 100) / 100, total: Math.round(FU.fill.total * 100) / 100 } : null),
+      can: () => S.can,
+      setCan(k) { S.can = k || ''; return S.can; },
+      canSpot: (x, z) => { const c = canSpot(x, z); return c ? c.label : null; },
+      stations: () => PLACES.filter(b => b.kind === 'fuel').map(b => ({ id: b.id, pumps: (b.pumps || []).map(p => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10]), spots: b.spots.length })),
+      savedFuel: () => Object.assign({}, S.fuel),
+      station: (x, z) => { const st = nearestStation(x, z); return st ? { id: st.b.id, d: Math.round(st.d) } : null; },
     },
   };
 })();

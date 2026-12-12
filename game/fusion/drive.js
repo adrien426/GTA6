@@ -173,7 +173,9 @@
       const com = S.TransformCoordinates(s.com || COM, a), vel = this.v, vF = S.Dot(vel, fwd);
       this.speed = vF;
       const kmh = Math.abs(vF) * 3.6; if (this === playerCar() && kmh > stats.maxKmh) stats.maxKmh = kmh;
-      const thr = this.wrecked ? 0 : (t && t.throttle) || 0;
+      let thr = this.wrecked ? 0 : (t && t.throttle) || 0;
+      // réservoir vide (fusion/eco.js) : le moteur ne tire plus, mais on freine toujours
+      if (this._fwDry && !(thr < 0 && vF > .8) && !(thr > 0 && vF < -.8)) thr = 0;
       let steerT = ((t && t.steer) || 0) * H.maxSteer / (1 + Math.abs(vF) / (r.bike ? 13 : 16));
       // à haute vitesse, on ne braque pas plus que ce que les pneus peuvent tenir (sauf frein à main : dérapage voulu)
       const va = Math.abs(vF);
@@ -219,9 +221,11 @@
       const health = s.engine * (1 - .35 * this.damage);
       if (s.misfire > 0) s.misfire -= dt;
       else if (s.engine < .55 && thr > .3 && Math.random() < dt * 2.5 * (1 - s.engine)) s.misfire = .12 + Math.random() * .2;
+      s.pwOut = 0;                                          // puissance fournie (W) : la consommation d'essence en dépend
       if (t && thr !== 0 && !braking && s.shiftT <= 0 && s.misfire <= 0) {
         let tq = torqueAt(s, s.rpm) * Math.abs(thr) * health * (this.boosting ? K.IC.force : 1);
         if (sp.human) tq = sp.nm * Math.abs(thr) * Math.min(1, (sp.kw * 1000 * 1.0) / Math.max(1, sp.nm * Math.max(10, s.rpm) * Math.PI / 30));
+        else if (!sp.electric) s.pwOut = tq * s.rpm * Math.PI / 30;
         driveF = Math.sign(thr) * tq * ratio * ETA / r.wheelRadius;
         // masses tournantes (volant moteur, roues) : sur les petits rapports, une partie du couple sert à les lancer
         if (!sp.human) driveF /= 1.04 + .0008 * ratio * ratio;
@@ -756,6 +760,7 @@
     const orig = Qs.engine;
     const w = function (on, e, kind) {
       const car = playerCar();
+      if (on && car && car._fwDry && (kind === 'car' || kind === 'bike')) return orig.call(this, false, 0, kind);   // panne sèche : moteur coupé
       if (on && car && car._fw && car._fw.spec && (kind === 'car' || kind === 'bike')) {
         const s = car._fw, sp = s.spec;
         if (sp.human) e = Math.min(1, Math.abs(car.speed) / 12) * .25;
@@ -795,7 +800,7 @@
 
   window.__fwDrive = {
     R, stats, get vehicles() { return [...all]; }, get debris() { return { live: DEB.list.length, made: DEB.n, parts: DEB.parts, wheels: DEB.wheels }; },
-    info(car) { car = car || playerCar(); const s = car && car._fw; if (!s || !s.spec) return null; return { key: s.key, gear: s.gear, rpm: Math.round(s.rpm), kmh: Math.round(Math.abs(car.speed) * 3.6), cda: +s.cda.toFixed(3), final: +s.final.toFixed(2), engine: +s.engine.toFixed(2), damage: +car.damage.toFixed(2), pitch: +s.pitch.toFixed(3), lean: +(car.lean_ || 0).toFixed(3), acc: +s.acc.toFixed(2), skidding: !!s.skidding, toe: car.wheels.map(w => +(w.toe || 0).toFixed(3)) }; },
+    info(car) { car = car || playerCar(); const s = car && car._fw; if (!s || !s.spec) return null; return { key: s.key, gear: s.gear, rpm: Math.round(s.rpm), kw: Math.round((s.pwOut || 0) / 100) / 10, dry: !!car._fwDry, kmh: Math.round(Math.abs(car.speed) * 3.6), cda: +s.cda.toFixed(3), final: +s.final.toFixed(2), engine: +s.engine.toFixed(2), damage: +car.damage.toFixed(2), pitch: +s.pitch.toFixed(3), lean: +(car.lean_ || 0).toFixed(3), acc: +s.acc.toFixed(2), skidding: !!s.skidding, toe: car.wheels.map(w => +(w.toe || 0).toFixed(3)) }; },
     torqueAt: (key, rpm) => torqueAt({ spec: R[key], pw: R[key].kw * 1000 }, rpm),
   };
 })();
