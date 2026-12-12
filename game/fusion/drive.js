@@ -77,6 +77,7 @@
     s.pitch = 0; s.pitchV = 0; s.leanR = 0; s.lastV = 0; s.acc = 0;
     s.engine = 1; s.misfire = 0; s.headBroken = false; s.tailBroken = false;
     s.tq = spec.nm; s.pw = spec.kw * 1000;
+    applyTune(car, s);
     s.skidLast = [null, null, null, null]; s.smokeT = [0, 0, 0, 0];
     // masse réelle (chaque corps physique a été créé avec l'ancienne) ; inertie « par unité de masse » comme le kit
     d.mass = kg;
@@ -93,12 +94,24 @@
     return s;
   }
 
+  // la préparation de l'atelier (fusion/eco.js) : car._fwTune = { e: moteur 0-3, b: freins 0-2, t: pneus 0-2, g: boîte rapide 0-1 }
+  // moteur +10 % de puissance et de couple par niveau, freins +15 %, pneus +5 % d'adhérence, boîte : passages 40 % plus courts
+  function applyTune(car, s) {
+    s = s || car._fw; if (!s || !s.spec) return;
+    const t = car._fwTune || {}, sp = s.spec;
+    s.tk = 1 + .1 * (t.e || 0);
+    s.pw = sp.kw * 1000 * s.tk; s.tq = sp.nm * s.tk;
+    s.bk = 1 + .15 * (t.b || 0);
+    s.gk = 1 + .05 * (t.t || 0);
+    s.sk = t.g ? .6 : 1;
+  }
+
   // couple moteur (Nm) au régime donné : limité par le couple max en bas, par la puissance en haut
   function torqueAt(s, rpm) {
     const sp = s.spec;
     if (sp.electric) return sp.nm * Math.min(1, (sp.peak * 1.2) / Math.max(1, rpm));
     const r = Math.max(sp.idle * .8, rpm);
-    const low = sp.nm * (.55 + .45 * Math.min(1, r / (sp.peak * .65)));
+    const low = sp.nm * (s.tk || 1) * (.55 + .45 * Math.min(1, r / (sp.peak * .65)));
     const pow = s.pw / (r * Math.PI / 30);
     let t = Math.min(low, pow);
     if (rpm > sp.red) t *= Math.max(0, 1 - (rpm - sp.red) / 250);   // rupteur
@@ -180,7 +193,7 @@
       // à haute vitesse, on ne braque pas plus que ce que les pneus peuvent tenir (sauf frein à main : dérapage voulu)
       const va = Math.abs(vF);
       if (va > 5 && !(t && t.handbrake)) {
-        const lim = Math.max(.02, Math.atan(2 * r.wheelZ * (sp.mu || 1) * G * (r.bike ? 1.05 : 1.5) / (va * va)));
+        const lim = Math.max(.02, Math.atan(2 * r.wheelZ * (sp.mu || 1) * (s.gk || 1) * G * (r.bike ? 1.05 : 1.5) / (va * va)));
         steerT = Math.max(-lim, Math.min(lim, steerT));
       }
       this.steer += Math.sign(steerT - this.steer) * Math.min(Math.abs(steerT - this.steer), dt * H.steerSpeed);
@@ -202,8 +215,8 @@
       if (s.gear >= 1 && !sp.cvt && nG > 1 && s.shiftT <= 0) {
         const rpmIn = g => wheelRpm * sp.gears[g - 1] * s.final;
         const upAt = sp.red * (thr > .9 ? .97 : .55 + .4 * Math.max(0, thr));
-        if (s.gear < nG && rpmIn(s.gear) > upAt) { s.gear++; s.shiftT = sp.shift; }
-        else if (s.gear > 1 && (rpmIn(s.gear) < sp.red * .38 || (thr > .9 && rpmIn(s.gear - 1) < sp.red * .78 && rpmIn(s.gear) < sp.peak * .7)) && rpmIn(s.gear - 1) < sp.red * .9) { s.gear--; s.shiftT = sp.shift * .7; }
+        if (s.gear < nG && rpmIn(s.gear) > upAt) { s.gear++; s.shiftT = sp.shift * (s.sk || 1); }
+        else if (s.gear > 1 && (rpmIn(s.gear) < sp.red * .38 || (thr > .9 && rpmIn(s.gear - 1) < sp.red * .78 && rpmIn(s.gear) < sp.peak * .7)) && rpmIn(s.gear - 1) < sp.red * .9) { s.gear--; s.shiftT = sp.shift * .7 * (s.sk || 1); }
       }
       if (s.gear === -1) ratio = s.revRatio * s.final;
       else if (sp.cvt) {                                   // variateur : le régime reste vers le couple max
@@ -258,7 +271,7 @@
       const nDrivenF = this.wheels.filter(w => w.front && w.grounded).length, nDrivenR = this.wheels.filter(w => !w.front && w.grounded).length;
       // route mouillée (pluie, fusion/fx.js) : environ 30 % d'adhérence en moins
       const wetK = 1 - .32 * ((window.__fwFx && __fwFx.wet) || 0);
-      const Fz0 = s.kg * G / 4, brakeTotal = s.kg * G * (r.bike ? 1.05 : 1.15);
+      const Fz0 = s.kg * G / 4, brakeTotal = s.kg * G * (r.bike ? 1.05 : 1.15) * (s.bk || 1);
       let skidding = false;
       const isPlayer = this === playerCar();
       for (let i = 0; i < nW; i++) {
@@ -277,7 +290,7 @@
         const vLong = S.Dot(pv, heading), vLat = S.Dot(pv, side);
         const rear = !w.front, hb = !!(t && t.handbrake) && rear;
         const loadK = Math.max(.82, Math.min(1.1, 1 - .09 * (load / Fz0 - 1)));      // sensibilité à la charge
-        let mu = (sp.mu || r.grip * .75) * wetK * loadK * (hb ? .35 : 1) * (w.flat ? .5 : 1) * (w.bent ? .88 : 1);
+        let mu = (sp.mu || r.grip * .75) * (s.gk || 1) * wetK * loadK * (hb ? .35 : 1) * (w.flat ? .5 : 1) * (w.bent ? .88 : 1);
         if (r.bike && w.front && s.pitch > .05) mu *= .2;                             // roue avant en l'air
         let Fmax = mu * load;
         // voiture : report de charge longitudinal (accélération → arrière, freinage → avant) que le point
@@ -800,7 +813,9 @@
 
   window.__fwDrive = {
     R, stats, get vehicles() { return [...all]; }, get debris() { return { live: DEB.list.length, made: DEB.n, parts: DEB.parts, wheels: DEB.wheels }; },
-    info(car) { car = car || playerCar(); const s = car && car._fw; if (!s || !s.spec) return null; return { key: s.key, gear: s.gear, rpm: Math.round(s.rpm), kw: Math.round((s.pwOut || 0) / 100) / 10, dry: !!car._fwDry, kmh: Math.round(Math.abs(car.speed) * 3.6), cda: +s.cda.toFixed(3), final: +s.final.toFixed(2), engine: +s.engine.toFixed(2), damage: +car.damage.toFixed(2), pitch: +s.pitch.toFixed(3), lean: +(car.lean_ || 0).toFixed(3), acc: +s.acc.toFixed(2), skidding: !!s.skidding, toe: car.wheels.map(w => +(w.toe || 0).toFixed(3)) }; },
+    info(car) { car = car || playerCar(); const s = car && car._fw; if (!s || !s.spec) return null; return { key: s.key, gear: s.gear, rpm: Math.round(s.rpm), kw: Math.round((s.pwOut || 0) / 100) / 10, dry: !!car._fwDry, tune: { tk: s.tk || 1, bk: s.bk || 1, gk: s.gk || 1, sk: s.sk || 1 }, kmh: Math.round(Math.abs(car.speed) * 3.6), cda: +s.cda.toFixed(3), final: +s.final.toFixed(2), engine: +s.engine.toFixed(2), damage: +car.damage.toFixed(2), pitch: +s.pitch.toFixed(3), lean: +(car.lean_ || 0).toFixed(3), acc: +s.acc.toFixed(2), skidding: !!s.skidding, toe: car.wheels.map(w => +(w.toe || 0).toFixed(3)) }; },
     torqueAt: (key, rpm) => torqueAt({ spec: R[key], pw: R[key].kw * 1000 }, rpm),
+    // préparation de l'atelier : appliquée tout de suite si le véhicule roule déjà, sinon à sa mise en route
+    tune(car, t) { if (!car) return null; car._fwTune = t ? Object.assign({}, t) : null; applyTune(car); const s = car._fw; return s && s.spec ? { tk: s.tk, bk: s.bk, gk: s.gk, sk: s.sk, kw: Math.round(s.pw / 100) / 10 } : null; },
   };
 })();

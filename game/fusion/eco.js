@@ -36,7 +36,8 @@
   const S = (() => {
     // cars : les véhicules achetés (leur identifiant), garage : la voiture du garage du jeu déjà donnée
     // fuel : l'essence de tes véhicules (litres), can : le bidon que tu portes ('' , 'essence' ou 'gazole')
-    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', t: Date.now() };
+    // tune : la préparation de tes véhicules à l'atelier { c: peinture '#rrggbb', e: moteur, b: freins, t: pneus, g: boîte }
+    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, t: Date.now() };
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (d && typeof d === 'object') for (const k in s) if (d[k] != null && typeof d[k] === typeof s[k]) s[k] = d[k];
@@ -46,6 +47,12 @@
     if (!Array.isArray(s.cars)) s.cars = [];
     if (!s.fuel || typeof s.fuel !== 'object' || Array.isArray(s.fuel)) s.fuel = {};
     if (s.can !== 'essence' && s.can !== 'gazole') s.can = '';
+    if (!s.tune || typeof s.tune !== 'object' || Array.isArray(s.tune)) s.tune = {};
+    for (const id of Object.keys(s.tune)) {
+      const t = s.tune[id];
+      if (!t || typeof t !== 'object') { delete s.tune[id]; continue; }
+      s.tune[id] = { c: typeof t.c === 'string' && /^#[0-9a-f]{6}$/i.test(t.c) ? t.c.toLowerCase() : '', e: clamp(t.e | 0, 0, 3), b: clamp(t.b | 0, 0, 2), t: clamp(t.t | 0, 0, 2), g: clamp(t.g | 0, 0, 1) };
+    }
     if (!(s.cash >= 0)) s.cash = 0;
     if (!(s.bank >= 0)) s.bank = 0;
     return s;
@@ -945,14 +952,17 @@
     { id: 'station-nord', kind: 'fuel', name: 'Station ÉNERGIA Avenue Nord', r: [-44, 182, -33, 196], door: 'e', edge: -9, h: 4.8, style: 'white', cl: 'nw' },
     { id: 'station-ouest', kind: 'fuel', name: 'Station ÉNERGIA de l’Ouest', r: [-194, -44, -180, -33], door: 'n', edge: -9, h: 4.8, style: 'white', cl: 'w' },
     { id: 'station-sud', kind: 'fuel', name: 'Station ÉNERGIA Palm Key', r: [79, -188.5, 93, -177.5], door: 'n', edge: -153.5, h: 4.8, style: 'white', cl: 'se' },
+    // l'atelier de préparation : rue de Palm Key, côté nord, entre la supérette et la plage
+    { id: 'atelier-chrome', kind: 'tuning', name: 'Atelier CHROME', r: [86, -126, 106, -108], door: 's', edge: -133.5, h: 6.4, style: 'dark', cl: 'se' },
   ];
   // distributeurs de billets dans la rue (en plus de ceux des banques et des épiceries)
   // (sur le bord extérieur des trottoirs : avenue x = ±6..9, grande route z = 6..9)
-  const STREET_ATMS = [[8.65, -40, 'w'], [-8.65, 36, 'e'], [-150, 8.65, 's'], [92, -133.8, 's']];
+  // (Palm Key : entre la supérette et l'Atelier CHROME, pas devant ses portes)
+  const STREET_ATMS = [[8.65, -40, 'w'], [-8.65, 36, 'e'], [-150, 8.65, 's'], [85, -133.8, 's']];
   const KIND = {
     bank: { icon: '🏦', color: '#1565c0' }, cafe: { icon: '☕', color: '#6d4c41' }, grocery: { icon: '🛒', color: '#2e7d32' },
     guns: { icon: '🔫', color: '#6d4c41' }, hospital: { icon: '🏥', color: '#c62828' }, pharmacy: { icon: '💊', color: '#2e7d32' },
-    hotel: { icon: '🛏️', color: '#6d4c41' }, fuel: { icon: '⛽', color: '#e65100' },
+    hotel: { icon: '🛏️', color: '#6d4c41' }, fuel: { icon: '⛽', color: '#e65100' }, tuning: { icon: '🔧', color: '#37474f' },
   };
   const FLOOR = 0.15, T = 0.3;
   function setupPlace(b) {
@@ -1517,6 +1527,7 @@
   /* --- un bâtiment complet --- */
   function build(b) {
     setupPlace(b);
+    if (b.kind === 'tuning') { garageBuild(b); placeTail(b); return; }
     const U = b.U;
     const dwid = b.kind === 'bank' ? (b.bank === 'centrale' ? 3.6 : 2.8) : b.kind === 'hospital' ? (b.small ? 3 : 4.4) : b.kind === 'hotel' ? 4.2 : 2.2;
     b.du0 = U / 2 - dwid / 2; b.du1 = U / 2 + dwid / 2;
@@ -1571,13 +1582,89 @@
       mainSign(b, 'ÉNERGIA', '#ffffff', '#e65100', { y: 3.95, height: 0.75, width: Math.min(U - 2, 7), sub: 'Boutique · café · 24h/24' });
       stationFront(b); groceryInside(b, openStation);
     }
-    // carte, bâtiments, trottoirs
+    placeTail(b);
+  }
+  // carte, bâtiments, trottoirs
+  function placeTail(b) {
     B.ar.icons.push({ x: (b.r[0] + b.r[2]) / 2, z: (b.r[1] + b.r[3]) / 2, label: KIND[b.kind].icon, color: KIND[b.kind].color, name: b.name });
     B.ar.buildings.push(b.r.slice());
-    const p0 = L(b, b.fu0 != null ? b.fu0 : -0.6, -b.P), p1 = L(b, b.fu1 != null ? b.fu1 : U + 0.6, 0);
+    const p0 = L(b, b.fu0 != null ? b.fu0 : -0.6, -b.P), p1 = L(b, b.fu1 != null ? b.fu1 : b.U + 0.6, 0);
     B.ar.walks.push([Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]), Math.max(p0[0], p1[0]), Math.max(p0[1], p1[1])]);
     // pour savoir si l'on est dedans
     b.inside = b.r.slice();
+  }
+  // l'atelier : un hall à deux grandes baies ouvertes (pont élévateur à gauche, cabine de peinture à droite),
+  // l'accueil entre les deux, établis et servantes au fond, piles de pneus le long du mur
+  function garageBuild(b) {
+    const U = b.U, D = b.D, H = b.h, F = b.F, BAYS = [[1.2, 8.4], [11.6, 18.8]], BH = 4.6;
+    b.H0 = H; b.doorH = BH; b.du0 = 8.4; b.du1 = 11.6; b.bays = BAYS;
+    const ext = STY[b.style].plain;
+    // parvis en béton au niveau du trottoir, sol époxy, marquages jaunes des baies
+    CUR = null;
+    lbox(b, MAT.forecourt, -0.6, 0, -b.P, U + 0.6, FLOOR, 0, { t: 2, col: true, skip: 'b' });
+    for (const [a, c] of BAYS) for (const u of [a + 0.25, c - 0.25]) lbox(b, MAT.yellow, u - 0.06, FLOOR, -b.P + 0.6, u + 0.06, FLOOR + 0.006, -0.05, { t: 1 });
+    CUR = b;
+    lbox(b, MAT.epoxy, 0, 0, 0, U, F, D, { t: 3, col: true, skip: 'b' });
+    for (const [a, c] of BAYS) for (const u of [a + 0.4, c - 0.4]) lbox(b, MAT.yellow, u - 0.05, F, 0.5, u + 0.05, F + 0.006, D - 2.2, { t: 1 });
+    // murs : deux baies en façade (et la vitre de l'accueil), fenêtres hautes sur les côtés
+    const holes = BAYS.map(([a, c]) => ({ a, b: c, bottom: 0, top: BH, glass: false })).concat([{ a: 8.9, b: 11.1, bottom: 1.0, top: 3.2 }]);
+    wall(b, 'f', 0, U, F, H, holes, ext, MAT.inWhite);
+    wall(b, 'b', 0, U, F, H, [], ext, MAT.inWhite);
+    const hi = [{ a: 2.5, b: D - 2.5, bottom: 3.6, top: 5.0 }];
+    wall(b, 'l', T, D - T, F, H, hi, ext, MAT.inWhite);
+    wall(b, 'r', T, D - T, F, H, hi, ext, MAT.inWhite);
+    ceiling(b, H - 0.02);
+    roof(b, H);
+    // rideaux métalliques relevés (caissons), montants rayés jaune et noir
+    CUR = null;
+    for (const [a, c] of BAYS) {
+      lbox(b, MAT.steel, a - 0.12, F + BH, -0.32, c + 0.12, F + BH + 0.55, 0.02, { t: 1 });
+      for (const u of [a, c - 0.16]) lbox(b, MAT.hazard, u, F, -0.07, u + 0.16, F + BH, 0.02, { t: 1 });
+    }
+    mainSign(b, 'ATELIER CHROME', '#121416', '#e8eaec', { u: U / 2, y: F + BH + 1.05, height: 0.85, width: 10.5, sub: 'Préparation · peinture · carrosserie', frame: '#ff3d00' });
+    // deux appliques au-dessus de l'accueil
+    for (const u of [8.9, 11.1]) lbox(b, MAT.lampOut, u - 0.2, F + 3.55, -0.2, u + 0.2, F + 3.7, 0, { t: 1 });
+    CUR = b;
+    garageInside(b);
+  }
+  function garageInside(b) {
+    const U = b.U, D = b.D, F = b.F;
+    // pont élévateur deux colonnes (baie de gauche)
+    const c1 = 4.8, wl = 8.6;
+    for (const sd of [-1, 1]) {
+      const u = c1 + sd * 3.0;
+      lbox(b, MAT.lift, u - 0.22, F, wl - 0.3, u + 0.22, F + 4.0, wl + 0.3, { t: 1, col: true });
+      lbox(b, MAT.lift, u - 0.36, F, wl - 0.45, u + 0.36, F + 0.06, wl + 0.45, { t: 1 });
+      lbox(b, MAT.toolRed, u - 0.26, F + 1.3, wl - 0.36, u + 0.26, F + 1.55, wl - 0.3, { t: 1 });
+      for (const dw of [-0.95, 0.95]) lbox(b, MAT.steel, Math.min(u, u - sd * 1.3), F + 0.12, wl + dw - 0.07, Math.max(u, u - sd * 1.3), F + 0.2, wl + dw + 0.07, { t: 1 });
+    }
+    lbox(b, MAT.lift, c1 - 3.22, F + 4.0, wl - 0.16, c1 + 3.22, F + 4.22, wl + 0.16, { t: 1 });
+    // cabine de peinture (baie de droite) : parois blanches, plafond lumineux, grille au sol
+    const u0 = 11.1, u1 = 19.35, w0 = 3.0, w1 = 16.6, bh = 3.9;
+    lbox(b, MAT.booth, u0, F, w0, u0 + 0.1, F + bh, w1, { t: 1, col: true });
+    lbox(b, MAT.booth, u1 - 0.1, F, w0, u1, F + bh, w1, { t: 1, col: true });
+    lbox(b, MAT.booth, u0, F, w1, u1, F + bh, w1 + 0.1, { t: 1, col: true });
+    lbox(b, MAT.booth, u0, F + bh, w0, u1, F + bh + 0.1, w1 + 0.1, { t: 1 });
+    lbox(b, MAT.booth, u0, F + bh - 0.5, w0 - 0.05, u1, F + bh, w0 + 0.05, { t: 1 });
+    for (let w = w0 + 1.2; w < w1 - 0.6; w += 2.2) lbox(b, MAT.lamp, u0 + 0.5, F + bh - 0.04, w - 0.25, u1 - 0.5, F + bh, w + 0.25, { uv: [0, 0, 1, 1], skip: 't' });
+    lbox(b, MAT.grate, u0 + 1.2, F, w0 + 1.2, u1 - 1.2, F + 0.008, w1 - 1.2, { t: 1 });
+    lplane(b, sgn(BOOTH_UV), (u0 + u1) / 2, F + bh - 0.25, w0 - 0.07, 'f', 4.2, 0.42, BOOTH_UV);
+    // tarifs sur la paroi de la cabine, côté pont
+    lplane(b, sgn(TUNEBOARD_UV), u0 - 0.02, F + 2.0, 9.6, 'l', 2.9, 1.75, TUNEBOARD_UV);
+    // l'accueil : comptoir, écran, le chef d'atelier
+    lbox(b, MAT.totem, 8.75, F, 1.5, 11.0, F + 1.0, 2.15, { t: 1, col: true });
+    lbox(b, MAT.steel, 8.7, F + 1.0, 1.45, 11.05, F + 1.06, 2.2, { t: 1 });
+    lbox(b, MAT.hose, 9.9, F + 1.06, 1.95, 10.4, F + 1.4, 2.0, { t: 1 });
+    staff(b, KIT('cap'), 9.9, 2.6, 9.9, 0, 1.78);
+    spot(b, 'desk', 9.9, 0.95, '🔧 Atelier CHROME : préparer un véhicule', () => openTuning(b), 1.0);
+    // le fond : établi, panneau à outils, servantes rouges, pneus empilés le long du mur de gauche
+    lbox(b, MAT.steel, 0.9, F, D - 1.05, 7.9, F + 0.92, D - 0.32, { t: 1, col: true });
+    lbox(b, MAT.woodFloor, 0.85, F + 0.92, D - 1.1, 7.95, F + 0.98, D - 0.3, { t: 1 });
+    lplane(b, sgn(TOOLS_UV), 4.4, F + 1.95, D - T - 0.02, 'f', 6.2, 1.55, TOOLS_UV);
+    for (const u of [8.3, 9.5]) { lbox(b, MAT.toolRed, u, F, D - 0.95, u + 1.0, F + 1.05, D - 0.32, { t: 1, col: true }); lbox(b, MAT.steel, u + 0.08, F + 0.25, D - 0.97, u + 0.92, F + 0.29, D - 0.95, { t: 1 }); lbox(b, MAT.steel, u + 0.08, F + 0.6, D - 0.97, u + 0.92, F + 0.64, D - 0.95, { t: 1 }); }
+    for (const [w, n] of [[10.6, 4], [11.4, 3], [12.2, 4], [13.0, 2], [13.8, 4]]) lcyl(b, MAT.tire, 0.72, F, w, F + 0.27 * n, 0.36, 0.36, 14, { col: true });
+    // fûts d'huile
+    for (const [u, w] of [[0.75, 15.4], [1.5, 15.6]]) lcyl(b, MAT.toolRed, u, F, w, F + 0.88, 0.29, 0.29, 12, { col: true });
   }
   function streetAtm(i, x, z, face) {
     const b = { id: 'atm' + i, kind: 'atm', name: 'Distributeur', r: [x - 0.5, z - 0.5, x + 0.5, z + 0.5], door: face, edge: 0, cl: x > 5 && z < -60 ? 'se' : x < -100 ? 'w' : x > 5 ? 'ne' : 'nw', h: 2 };
@@ -1591,7 +1678,7 @@
   /* ------------------------------------------------ matériaux communs --------------------------- */
   const KIT = n => 'kj/characters_' + n + '.json', PAL = n => 'fusion/life/' + n + '.json';
   let STY = null, ATM_UV, ATM_SIGN, MENU_UV, OPEN_UV, GUNPOSTER_UV, RECEPT_UV, URG_UV, CROSS_UV, VAULT_UV, GUICHET_UV;
-  let PCROSS_UV, PBOARD_UV, HOTEL_UV, RECEPT2_UV, TARIF_UV, FASCIA_UV, FASCIA2_UV, TOTEM_UV, PUMP_UV = [];
+  let PCROSS_UV, PBOARD_UV, HOTEL_UV, RECEPT2_UV, TARIF_UV, FASCIA_UV, FASCIA2_UV, TOTEM_UV, PUMP_UV = [], BOOTH_UV, TOOLS_UV, TUNEBOARD_UV;
   function materials() {
     const tex = (n, d) => canvasTex(n, 256, 256, d);
     MAT.glass = pbr('glass', { color: '#8fb3c9', rough: 0.05, metal: 0.2, alpha: 0.3 });
@@ -1673,6 +1760,25 @@
     MAT.nozGreen = pbr('nozGreen', { color: '#2e7d32', rough: 0.45 });
     MAT.nozYellow = pbr('nozYellow', { color: '#f9a825', rough: 0.45 });
     for (const k of ['forecourt', 'paint', 'canopy', 'island', 'pumpBody', 'brand', 'totem', 'yellow', 'hose', 'nozGreen', 'nozYellow']) MAT[k].ecExt = true;
+    // l'atelier : sol époxy, pont élévateur bleu, acier, servantes rouges, pneus, cabine de peinture, rayures de sécurité
+    MAT.epoxy = pbr('epoxy', { tex: canvasTex('epoxy', 512, 512, (c, W, H) => {
+      c.fillStyle = '#70757a'; c.fillRect(0, 0, W, H); speckle(c, W, H, ['#676c70', '#7c8186', '#5f6468', '#8b9095'], 6000, 1, 2);
+      for (let i = 0; i < 5; i++) {
+        const x = rnd() * W, y = rnd() * H, r = 18 + rnd() * 46, g = c.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(28,28,28,.22)'); g.addColorStop(1, 'rgba(28,28,28,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+      }
+    }), rough: 0.32 });
+    MAT.lift = pbr('lift', { color: '#1565c0', rough: 0.35, metal: 0.4 });
+    MAT.steel = pbr('steel', { color: '#9aa1a6', rough: 0.35, metal: 0.75 });
+    MAT.toolRed = pbr('toolRed', { color: '#c62828', rough: 0.3, metal: 0.25 });
+    MAT.tire = pbr('tire', { color: '#141414', rough: 0.92 });
+    MAT.booth = pbr('booth', { color: '#e9ecee', rough: 0.5, emi: 0.08 });
+    MAT.grate = pbr('grate', { tex: canvasTex('grate', 128, 128, (c, W, H) => { c.fillStyle = '#2a2d30'; c.fillRect(0, 0, W, H); c.fillStyle = '#4a4f54'; for (let i = 0; i < W; i += 16) { c.fillRect(i, 0, 4, H); c.fillRect(0, i, W, 4); } }), rough: 0.6, metal: 0.4 });
+    MAT.hazard = pbr('hazard', { tex: canvasTex('hazard', 128, 128, (c, W, H) => {
+      c.fillStyle = '#f2c200'; c.fillRect(0, 0, W, H); c.fillStyle = '#151515';
+      for (let k = -3; k < 3; k++) { c.beginPath(); c.moveTo(k * 64, 0); c.lineTo(k * 64 + 32, 0); c.lineTo(k * 64 + 160, H); c.lineTo(k * 64 + 128, H); c.closePath(); c.fill(); }
+    }), rough: 0.55 });
+    for (const k of ['steel', 'hazard']) MAT[k].ecExt = true;
     STY = {};
     for (const s of ['brick', 'stone', 'plaster', 'white', 'dark', 'glass']) STY[s] = { plain: plainMat('plain_' + s, s), facade: facade('fac_' + s, s) };
     for (const s in STY) STY[s].plain.ecExt = STY[s].facade.ecExt = true;
@@ -1745,6 +1851,21 @@
       });
     }));
     TARIF_UV = boardTex('TARIFS · LA NUIT', [['Chambre', '139 $'], ['Suite', '690 $'], ['Petit-déjeuner', '24 $'], ['Départ', 'avant 11 h']], '#17140f', '#e8c46a', 400, 200);
+    // l'atelier : la cabine, le panneau à outils, les tarifs
+    BOOTH_UV = signTex('CABINE DE PEINTURE', '#e9ecee', '#c62828', { w: 640, h: 64 });
+    TOOLS_UV = atlas(512, 128, (c, w, h) => {
+      c.fillStyle = '#5b6167'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#3f4448'; for (let x = 8; x < w; x += 16) for (let y = 8; y < h; y += 16) c.fillRect(x, y, 3, 3);
+      c.strokeStyle = '#d7dbde'; c.fillStyle = '#d7dbde'; c.lineCap = 'round';
+      for (let i = 0; i < 11; i++) {
+        const x = 26 + i * 44, k = i % 4;
+        if (k === 0) { c.lineWidth = 7; c.beginPath(); c.moveTo(x, 22); c.lineTo(x, 100); c.stroke(); c.beginPath(); c.arc(x, 18, 9, 0, Math.PI * 2); c.stroke(); }
+        else if (k === 1) { c.lineWidth = 6; c.beginPath(); c.moveTo(x, 30); c.lineTo(x, 106); c.stroke(); c.fillStyle = '#c62828'; c.fillRect(x - 13, 16, 26, 16); c.fillStyle = '#d7dbde'; }
+        else if (k === 2) { c.lineWidth = 5; c.beginPath(); c.moveTo(x - 8, 20); c.lineTo(x + 8, 104); c.moveTo(x + 8, 20); c.lineTo(x - 8, 104); c.stroke(); }
+        else { c.fillStyle = '#ffb300'; c.fillRect(x - 6, 20, 12, 46); c.fillStyle = '#d7dbde'; c.lineWidth = 4; c.beginPath(); c.moveTo(x, 66); c.lineTo(x, 106); c.stroke(); }
+      }
+    });
+    TUNEBOARD_UV = boardTex('TARIFS ATELIER', [['Peinture métallisée', 'dès 450 $'], ['Moteur niveau 1 · 2 · 3', 'dès 1 000 $'], ['Freins sport · course', 'dès 600 $'], ['Pneus sport · semi-slicks', 'dès 400 $'], ['Boîte rapide', 'dès 1 250 $'], ['Réparation', 'selon les dégâts']], '#15181b', '#ff7043', 420, 260);
   }
 
   /* ------------------------------------------------ les menus des lieux ------------------------ */
@@ -2124,6 +2245,7 @@
       let n = 0; while (VEH.all.some(q => q._fwId === base + n)) n++;
       v._fwId = base + n;
       if (typeof S.fuel[v._fwId] === 'number') { v._fwFuel = S.fuel[v._fwId]; v._fwDry = v._fwFuel <= 0.0005; }
+      if (S.tune[v._fwId]) try { tuneApply(v); } catch (e) { console.warn('fusion eco: préparation', e); }
       v._fwSale = { lot, price, name, key };
       v._fwHome = { x: p.x, y: p.y, z: p.z, yaw: v.yaw || 0 };
       VEH.all.push(v);
@@ -2211,7 +2333,7 @@
     items.push({ name: 'Le retrouver au GPS', desc: 'Repère sur la carte', priceText: '📍', act: () => { gpsVeh(v); return 'close'; } });
     items.push({ name: 'Le revendre', desc: v.wrecked ? 'Épave reprise à 5 % du prix' : 'Repris à 50 % de son prix', priceText: '+' + money(resale(v)), red: true, off: inside ? 'Descends d’abord du véhicule' : false, act: () => { sellVeh(v); return 'close'; } });
     items.push({ name: '‹ Mes véhicules', priceText: '', act: () => { setTimeout(openGarage, 30); return 'close'; } });
-    PANEL.open({ title: nameOf(v), sub: 'Valeur neuve : ' + money(s.price) + (t && !v.wrecked ? ' · ⛽ ' + litres(fuelOf(v)) + ' / ' + t[0] + ' L' : ''), color: '#263238', items, stay: true });
+    PANEL.open({ title: nameOf(v), sub: 'Valeur neuve : ' + money(s.price) + (t && !v.wrecked ? ' · ⛽ ' + litres(fuelOf(v)) + ' / ' + t[0] + ' L' : '') + (tuneOf(v) ? ' · 🔧 ' + tuneText(v) : ''), color: '#263238', items, stay: true });
   }
   // déplacer un véhicule qui n'a pas de « teleport » (bateau, avion, hélicoptère)
   function tpVeh(v, x, y, z, yaw) {
@@ -2270,6 +2392,7 @@
       D.vehicles.push(car);
       Object.assign(car, { _fwSeen: true, _fwId: v._fwId, _fwSale: v._fwSale, _fwHome: v._fwHome, _fwTaken: true });
       { const t = tankOf(car); if (t) setFuel(car, t[0]); }
+      try { tuneApply(car); } catch (e) { console.warn('fusion eco: préparation', e); }
       v._fwId = null; v._fwSale = null;
       const i = VEH.all.indexOf(v); if (i >= 0) VEH.all[i] = car; else VEH.all.push(car);
       const g = player();
@@ -2284,6 +2407,7 @@
     const p = resale(v);
     S.cars = S.cars.filter(id => id !== v._fwId);
     delete S.fuel[v._fwId];
+    if (S.tune[v._fwId]) { delete S.tune[v._fwId]; try { tuneApply(v); } catch (e) {} }
     v._fwTaken = false;
     if (!v.wrecked) homeVeh(v, true);
     earn(p, true); save();
@@ -2494,6 +2618,191 @@
     PANEL.open({ title: b.name, sub: 'Boutique 24h/24 · le carburant se paie à la pompe', color: KIND.fuel.color, items, stay: true });
   }
 
+  /* ------------------------------------------------ l'atelier de préparation ------------------- */
+  // L'Atelier CHROME prépare tes véhicules : peinture (14 teintes métallisées), moteur (3 niveaux), freins,
+  // pneus, boîte à passages rapides, réparation. Entre avec ton véhicule et arrête-toi (ou parle au comptoir).
+  // La préparation est gardée par véhicule (S.tune) ; fusion/drive.js l'applique (puissance, freinage,
+  // adhérence, passages de rapports). Peinture : le matériau « paint » des voitures du kit, ou la case de
+  // couleur de la carrosserie dans la texture « palette » des modèles GLB, copiée pour ce véhicule seulement.
+  const TUNE_COLORS = [['Blanc glacier', '#f2f4f5'], ['Gris argent', '#b5bcc2'], ['Gris graphite', '#3b4045'], ['Noir intense', '#0c0d0f'],
+    ['Rouge course', '#c1121f'], ['Bordeaux', '#6b0f1a'], ['Orange cuivre', '#d9661f'], ['Jaune soleil', '#f5c400'], ['Vert anglais', '#0f4d2c'],
+    ['Vert acide', '#7cc63f'], ['Bleu nuit', '#15233f'], ['Bleu électrique', '#1d62d6'], ['Violet', '#5a2a82'], ['Rose bonbon', '#e75480']];
+  const TUNE_PARTS = {
+    e: { name: 'Moteur', icon: '⚙️', lv: [['Niveau 1 · admission et échappement sport', '+10 % de puissance', 2000], ['Niveau 2 · reprogrammation et turbo', '+20 % de puissance', 5000], ['Niveau 3 · préparation course', '+30 % de puissance', 10000]] },
+    b: { name: 'Freins', icon: '🛑', lv: [['Freins sport · disques ventilés', '+15 % de freinage', 1200], ['Freins course · étriers 6 pistons', '+30 % de freinage', 3000]] },
+    t: { name: 'Pneus', icon: '🛞', lv: [['Pneus sport', '+5 % d’adhérence', 800], ['Pneus semi-slicks', '+10 % d’adhérence', 2200]] },
+    g: { name: 'Boîte de vitesses', icon: '⚡', lv: [['Boîte à passages rapides', 'Rapports passés 40 % plus vite', 2500]] },
+  };
+  const PAINT_K = 900;
+  // la couleur de la carrosserie dans la palette de chaque modèle GLB (relevée sur les modèles du jeu)
+  const PAL_BODY = { hatch: [247, 189, 0], sport: [249, 189, 0], classic: [5, 84, 146], muscle: [111, 162, 113], pickup: [176, 120, 0], monster: [109, 162, 115], van: [201, 201, 201], military: [41, 41, 41] };
+  const TU = { car: null, shown: false, err: 0 };
+  const tuneK = v => clamp((v && v._fwSale ? v._fwSale.price : 30000) / 50000, 0.5, 5);
+  const tunePrice = (v, base) => Math.max(50, Math.round(base * tuneK(v) / 50) * 50);
+  const tuneOf = v => (v && v._fwId && S.tune[v._fwId]) || null;
+  const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+  const colorName = h => { const c = TUNE_COLORS.find(q => q[1] === h); return c ? c[0] : h; };
+  const repairCost = v => Math.round(150 + clamp(v && v.damage || 0, 0, 1) * 2350);
+  function carMeshes(v) { const R = v && (v.root || v.chassis); return R && R.getChildMeshes ? R.getChildMeshes(false) : []; }
+  function tunable(v) { const Dr = window.__fwDrive; return !!(v && ((v._fw && v._fw.spec) || (Dr && Dr.R && Dr.R[keyOf(v)]))); }
+  function hasEngine(v) { const Dr = window.__fwDrive, sp = (v && v._fw && v._fw.spec) || (Dr && Dr.R && Dr.R[keyOf(v)]); return !!(sp && !sp.human && !sp.electric); }
+  function paintKind(v) {
+    if (v._fwPK !== undefined) return v._fwPK;
+    const ms = carMeshes(v), tex = m => !!(m.material.albedoTexture || m.material.diffuseTexture);
+    let k = null;
+    if (PAL_BODY[keyOf(v)] && ms.some(m => m.material && m.material.name === 'Color' && tex(m))) k = 'pal';
+    else if (ms.some(m => m.material && m.material.name === 'paint' && !tex(m))) k = 'mat';
+    return (v._fwPK = k);
+  }
+  function paintApply(v, hex) {
+    hex = hex || '';
+    if (!paintKind(v) || (v._fwPaintNow || '') === hex) return;
+    v._fwPaintNow = hex;
+    if (v._fwPK === 'mat') {
+      for (const m of carMeshes(v)) {
+        const mt = m.material; if (!mt || mt.name !== 'paint') continue;
+        const col = mt.albedoColor || mt.diffuseColor; if (!col) continue;
+        if (!mt._fwOrig) mt._fwOrig = col.clone();
+        col.copyFrom(hex ? B.Ie.FromHexString(hex).toLinearSpace() : mt._fwOrig);
+      }
+    } else palPaint(v, hex).catch(e => { if (TU.err++ < 3) console.warn('fusion eco: peinture', e); });
+    // les débris de carrosserie (fusion/drive.js) prennent la nouvelle couleur
+    if (v._fw) v._fw.paint = hex ? hexRgb(hex).map(q => q / 255) : null;
+  }
+  // la palette : on lit la texture une fois, on repère les texels de la carrosserie, on en fait une copie repeinte
+  async function palPaint(v, hex) {
+    let P = v._fwPal;
+    if (!P) {
+      const ms = carMeshes(v).filter(m => m.material && m.material.name === 'Color');
+      const mt = ms.length && ms[0].material, tx = mt && (mt.albedoTexture || mt.diffuseTexture);
+      if (!tx || !tx.readPixels) return;
+      P = v._fwPal = { ms, base: mt, tx, busy: null };
+    }
+    if (!hex) { for (const m of P.ms) m.material = P.base; return; }
+    if (!P.idx) {
+      P.busy = P.busy || (async () => {
+        const sz = P.tx.getSize(), W = sz.width, H = sz.height, px = await P.tx.readPixels();
+        if (!px || px.length < W * H * 4 || !(px instanceof Uint8Array || px instanceof Uint8ClampedArray)) throw new Error('palette illisible');
+        const body = PAL_BODY[keyOf(v)], idx = [];
+        for (let o = 0; o < W * H * 4; o += 4) if (Math.abs(px[o] - body[0]) <= 6 && Math.abs(px[o + 1] - body[1]) <= 6 && Math.abs(px[o + 2] - body[2]) <= 6) idx.push(o);
+        if (!idx.length) throw new Error('carrosserie introuvable dans la palette');
+        P.W = W; P.H = H; P.px = px; P.idx = idx;
+      })();
+      await P.busy;
+    }
+    if ((v._fwPaintNow || '') !== hex) return;            // une autre teinte a été choisie entre-temps
+    if (!P.dt) {
+      P.dt = new B.zo('ec_pal_' + (v._fwId || 'v'), { width: P.W, height: P.H }, scene, true);
+      for (const k of ['wrapU', 'wrapV', 'uScale', 'vScale', 'uOffset', 'vOffset', 'coordinatesIndex', 'level']) if (P.tx[k] !== undefined) P.dt[k] = P.tx[k];
+      P.mat = P.base.clone('Color');
+      if (P.base.albedoTexture) P.mat.albedoTexture = P.dt; else P.mat.diffuseTexture = P.dt;
+    }
+    const ctx = P.dt.getContext(), img = P.img || (P.img = ctx.createImageData(P.W, P.H)), d = img.data, c = hexRgb(hex);
+    d.set(P.px);
+    for (const o of P.idx) { d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; }
+    ctx.putImageData(img, 0, 0); P.dt.update(false);
+    for (const m of P.ms) m.material = P.mat;
+    P.hex = hex;
+  }
+  // applique la préparation enregistrée (moteur, freins, pneus, boîte, peinture) à un véhicule
+  function tuneApply(v) {
+    if (!v) return;
+    const t = tuneOf(v), Dr = window.__fwDrive;
+    v._fwTune = t && (t.e || t.b || t.t || t.g) ? { e: t.e, b: t.b, t: t.t, g: t.g } : null;
+    if (Dr && Dr.tune) Dr.tune(v, v._fwTune);
+    paintApply(v, t ? t.c : '');
+  }
+  function tuneSet(v, k, val) {
+    const id = v._fwId; if (!id) return;
+    const t = S.tune[id] || (S.tune[id] = { c: '', e: 0, b: 0, t: 0, g: 0 });
+    t[k] = val;
+    if (!t.c && !t.e && !t.b && !t.t && !t.g) delete S.tune[id];
+    dirty = true; tuneApply(v);
+  }
+  function tuneBuy(v, k, val, price, label) {
+    if (!pay(price, 'l’atelier')) return false;
+    tuneSet(v, k, val);
+    toast('🔧 ' + label + ' · ' + nameOf(v) + ' (−' + money(price) + ')');
+    return true;
+  }
+  function tuneText(v) {
+    const t = tuneOf(v), a = [];
+    if (t && t.c) a.push('🎨 ' + colorName(t.c));
+    if (t && t.e) a.push('moteur ' + t.e + '/3');
+    if (t && t.b) a.push('freins ' + t.b + '/2');
+    if (t && t.t) a.push('pneus ' + t.t + '/2');
+    if (t && t.g) a.push('boîte rapide');
+    return a.length ? a.join(' · ') : 'd’origine';
+  }
+  // le véhicule à préparer : celui où tu es, sinon le tien le plus proche dans l'atelier
+  function tuneCandidate(b) {
+    const D = window.__kitDbg, g = player(), p = g && g.position;
+    if (D && D.car) return D.car;
+    let best = null, bd = 1e9;
+    for (const v of (D && D.vehicles) || []) {
+      if (!v.position || !inRect(b.r, v.position.x, v.position.z, 1.5)) continue;
+      const sc = (p ? Math.hypot(v.position.x - p.x, v.position.z - p.z) : 0) - (owns(v) ? 1000 : 0);
+      if (sc < bd) { bd = sc; best = v; }
+    }
+    return best;
+  }
+  const TUNE_HEAD = '🔧 Atelier CHROME';
+  function tuneNote(note) { PANEL.open({ title: TUNE_HEAD, sub: 'Préparation · peinture · carrosserie', color: KIND.tuning.color, note, items: [{ name: 'Compris', priceText: '', act: () => 'close' }] }); }
+  function openTuning(b, v) {
+    v = v || tuneCandidate(b);
+    if (!v) return tuneNote('Amène un de tes véhicules dans l’atelier, par l’une des deux grandes portes, et arrête-toi : le chef d’atelier s’en occupe. Les tarifs sont affichés sur la cabine de peinture.');
+    if (!tunable(v)) return tuneNote('On ne prépare ici que les voitures et les motos.');
+    if (!owns(v)) return tuneNote(nameOf(v) + ' n’est pas à toi : l’atelier ne touche qu’aux véhicules dont tu as les papiers. Achète-le (concession) ou amène un de tes véhicules.');
+    if (v.wrecked) return tuneNote(nameOf(v) + ' est une épave : l’assurance t’en livre un neuf (touche K, Mes véhicules).');
+    const t = tuneOf(v) || {}, items = [], pk = paintKind(v);
+    items.push({ name: '🎨 Peinture', desc: pk ? (t.c ? 'Actuelle : ' + colorName(t.c) : 'Couleur d’origine') + ' · ' + money(tunePrice(v, PAINT_K)) : 'Ce modèle garde sa livrée d’origine', priceText: '›', off: pk ? false : 'Ce modèle garde sa livrée d’origine', act: () => { setTimeout(() => openPaint(b, v), 30); return 'close'; } });
+    for (const k of ['e', 'b', 't', 'g']) {
+      const P = TUNE_PARTS[k], cur = t[k] | 0, noEng = (k === 'e' || k === 'g') && !hasEngine(v);
+      items.push({ name: P.icon + ' ' + P.name, desc: noEng ? 'Pas de moteur à préparer' : cur ? P.lv[cur - 1][0] + ' · ' + P.lv[cur - 1][1] : 'D’origine', priceText: '›', off: noEng ? 'Pas de moteur à préparer sur ce véhicule' : false, act: () => { setTimeout(() => openPart(b, v, k), 30); return 'close'; } });
+    }
+    if ((v.damage || 0) > 0.02) items.push({ name: '🔧 Réparation complète', desc: 'Carrosserie, moteur, vitres et phares', price: repairCost(v), act: () => { if (!pay(repairCost(v), 'la réparation')) return true; if (v.repair) v.repair(); toast('🔧 ' + nameOf(v) + ' réparé'); setTimeout(() => openTuning(b, v), 30); return 'close'; } });
+    if (tuneOf(v)) items.push({ name: '↩️ Tout remettre d’origine', desc: 'Pièces et peinture d’usine (sans remboursement)', priceText: '0 $', red: true, act: () => { delete S.tune[v._fwId]; dirty = true; tuneApply(v); toast('↩️ ' + nameOf(v) + ' remis d’origine'); setTimeout(() => openTuning(b, v), 30); return 'close'; } });
+    items.push({ name: 'Terminé', priceText: '', act: () => 'close' });
+    PANEL.open({ title: TUNE_HEAD + ' · ' + nameOf(v), sub: 'Préparation : ' + tuneText(v), color: KIND.tuning.color, items, stay: true });
+  }
+  function openPaint(b, v) {
+    const t = tuneOf(v) || {}, price = tunePrice(v, PAINT_K), items = [];
+    const back = () => { setTimeout(() => openPaint(b, v), 30); return 'close'; };
+    items.push({ name: 'Couleur d’origine', desc: t.c ? 'Revenir à la teinte d’usine' : 'Sa couleur actuelle', price: t.c ? price : null, priceText: t.c ? null : '✓', off: t.c ? false : 'C’est déjà sa couleur d’origine', act: () => { tuneBuy(v, 'c', '', price, 'Peinture d’origine'); return back(); } });
+    for (const [n, h] of TUNE_COLORS) items.push({ name: n, desc: 'Peinture métallisée et vernis', price: t.c === h ? null : price, priceText: t.c === h ? '✓' : null, off: t.c === h ? 'C’est déjà sa couleur' : false, act: () => { tuneBuy(v, 'c', h, price, 'Peinture ' + n.toLowerCase()); return back(); } });
+    items.push({ name: '‹ Retour', priceText: '', act: () => { setTimeout(() => openTuning(b, v), 30); return 'close'; } });
+    PANEL.open({ title: '🎨 Peinture · ' + nameOf(v), sub: t.c ? 'Actuelle : ' + colorName(t.c) : 'Couleur d’origine', color: KIND.tuning.color, items, stay: true });
+  }
+  function openPart(b, v, k) {
+    const P = TUNE_PARTS[k], t = tuneOf(v) || {}, cur = t[k] | 0, items = [];
+    const back = () => { setTimeout(() => openPart(b, v, k), 30); return 'close'; };
+    P.lv.forEach(([n, d, base], i) => {
+      const lvl = i + 1, price = tunePrice(v, base), have = cur >= lvl;
+      items.push({ name: n, desc: d + (cur === lvl ? ' · installé' : ''), price: have ? null : price, priceText: have ? '✓' : null, off: have ? (cur === lvl ? 'Déjà installé' : 'Un niveau au-dessus est déjà installé') : false, act: () => { tuneBuy(v, k, lvl, price, P.name + ' : ' + n.split(' · ')[0].toLowerCase()); return back(); } });
+    });
+    if (cur) items.push({ name: 'Remonter les pièces d’origine', desc: 'Sans remboursement', priceText: '0 $', red: true, act: () => { tuneSet(v, k, 0); toast('↩️ ' + P.name + ' d’origine · ' + nameOf(v)); return back(); } });
+    items.push({ name: '‹ Retour', priceText: '', act: () => { setTimeout(() => openTuning(b, v), 30); return 'close'; } });
+    PANEL.open({ title: P.icon + ' ' + P.name + ' · ' + nameOf(v), sub: cur ? 'Installé : ' + P.lv[cur - 1][0] : 'D’origine', color: KIND.tuning.color, items, stay: true });
+  }
+  // en voiture : arrêté dans l'atelier, le chef d'atelier vient te voir (une fois par entrée) ; près de l'atelier, un conseil
+  function tuneTick(hud) {
+    const D = window.__kitDbg, car = D && D.car, cp = car && car.position;
+    const shop = cp ? PLACES.find(b => b.kind === 'tuning' && b.r && inRect(b.r, cp.x, cp.z)) : null;
+    if (!shop) {
+      TU.car = null; TU.shown = false;
+      if (hud && !hud.hint && cp && owns(car) && tunable(car)) {
+        const near = PLACES.find(b => b.kind === 'tuning' && b.r && inRect(b.r, cp.x, cp.z, 22));
+        if (near) hud.hint = '🔧 Atelier CHROME : entre par une grande porte et arrête-toi pour préparer ' + nameOf(car);
+      }
+      return;
+    }
+    if (TU.car !== car) { TU.car = car; TU.shown = false; }
+    if (PANEL.isOpen) return;
+    if (TU.shown) { if (hud && !hud.hint) hud.hint = '🔧 Atelier CHROME : pour rouvrir le menu, ressors et reviens, ou va au comptoir à pied'; return; }
+    if (Math.abs(car.speed || 0) > 0.7) return;
+    TU.shown = true;
+    openTuning(shop, car);
+  }
   // la touche K et le bouton 🔑 : tes véhicules
   const overlay = () => ['minigame', 'loading', 'bigmap', 'pause', 'help', 'charsel', 'dressing', 'wheel', 'bodyhelp'].some(id => { const e = document.getElementById(id); return !!e && !e.hidden; });
   function keysOk() { const h = document.getElementById('hud'), g = player(); return built && !!h && !h.hidden && !PANEL.isOpen && !overlay() && !sleeping && !!(g && g.alive !== false); }
@@ -2581,6 +2890,7 @@
     delivTick(dt, pos);
     try { vehTick(dt, pos); } catch (e) { if (vehErr++ < 3) console.warn('fusion eco: véhicules', e); }
     try { fuelTick(dt); } catch (e) { if (fuelErr++ < 3) console.warn('fusion eco: essence', e); }
+    try { tuneTick(hud); } catch (e) { if (TU.err++ < 3) console.warn('fusion eco: atelier', e); }
     keysSync(dt);
     // portes des coffres
     for (const b of PLACES) {
@@ -2746,6 +3056,20 @@
       canSpot: (x, z) => { const c = canSpot(x, z); return c ? c.label : null; },
       stations: () => PLACES.filter(b => b.kind === 'fuel').map(b => ({ id: b.id, pumps: (b.pumps || []).map(p => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10]), spots: b.spots.length })),
       savedFuel: () => Object.assign({}, S.fuel),
+      // l'atelier
+      atelier() { const b = PLACES.find(q => q.kind === 'tuning'); return b ? { r: b.r, spots: b.spots.map(q => [q.key, Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10]), bays: b.bays.map(([a, c]) => [L(b, a, 0), L(b, c, 0)]), inside: L(b, 4.8, 6) } : null; },
+      tuneOpen(id) { const b = PLACES.find(q => q.kind === 'tuning'), v = id ? VEH.all.find(q => q._fwId === id) : null; openTuning(b, v || undefined); return PANEL.state; },
+      tunePaint(id) { const b = PLACES.find(q => q.kind === 'tuning'), v = VEH.all.find(q => q._fwId === id); if (!v) return null; openPaint(b, v); return PANEL.state; },
+      tunePart(id, k) { const b = PLACES.find(q => q.kind === 'tuning'), v = VEH.all.find(q => q._fwId === id); if (!v) return null; openPart(b, v, k); return PANEL.state; },
+      tuneOf: id => S.tune[id] ? Object.assign({}, S.tune[id]) : null,
+      tuneSaved: () => { try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return d && d.tune ? d.tune : null; } catch (e) { return null; } },
+      paintInfo(id) {
+        const v = VEH.all.find(q => q._fwId === id) || (window.__kitDbg.vehicles || []).find(q => keyOf(q) === id); if (!v) return null;
+        const kind = paintKind(v), r = { kind, now: v._fwPaintNow || '', key: keyOf(v) };
+        if (kind === 'mat') { const m = carMeshes(v).find(q => q.material && q.material.name === 'paint'); const c = m && (m.material.albedoColor || m.material.diffuseColor); r.col = c ? c.toGammaSpace().toHexString().toLowerCase() : null; }
+        if (kind === 'pal' && v._fwPal) { const P = v._fwPal; r.n = P.idx ? P.idx.length : 0; r.own = !!P.mat && P.ms.every(m => m.material === P.mat); r.shared = P.base && carMeshes(v).some(m => m.material === P.base); if (P.idx) { const o = P.idx[0], d = r.own && P.img ? P.img.data : P.px; r.texel = [d[o], d[o + 1], d[o + 2]]; } }
+        return r;
+      },
       station: (x, z) => { const st = nearestStation(x, z); return st ? { id: st.b.id, d: Math.round(st.d) } : null; },
     },
   };

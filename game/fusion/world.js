@@ -45,7 +45,7 @@
   const ATLAS = [775, 121];                         // centre du pavillon de l'Atlas
   const STATIC_PEOPLE = /^(ch\d+_|bodymat|hairmat)/i;   // matériaux des personnages (Mixamo, Palmera) : sans squelette, ils sont figés en T
   const BRIDGES = [                                 // ponts : axe x ou z, de a à b, au niveau c, largeur w
-    { name: 'Pont de Palm Key', axis: 'x', a: 100, b: 440, c: -143.5, w: 14 },
+    { name: 'Pont de Palm Key', axis: 'x', a: 100, b: 440, c: -143.5, w: 14, openN: 107 },   // openN : pas de parapet nord avant x = 107 (entrée de l'Atelier CHROME, sur la terre ferme)
     { name: 'Pont de Port Ardent', axis: 'x', a: -662, b: -298, c: 0, w: 14 },
     { name: "Pont de l'île des Jeux", axis: 'z', a: -42, b: 46, c: 600, w: 12 },
   ];
@@ -205,7 +205,7 @@
       if (br.axis === 'x') {
         box('fwBridge', a, -0.8, br.c - h, b, 0.04, br.c + h, deck, { tile: 8, shadow: false, friction: 0.9 });
         box('fwParapet', a, 0.04, br.c - h - 0.5, b, 1.05, br.c - h, wall, { shadow: false });
-        box('fwParapet', a, 0.04, br.c + h, b, 1.05, br.c + h + 0.5, wall, { shadow: false });
+        box('fwParapet', Math.max(a, br.openN || a), 0.04, br.c + h, b, 1.05, br.c + h + 0.5, wall, { shadow: false });
         for (let x = a + 30; x < b - 10; x += 40) box('fwPillar', x - 1.2, -14, br.c - h + 1, x + 1.2, -0.8, br.c + h - 1, wall, { physics: false, shadow: false });
         B.ar.roads.push([a, br.c - h, b, br.c + h]);
         B.ar.lanes.push([a, br.c, b, br.c]);
@@ -229,9 +229,10 @@
     box('fwRoad', 6, 0, -150.5, 100, 0.02, -136.5, deck, { tile: 8, physics: false, shadow: false });
     B.ar.roads.push([6, -150.5, 100, -136.5]);
     B.ar.lanes.push([0, -143.5, 100, -143.5]);
-    for (const [z0, z1] of [[-153.5, -150.5], [-136.5, -133.5]]) {
-      box('fwSidewalk', 9, 0, z0, 99, 0.15, z1, pave, { tile: 2, shadow: false });
-      B.ar.walks.push([9, z0, 99, z1]);
+    // le trottoir nord va jusqu'au bout de l'Atelier CHROME (x = 107), là où reprend le parapet du pont
+    for (const [z0, z1, x1] of [[-153.5, -150.5, 99], [-136.5, -133.5, 107]]) {
+      box('fwSidewalk', 9, 0, z0, x1, 0.15, z1, pave, { tile: 2, shadow: false });
+      B.ar.walks.push([9, z0, x1, z1]);
     }
     // la place du nord-ouest et sa petite rue : des voies pour la circulation (routes déjà dans la ville)
     B.ar.lanes.push([-250, 270, -46, 270], [-46, 270, 0, 270]);
