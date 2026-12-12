@@ -1210,6 +1210,8 @@
         linked, targets: TARGETS.length, rain: !!rain, rainRate: rain ? Math.round(rain.emitRate) : 0, light: !!rangeLight,
       };
     },
+    // l'hôtel : on dort jusqu'à l'heure donnée (sans annonce) ; renvoie l'heure affichée
+    sleepTo(h) { setClock(h, true); return fmt(clock); },
     // pour les essais automatiques
     test: {
       fire(lane, dy, dz) {

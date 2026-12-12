@@ -34,13 +34,15 @@
   let FRESH = false;                               // première partie : on présente l'argent
   try { FRESH = !localStorage.getItem(KEY); } catch (e) {}
   const S = (() => {
-    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], t: Date.now() };
+    // cars : les véhicules achetés (leur identifiant), garage : la voiture du garage du jeu déjà donnée
+    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, t: Date.now() };
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (d && typeof d === 'object') for (const k in s) if (d[k] != null && typeof d[k] === typeof s[k]) s[k] = d[k];
     } catch (e) {}
     if (!Array.isArray(s.sup)) s.sup = [];
     if (!Array.isArray(s.loan)) s.loan = [];
+    if (!Array.isArray(s.cars)) s.cars = [];
     if (!(s.cash >= 0)) s.cash = 0;
     if (!(s.bank >= 0)) s.bank = 0;
     return s;
@@ -169,7 +171,11 @@
     '#eco-panel .ok.red{background:#c62828}' +
     '#eco-bar{position:absolute;left:50%;top:30%;transform:translate(-50%);width:min(360px,82vw);padding:8px 12px 10px;border-radius:10px;background:#000b;color:#fff;font:700 13px system-ui,sans-serif;text-align:center;pointer-events:none}' +
     '#eco-bar[hidden]{display:none}#eco-bar div{height:8px;margin-top:6px;border-radius:5px;background:#ffffff26;overflow:hidden}' +
-    '#eco-bar div i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffcf5c,#ff9800)}';
+    '#eco-bar div i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffcf5c,#ff9800)}' +
+    '#eco-sleep{position:fixed;inset:0;z-index:60;background:#000;opacity:0;pointer-events:none;transition:opacity .9s;display:flex;align-items:center;justify-content:center;color:#e8c46a;font:800 26px system-ui,sans-serif;text-align:center;padding:20px}' +
+    '#eco-sleep.on{opacity:1;pointer-events:auto}' +
+    '#eco-keys{position:fixed;left:12px;top:34px;z-index:12;width:40px;height:40px;border-radius:50%;border:0;padding:0;background:#0d1117cc;color:#fff;font-size:18px;line-height:40px;cursor:pointer;box-shadow:0 2px 8px #0007;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+    '#eco-keys[hidden]{display:none}#eco-keys:focus-visible{outline:2px solid #8fe39a;outline-offset:2px}';
   const HUD = (() => {
     let el = null, cashEl, bankEl, bagEl, jobEl, dEl, dT = 0, last = { c: -1, b: -1, g: -1 };
     function make() {
@@ -709,28 +715,33 @@
   function productsTex(name, kind) {
     return canvasTex(name, 512, 512, (c, W, H) => {
       c.fillStyle = '#f4f4f2'; c.fillRect(0, 0, W, H);
+      // pharmacie : de petites boîtes blanches ou pastel, avec une bande de couleur (la marque)
+      const ph = kind === 'pharma';
       const pal = kind === 'ammo' ? ['#5d4037', '#3e2723', '#8d6e63', '#b71c1c', '#33691e', '#263238', '#bf8f00']
-        : ['#d32f2f', '#1976d2', '#388e3c', '#fbc02d', '#7b1fa2', '#f57c00', '#0097a7', '#c2185b', '#5d4037', '#ffffff', '#212121', '#689f38'];
+        : ph ? ['#ffffff', '#ffffff', '#f1f8e9', '#e3f2fd', '#fff8e1', '#fce4ec', '#ede7f6', '#e0f2f1']
+          : ['#d32f2f', '#1976d2', '#388e3c', '#fbc02d', '#7b1fa2', '#f57c00', '#0097a7', '#c2185b', '#5d4037', '#ffffff', '#212121', '#689f38'];
+      const band = ['#2e7d32', '#1565c0', '#c62828', '#00897b', '#f9a825', '#6a1b9a', '#ef6c00'];
       for (let row = 0; row < 4; row++) {
         const yb = (row + 1) * 128 - 14;
         c.fillStyle = '#d7d9db'; c.fillRect(0, yb, W, 14);
         c.fillStyle = '#9ea3a8'; c.fillRect(0, yb, W, 3);
         let x = 2;
         while (x < W - 8) {
-          const w = 14 + Math.floor(rnd() * 26), h = 46 + Math.floor(rnd() * 58), col = pal[Math.floor(rnd() * pal.length)];
+          const w = ph ? 12 + Math.floor(rnd() * 18) : 14 + Math.floor(rnd() * 26), h = ph ? 28 + Math.floor(rnd() * 42) : 46 + Math.floor(rnd() * 58), col = pal[Math.floor(rnd() * pal.length)];
+          const bc = band[Math.floor(rnd() * band.length)];
           const n = 1 + Math.floor(rnd() * 4);
           for (let k = 0; k < n && x < W - 8; k++) {
-            const bottle = kind !== 'ammo' && rnd() < 0.25;
+            const bottle = kind === 'food' && rnd() < 0.25;
             c.fillStyle = col;
             if (bottle) { c.fillRect(x + w * 0.2, yb - h, w * 0.6, h); c.fillRect(x + w * 0.38, yb - h - 10, w * 0.24, 10); }
             else c.fillRect(x, yb - h, w - 2, h);
-            c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(x + 2, yb - h * 0.62, w - 6, h * 0.2);
+            c.fillStyle = ph ? bc : 'rgba(255,255,255,.75)'; c.fillRect(x + 2, yb - h * (ph ? 0.7 : 0.62), w - 6, h * (ph ? 0.16 : 0.2));
             c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x + w - 5, yb - h, 3, h);
             x += w;
           }
           x += 3;
         }
-        c.fillStyle = '#ffeb3b';
+        c.fillStyle = ph ? '#66bb6a' : '#ffeb3b';
         for (let k = 0; k < 6; k++) c.fillRect(20 + k * 84, yb + 4, 22, 8);
       }
     });
@@ -781,6 +792,32 @@
       }
     });
   }
+  // les tiroirs à médicaments derrière le comptoir de la pharmacie (motif de 2 m x 2,3 m, socle vert)
+  function drawersTex(name) {
+    return canvasTex(name, 512, 512, (c, W, H) => {
+      c.fillStyle = '#b9bec3'; c.fillRect(0, 0, W, H);
+      const cols = 4, rows = 8, dw = W / cols, dh = (H - 24) / rows;
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+        const x = i * dw + 3, y = j * dh + 3, w = dw - 6, h = dh - 6;
+        c.fillStyle = hex2('#f2f3f0', 0.96 + rnd() * 0.05); c.fillRect(x, y, w, h);
+        c.fillStyle = 'rgba(0,0,0,.08)'; c.fillRect(x, y + h - 4, w, 4);
+        c.fillStyle = '#ffffff'; c.fillRect(x + w / 2 - 26, y + 8, 52, 16);
+        c.strokeStyle = '#9aa0a6'; c.lineWidth = 1; c.strokeRect(x + w / 2 - 26, y + 8, 52, 16);
+        c.fillStyle = '#5f6368'; c.fillRect(x + w / 2 - 18, y + 14, 36, 3);
+        c.fillStyle = '#8d949a'; c.fillRect(x + w / 2 - 16, y + h - 20, 32, 6);
+      }
+      c.fillStyle = '#2e7d32'; c.fillRect(0, H - 24, W, 24);
+    });
+  }
+  // le tapis rouge à liseré doré (l'entrée et le hall de l'hôtel)
+  function carpetTex(name) {
+    return canvasTex(name, 256, 256, (c, W, H) => {
+      c.fillStyle = '#8a1622'; c.fillRect(0, 0, W, H);
+      speckle(c, W, H, ['#6e0f19', '#a01d2b', '#7c1420'], 2600, 1, 2, 0.35);
+      c.strokeStyle = '#c9a24a'; c.lineWidth = 10; c.strokeRect(14, 14, W - 28, H - 28);
+      c.lineWidth = 3; c.strokeRect(30, 30, W - 60, H - 60);
+    });
+  }
   // tous les auvents rayés dans une seule texture (une rangée de 32 px par couleur) : un seul matériau
   const AWN = { rows: [], mat: null, H: 512 };
   function awnMat() {
@@ -802,23 +839,37 @@
 
   /* ------------------------------------------------ les enseignes (un seul atlas) --------------- */
   const ATL = { W: 2048, H: 2048, x: 0, y: 0, row: 0, tex: null, ctx: null, mat: null };
-  function atlasInit() {
-    ATL.tex = new B.zo('ec_signsT', { width: ATL.W, height: ATL.H }, scene, true);
-    ATL.ctx = ATL.tex.getContext();
-    ATL.ctx.fillStyle = '#000'; ATL.ctx.fillRect(0, 0, ATL.W, ATL.H);
-    ATL.mat = glowMat('signs', ATL.tex); ATL.mat.ecExt = true;
-    ATL.tex.anisotropicFilteringLevel = 8;
+  const PAGES = [];                                // les pages de l'atlas : la première, puis des pages 2048 x 1024 au besoin
+  function atlasPage(name, W, H) {
+    const A = { W, H, x: 0, y: 0, row: 0 };
+    A.tex = new B.zo('ec_' + name + 'T', { width: W, height: H }, scene, true);
+    A.ctx = A.tex.getContext();
+    A.ctx.fillStyle = '#000'; A.ctx.fillRect(0, 0, W, H);
+    A.mat = glowMat(name, A.tex); A.mat.ecExt = true;
+    A.tex.anisotropicFilteringLevel = 8;
+    return A;
   }
+  function atlasInit() { Object.assign(ATL, atlasPage('signs', ATL.W, ATL.H)); PAGES.length = 0; PAGES.push(ATL); }
+  const fitsIn = (A, w, h) => (A.x + w > A.W ? A.y + A.row + 4 : A.y) + h <= A.H;
   // réserve un rectangle de w x h pixels et le dessine ; renvoie le rectangle de texture [u0, v0, u1, v1]
+  // (et, dans uv.mat, le matériau de la page où il se trouve)
   function atlas(w, h, draw) {
     w = Math.min(w, ATL.W);
-    if (ATL.x + w > ATL.W) { ATL.x = 0; ATL.y += ATL.row + 4; ATL.row = 0; }
-    if (ATL.y + h > ATL.H) { if (!ATL.full) console.warn('fusion eco: atlas des enseignes plein'); ATL.full = true; ATL.x = 0; ATL.y = ATL.H - h; }
-    const x = ATL.x, y = ATL.y, c = ATL.ctx;
+    let A = PAGES.find(P => fitsIn(P, w, h));
+    if (!A) {
+      if (PAGES.length < 5) { A = atlasPage('signs' + (PAGES.length + 1), 2048, Math.max(1024, h)); PAGES.push(A); }
+      else A = PAGES[PAGES.length - 1];
+    }
+    if (A.x + w > A.W) { A.x = 0; A.y += A.row + 4; A.row = 0; }
+    if (A.y + h > A.H) { if (!A.full) console.warn('fusion eco: atlas des enseignes plein'); A.full = true; A.x = 0; A.y = A.H - h; }
+    const x = A.x, y = A.y, c = A.ctx;
     c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, w, h); c.clip(); draw(c, w, h); c.restore();
-    ATL.x += w + 4; ATL.row = Math.max(ATL.row, h);
-    return [(x + 1) / ATL.W, 1 - (y + h - 1) / ATL.H, (x + w - 1) / ATL.W, 1 - (y + 1) / ATL.H];
+    A.x += w + 4; A.row = Math.max(A.row, h);
+    const uv = [(x + 1) / A.W, 1 - (y + h - 1) / A.H, (x + w - 1) / A.W, 1 - (y + 1) / A.H];
+    uv.mat = A.mat;
+    return uv;
   }
+  const sgn = uv => (uv && uv.mat) || ATL.mat;
   function fit(c, text, maxW, size, weight, family) {
     let s = size;
     do { c.font = (weight || 800) + ' ' + s + 'px ' + (family || 'system-ui, sans-serif'); s -= 2; } while (c.measureText(text).width > maxW && s > 10);
@@ -879,13 +930,19 @@
     { id: 'epicerie-palmkey', kind: 'grocery', name: 'Supérette Palm Key', r: [68, -131, 84, -119], door: 's', edge: -133.5, h: 7.6, style: 'plaster', awning: ['#c62828', '#ffebee'], cl: 'se' },
     { id: 'armurerie-sud', kind: 'guns', name: 'Armurerie du Sud', r: [22, -170, 38, -156], door: 'n', edge: -153.5, h: 5, style: 'dark', cl: 'se' },
     { id: 'diner-sud', kind: 'cafe', name: 'Diner du Sud', r: [48, -168, 66, -156], door: 'n', edge: -153.5, h: 5.4, style: 'white', awning: ['#b71c1c', '#ffffff'], cl: 'se', diner: true },
+    // les pharmacies (croix verte), face à l'hôpital sur l'avenue et sur la grande route de l'ouest
+    { id: 'pharmacie-avenue', kind: 'pharmacy', name: 'Pharmacie de l’Avenue', r: [-28, 150, -12, 164], door: 'e', edge: -9, h: 7.6, style: 'white', cl: 'nw' },
+    // la grande route, à l'ouest, côté sud (entrées au nord)
+    { id: 'pharmacie-ouest', kind: 'pharmacy', name: 'Pharmacie de l’Ouest', r: [-238, -26, -222, -12], door: 'n', edge: -9, h: 7.6, style: 'plaster', cl: 'w' },
+    { id: 'hotel', kind: 'hotel', name: 'Grand Hôtel', r: [-292, -44, -252, -12], door: 'n', edge: -9, h: 31, style: 'stone', cl: 'w' },
   ];
   // distributeurs de billets dans la rue (en plus de ceux des banques et des épiceries)
   // (sur le bord extérieur des trottoirs : avenue x = ±6..9, grande route z = 6..9)
   const STREET_ATMS = [[8.65, -40, 'w'], [-8.65, 36, 'e'], [-150, 8.65, 's'], [92, -133.8, 's']];
   const KIND = {
     bank: { icon: '🏦', color: '#1565c0' }, cafe: { icon: '☕', color: '#6d4c41' }, grocery: { icon: '🛒', color: '#2e7d32' },
-    guns: { icon: '🔫', color: '#6d4c41' }, hospital: { icon: '🏥', color: '#c62828' },
+    guns: { icon: '🔫', color: '#6d4c41' }, hospital: { icon: '🏥', color: '#c62828' }, pharmacy: { icon: '💊', color: '#2e7d32' },
+    hotel: { icon: '🛏️', color: '#6d4c41' },
   };
   const FLOOR = 0.15, T = 0.3;
   function setupPlace(b) {
@@ -960,7 +1017,7 @@
 
   /* --- la coque : sol, murs, vitrines, étages, toit, enseigne, auvent, parvis --- */
   function shell(b, o) {
-    const U = b.U, D = b.D, H0 = b.h > 5.8 ? (b.kind === 'bank' && b.h > 12 ? 5.6 : 4.4) : b.h;
+    const U = b.U, D = b.D, H0 = b.h > 5.8 ? ((b.kind === 'bank' && b.h > 12) || b.kind === 'hotel' ? 5.6 : 4.4) : b.h;
     b.H0 = H0;
     const ST = STY[b.style], ext = ST.plain, int = o.int || MAT.inWall;
     // parvis (au niveau du trottoir) et sol intérieur
@@ -1025,7 +1082,7 @@
     const tw = width > 9 ? 1000 : width > 4.5 ? 760 : 500;
     const uv = signTex(text, bg, fg, { sub: opt.sub, frame: opt.frame, family: opt.family, w: tw, h: Math.round(tw * height / width) });
     const u = opt.u != null ? opt.u : (b.du0 + b.du1) / 2, y = opt.y != null ? opt.y : b.H0 - 0.2 - height / 2, w = opt.w || 0;
-    lplane(b, ATL.mat, u, y, w - 0.085, 'f', width, height, uv);
+    lplane(b, sgn(uv), u, y, w - 0.085, 'f', width, height, uv);
     if (!opt.noBox) lbox(b, MAT.frame, u - width / 2 - 0.06, y - height / 2 - 0.06, w - 0.065, u + width / 2 + 0.06, y + height / 2 + 0.06, w, { t: 1 });
   }
   // un quadrilatère en coordonnées locales [u, y, w] (p0 bas-gauche ... p3 haut-gauche, vus du côté éclairé)
@@ -1064,8 +1121,8 @@
     const hw = 0.38, hd = 0.28;
     const ax = Math.abs(n[0]) > 0.5;
     addBox(b.cl, MAT.atm, cx - (ax ? hd : hw), b.F, cz - (ax ? hw : hd), cx + (ax ? hd : hw), b.F + 1.62, cz + (ax ? hw : hd), { t: 1, col: true });
-    addPlane(b.cl, ATL.mat, cx + n[0] * (hd + 0.01), b.F + 1.22, cz + n[2] * (hd + 0.01), n, 0.42, 0.32, ATM_UV);
-    addPlane(b.cl, ATL.mat, cx + n[0] * (hd + 0.01), b.F + 1.5, cz + n[2] * (hd + 0.01), n, 0.66, 0.16, ATM_SIGN);
+    addPlane(b.cl, sgn(ATM_UV), cx + n[0] * (hd + 0.01), b.F + 1.22, cz + n[2] * (hd + 0.01), n, 0.42, 0.32, ATM_UV);
+    addPlane(b.cl, sgn(ATM_SIGN), cx + n[0] * (hd + 0.01), b.F + 1.5, cz + n[2] * (hd + 0.01), n, 0.66, 0.16, ATM_SIGN);
     const fx = cx + n[0] * (hd + 0.06), fz = cz + n[2] * (hd + 0.06), ex = Math.abs(r[0]) * 0.22 + Math.abs(n[0]) * 0.06, ez = Math.abs(r[2]) * 0.22 + Math.abs(n[2]) * 0.06;
     addBox(b.cl, MAT.frame, fx - ex, b.F + 0.92, fz - ez, fx + ex, b.F + 0.98, fz + ez, { t: 1 });
     const s = { b, key: 'atm', x: cx + n[0] * 0.95, z: cz + n[2] * 0.95, r: 1.0, label: label || 'Distributeur de billets', go: () => openATM(b) };
@@ -1092,7 +1149,7 @@
     counter(b, 1, U - 1, D - 0.95, D - T, 0.95, MAT.granite, MAT.wood);
     lbox(b, MAT.chrome, U * 0.35, b.F + 0.95, D - 0.85, U * 0.35 + 0.9, b.F + 1.55, D - 0.4, { t: 1 });
     lbox(b, MAT.wood, 1, b.F + 1.9, D - 0.6, U - 1, b.F + 1.95, D - T, { t: 1 });
-    lplane(b, ATL.mat, U / 2, b.F + 2.75, D - T - 0.02, 'f', Math.min(4.2, U - 3), Math.min(4.2, U - 3) * 0.56, MENU_UV);
+    lplane(b, sgn(MENU_UV), U / 2, b.F + 2.75, D - T - 0.02, 'f', Math.min(4.2, U - 3), Math.min(4.2, U - 3) * 0.56, MENU_UV);
     for (const u of [U * 0.3, U * 0.5, U * 0.7]) { lcyl(b, MAT.black, u, b.H0 - 0.9, cw0 + 0.4, b.H0 - 0.02, 0.01, 0.01, 4, { top: false }); lcyl(b, MAT.lampWarm, u, b.H0 - 1.15, cw0 + 0.4, b.H0 - 0.9, 0.22, 0.08, 12); }
     // tables
     const rows = Math.max(1, Math.floor((cw0 - 2.6) / 2.2)), cols = Math.max(1, Math.floor((U - 2) / 3));
@@ -1126,7 +1183,7 @@
     counter(b, U - 2.9, U - 2.1, 1.3, 3.6, 1.0, MAT.granite, MAT.white);
     lbox(b, MAT.black, U - 2.75, b.F + 1.0, 2.2, U - 2.3, b.F + 1.25, 2.6, { t: 1 });
     lbox(b, MAT.shelfP, U - 0.9, b.F + 0.9, 1.2, U - T, b.F + 2.4, 3.6, { t: [2, 2] });
-    lplane(b, ATL.mat, U / 2, 2.9, T + 0.02, 'b', 3.2, 0.8, OPEN_UV);
+    lplane(b, sgn(OPEN_UV), U / 2, 2.9, T + 0.02, 'b', 3.2, 0.8, OPEN_UV);
     staff(b, PAL('pnj_pull'), U - 1.45, 2.45, U - 4, 2.45, 1.76);
     spot(b, 'till', U - 3.55, 2.45, '🛒 ' + b.name + ' : caisse', () => openFood(b));
     atm(b, T + 0.3, 1.6, 'r', 'Distributeur de billets');
@@ -1137,7 +1194,7 @@
     lbox(b, MAT.gunWall, U * 0.15 + 0.05, b.F + 0.6, cw0 + 0.05, U * 0.85 - 0.05, b.F + 0.62, cw1 - 0.05, { t: [2, 1] });
     lplane(b, MAT.gunWall, U / 2, b.F + 2.0, D - T - 0.02, 'f', U - 1.2, 2.2, [0, 0, (U - 1.2) / 4, 1]);
     lbox(b, MAT.ammo, T, b.F, 2, 0.9, b.F + 2.1, D - 5, { t: [2, 2], col: true, skip: 'b' });
-    lplane(b, ATL.mat, U - T - 0.02, b.F + 2.1, D * 0.4, 'l', 2.6, 1.3, GUNPOSTER_UV);
+    lplane(b, sgn(GUNPOSTER_UV), U - T - 0.02, b.F + 2.1, D * 0.4, 'l', 2.6, 1.3, GUNPOSTER_UV);
     staff(b, KIT('vest'), U / 2, D - 2.3, U / 2, 1, 1.78);
     spot(b, 'counter', U / 2, cw0 - 0.75, '🔫 ' + b.name + ' : comptoir', () => openGuns(b));
     // barreaux aux fenêtres
@@ -1149,7 +1206,7 @@
     const U = b.U, D = b.D, small = !!b.small;
     const dw = small ? 6.5 : 8.5;
     counter(b, U / 2 - (small ? 2.2 : 3.5), U / 2 + (small ? 2.2 : 3.5), dw, dw + 0.8, 1.1, MAT.white, MAT.whiteBlue);
-    if (small) lplane(b, ATL.mat, U / 2, b.F + 3.2, D - T - 0.02, 'f', 4.2, 1.05, RECEPT_UV);
+    if (small) lplane(b, sgn(RECEPT_UV), U / 2, b.F + 3.2, D - T - 0.02, 'f', 4.2, 1.05, RECEPT_UV);
     // chaises d'attente
     for (let r = 0; r < (small ? 1 : 2); r++) for (let i = 0; i < (small ? 5 : 8); i++) {
       const u = (small ? 2 : 3) + i * 0.62, w = 3.2 + r * 1.6;
@@ -1160,7 +1217,7 @@
     if (!small) {
       // couloirs et ascenseurs au fond (le hall d'accueil s'ouvre sur un grand couloir)
       lbox(b, MAT.inWall, U / 2 - 9.15, b.F + 3.0, 14, U / 2 + 9.15, b.H0, 14.3, { t: 3, skip: 'b' });
-      lplane(b, ATL.mat, U / 2, b.F + 3.6, 13.98, 'f', 4.2, 1.05, RECEPT_UV);
+      lplane(b, sgn(RECEPT_UV), U / 2, b.F + 3.6, 13.98, 'f', 4.2, 1.05, RECEPT_UV);
       for (const u of [U / 2 - 9, U / 2 + 9]) {
         lbox(b, MAT.inWall, u - 0.15, b.F, 14, u + 0.15, b.H0, D - T, { t: 3, col: true, skip: 'b' });
       }
@@ -1184,7 +1241,7 @@
     counter(b, gap1, U - T, cw, cw + 0.9, 1.12, MAT.marbleTop, MAT.woodDark);
     lbox(b, MAT.glass, 1.2, b.F + 1.12, cw + 0.4, gap0, b.F + 2.35, cw + 0.46, { uv: [0, 0, 1, 1], col: true });
     for (let u = 1.2 + 2.2; u < gap0 - 0.5; u += 2.2) lbox(b, MAT.brass, u - 0.03, b.F + 1.12, cw + 0.38, u + 0.03, b.F + 2.35, cw + 0.48, { t: 1 });
-    lplane(b, ATL.mat, (1.2 + gap0) / 2, b.F + 2.75, cw + 0.43, 'f', 2.6, 0.5, GUICHET_UV);
+    lplane(b, sgn(GUICHET_UV), (1.2 + gap0) / 2, b.F + 2.75, cw + 0.43, 'f', 2.6, 0.5, GUICHET_UV);
     // mur du coffre, porte ronde, salle forte
     const th = 0.7, door0 = U / 2 - 1.2, door1 = U / 2 + 1.2;
     lbox(b, MAT.vaultWall, vu0, b.F, vw0, door0, b.H0, vw0 + th, { t: 2, col: true, skip: 'b' });
@@ -1192,7 +1249,7 @@
     lbox(b, MAT.vaultWall, door0, b.F + 2.6, vw0, door1, b.H0, vw0 + th, { t: 2, col: true, skip: 'b' });
     lbox(b, MAT.vaultWall, vu0 - th, b.F, vw0, vu0, b.H0, D - T, { t: 2, col: true, skip: 'b' });
     lbox(b, MAT.vaultWall, vu1, b.F, vw0, vu1 + th, b.H0, D - T, { t: 2, col: true, skip: 'b' });
-    lplane(b, ATL.mat, U / 2, b.F + 3.1, vw0 - 0.02, 'f', 2.4, 0.42, VAULT_UV);
+    lplane(b, sgn(VAULT_UV), U / 2, b.F + 3.1, vw0 - 0.02, 'f', 2.4, 0.42, VAULT_UV);
     // le contenu : liasses de billets sur des étagères, lingots (Banque Centrale), chariots
     for (const side of [0, 1]) {
       const u0 = side ? vu1 - 0.7 : vu0, u1 = side ? vu1 : vu0 + 0.7;
@@ -1290,19 +1347,118 @@
     }
   }
 
+  /* --- la pharmacie --- */
+  // la croix verte lumineuse, en drapeau perpendiculaire à la façade (on la voit de loin dans la rue)
+  function crossFlag(b, u, y) {
+    const cur = CUR; CUR = null;
+    lbox(b, MAT.frame, u - 0.03, y + 0.5, -1.0, u + 0.03, y + 0.56, 0, { t: 1 });
+    lbox(b, MAT.frame, u - 0.03, y - 0.56, -0.12, u + 0.03, y + 0.56, 0, { t: 1 });
+    lbox(b, MAT.black, u - 0.05, y - 0.5, -1.0, u + 0.05, y + 0.5, -0.1, { t: 1 });
+    lplane(b, sgn(PCROSS_UV), u - 0.056, y, -0.55, 'l', 0.88, 0.88, PCROSS_UV);
+    lplane(b, sgn(PCROSS_UV), u + 0.056, y, -0.55, 'r', 0.88, 0.88, PCROSS_UV);
+    CUR = cur;
+  }
+  function pharmacyInside(b) {
+    const U = b.U, D = b.D, F = b.F;
+    // rayonnages le long des murs, deux rangées de gondoles de part et d'autre de l'allée centrale
+    for (const [u0, u1] of [[T, T + 0.5], [U - T - 0.5, U - T]]) {
+      lbox(b, MAT.pharmShelf, u0, F, 1.6, u1, F + 2.0, D - 3.6, { t: [2, 2], vo: F, col: true, skip: 'b' });
+      lbox(b, MAT.white, u0, F + 2.0, 1.6, u1, F + 2.06, D - 3.6, { t: 1 });
+    }
+    for (const [u0, u1] of [[2.0, U / 2 - 1.7], [U / 2 + 1.7, U - 2.0]]) {
+      if (u1 - u0 < 1) continue;
+      for (const w of [4.4, 7.0]) {
+        if (w + 0.7 > D - 4.6) continue;
+        lbox(b, MAT.pharmShelf, u0, F, w, u1, F + 1.45, w + 0.7, { t: [2, 2], vo: F, col: true, skip: 'b' });
+        lbox(b, MAT.white, u0 - 0.02, F + 1.45, w - 0.02, u1 + 0.02, F + 1.5, w + 0.72, { t: 1 });
+      }
+    }
+    // le comptoir (façade verte), la caisse, le mur de tiroirs à médicaments et son panneau
+    counter(b, 2.2, U - 2.2, D - 3.0, D - 2.35, 1.05, MAT.white, MAT.pGreen);
+    lbox(b, MAT.black, U / 2 + 1.2, F + 1.05, D - 2.85, U / 2 + 1.65, F + 1.3, D - 2.5, { t: 1 });
+    lbox(b, MAT.drawers, 1.0, F, D - 0.8, U - 1.0, F + 2.3, D - T, { t: [2, 2.3], vo: F, col: true, skip: 'b' });
+    lplane(b, sgn(PBOARD_UV), U / 2, F + 2.85, D - T - 0.02, 'f', 3.6, 0.62, PBOARD_UV);
+    staff(b, KIT('pnj_femme'), U / 2, D - 1.6, U / 2, 1, 1.72);
+    spot(b, 'counter', U / 2, D - 3.75, '💊 ' + b.name + ' : comptoir', () => openPharmacy(b));
+  }
+
+  /* --- l'hôtel --- */
+  function hotelFront(b) {
+    const cur = CUR; CUR = null;
+    const F = b.F, u0 = b.du0 - 2.6, u1 = b.du1 + 2.6;
+    // la marquise au-dessus de l'entrée (sur deux colonnes dorées), son enseigne et le tapis rouge
+    lbox(b, MAT.frame, u0, 4.15, -3.6, u1, 4.45, 0, { t: 2 });
+    lbox(b, MAT.brass, u0 - 0.02, 4.1, -3.62, u1 + 0.02, 4.16, -3.5, { t: 1 });
+    for (const u of [b.du0 - 2.2, b.du1 + 2.2]) lcyl(b, MAT.brass, u, F, -3.25, 4.15, 0.11, 0.11, 12, { col: true, top: false });
+    lbox(b, MAT.carpet, b.du0 - 0.4, F, -3.4, b.du1 + 0.4, F + 0.02, 0, { uv: [0, 0, 1, 1], skip: 'b' });
+    lplane(b, sgn(HOTEL_UV), (b.du0 + b.du1) / 2, 4.76, -3.58, 'f', 4.8, 0.62, HOTEL_UV);
+    // le nom en lettres dorées en haut de la tour
+    mainSign(b, 'GRAND HÔTEL', '#17140f', '#e8c46a', { y: b.h - 1.7, width: 15, height: 1.9, sub: '★ ★ ★ ★', family: 'Georgia, serif', frame: '#b08d3a' });
+    CUR = cur;
+  }
+  // deux canapés de cuir face à face autour d'une table basse en marbre
+  function sofaPair(b, cu, cw) {
+    const F = b.F;
+    lbox(b, MAT.woodDark, cu - 0.5, F, cw - 0.25, cu + 0.5, F + 0.36, cw + 0.25, { t: 1, col: true });
+    lbox(b, MAT.marbleTop, cu - 0.62, F + 0.36, cw - 0.36, cu + 0.62, F + 0.42, cw + 0.36, { t: 1 });
+    for (const s of [-1, 1]) {
+      const wa = cw + s * 0.95, wb = cw + s * 1.75, wk = cw + s * 1.55;
+      lbox(b, MAT.leather, cu - 1.1, F, Math.min(wa, wb), cu + 1.1, F + 0.44, Math.max(wa, wb), { t: 1, col: true });
+      lbox(b, MAT.leather, cu - 1.1, F + 0.44, Math.min(wk, wb), cu + 1.1, F + 0.95, Math.max(wk, wb), { t: 1 });
+      for (const a0 of [cu - 1.1, cu + 0.92]) lbox(b, MAT.leather, a0, F + 0.44, Math.min(wa, wb), a0 + 0.18, F + 0.66, Math.max(wa, wb), { t: 1 });
+    }
+  }
+  function plant(b, u, w) {
+    const F = b.F;
+    lcyl(b, MAT.pot, u, F, w, F + 0.55, 0.3, 0.24, 12, { col: true });
+    lcyl(b, MAT.leaf, u, F + 0.5, w, F + 1.45, 0.48, 0.06, 9);
+    lcyl(b, MAT.leaf, u, F + 1.0, w, F + 1.95, 0.36, 0.02, 9);
+  }
+  function hotelInside(b) {
+    const U = b.U, F = b.F, H = b.H0, mid = U / 2;
+    // le fond du hall : mur lambrissé et trois ascenseurs
+    lbox(b, MAT.inWarm, T, F, 17, U - T, H, 17.3, { t: 3, col: true, skip: 'b' });
+    for (const u of [mid - 3.2, mid, mid + 3.2]) {
+      lbox(b, MAT.chrome, u - 0.7, F, 16.94, u + 0.7, F + 2.4, 17, { t: 1 });
+      lbox(b, MAT.black, u - 0.01, F, 16.93, u + 0.01, F + 2.4, 16.94, { t: 1 });
+      lbox(b, MAT.brass, u - 0.86, F + 2.4, 16.92, u + 0.86, F + 2.62, 17, { t: 1 });
+    }
+    // la réception : comptoir de marbre, mur de bois, enseigne et tarifs ; deux réceptionnistes
+    counter(b, 3.5, 11.5, 9.2, 10.1, 1.12, MAT.marbleTop, MAT.woodDark);
+    lbox(b, MAT.woodDark, 3.0, F, 13.2, 12.0, F + 3.6, 13.6, { t: 2, col: true });
+    lplane(b, sgn(RECEPT2_UV), 7.5, F + 2.95, 13.18, 'f', 3.4, 0.6, RECEPT2_UV);
+    lplane(b, sgn(TARIF_UV), 10.4, F + 1.85, 13.18, 'f', 1.6, 0.8, TARIF_UV);
+    staff(b, KIT('lucia'), 6.2, 11.4, 6.2, 5, 1.72);
+    staff(b, KIT('james'), 9.2, 11.4, 9.2, 5, 1.78);
+    spot(b, 'desk', 7.5, 8.4, '🛏️ ' + b.name + ' : réception', () => openHotel(b), 1.4);
+    // le salon, les colonnes de marbre, les plantes, le grand tapis et deux lustres
+    sofaPair(b, U - 9, 7);
+    sofaPair(b, U - 9, 12.5);
+    for (const u of [mid - 7, mid + 7]) for (const w of [5.5, 11.5]) lcyl(b, MAT.marbleTop, u, F, w, H, 0.4, 0.4, 16, { col: true, top: false });
+    for (const [u, w] of [[1.2, 1.4], [U - 1.2, 1.4], [1.3, 15.8], [U - 1.3, 15.8], [mid - 5.3, 16.2], [mid + 5.3, 16.2]]) plant(b, u, w);
+    lbox(b, MAT.carpet, mid - 3, F, 3.2, mid + 3, F + 0.015, 14.5, { uv: [0, 0, 1, 1], skip: 'b' });
+    for (const w of [7.5, 12.5]) {
+      lcyl(b, MAT.brass, mid, H - 1.3, w, H - 0.02, 0.02, 0.02, 4, { top: false });
+      lcyl(b, MAT.lampWarm, mid, H - 1.65, w, H - 1.3, 0.75, 0.6, 16);
+    }
+    // le portier, dehors sous la marquise
+    staff(b, PAL('pnj_pull'), b.du1 + 1.4, -1.5, b.du1 + 1.4, -6, 1.78);
+  }
+
   /* --- un bâtiment complet --- */
   function build(b) {
     setupPlace(b);
     const U = b.U;
-    const dwid = b.kind === 'bank' ? (b.bank === 'centrale' ? 3.6 : 2.8) : b.kind === 'hospital' ? (b.small ? 3 : 4.4) : 2.2;
+    const dwid = b.kind === 'bank' ? (b.bank === 'centrale' ? 3.6 : 2.8) : b.kind === 'hospital' ? (b.small ? 3 : 4.4) : b.kind === 'hotel' ? 4.2 : 2.2;
     b.du0 = U / 2 - dwid / 2; b.du1 = U / 2 + dwid / 2;
     let windows = [], sideWin = [];
-    if (b.kind === 'cafe' || b.kind === 'grocery') windows = [{ a: 0.8, b: b.du0 - 0.5, bottom: 0.5, top: 3.2 }, { a: b.du1 + 0.5, b: U - 0.8, bottom: 0.5, top: 3.2 }];
+    if (b.kind === 'cafe' || b.kind === 'grocery' || b.kind === 'pharmacy') windows = [{ a: 0.8, b: b.du0 - 0.5, bottom: 0.5, top: 3.2 }, { a: b.du1 + 0.5, b: U - 0.8, bottom: 0.5, top: 3.2 }];
     else if (b.kind === 'guns') windows = [{ a: 1, b: b.du0 - 1, bottom: 1.1, top: 2.6 }, { a: b.du1 + 1, b: U - 1, bottom: 1.1, top: 2.6 }];
     else if (b.kind === 'hospital') windows = [{ a: 1, b: b.du0 - 0.8, bottom: 0.35, top: 3.5 }, { a: b.du1 + 0.8, b: U - 1, bottom: 0.35, top: 3.5 }];
+    else if (b.kind === 'hotel') windows = [{ a: 1.4, b: b.du0 - 3.2, bottom: 0.45, top: 4.6 }, { a: b.du1 + 3.2, b: U - 1.4, bottom: 0.45, top: 4.6 }];
     else if (b.kind === 'bank') for (let a = 1.6; a + 1.6 < U - 1; a += 3.2) { if (a + 1.6 > b.du0 - 0.6 && a < b.du1 + 0.6) continue; windows.push({ a, b: a + 1.6, bottom: 1.0, top: 3.6 }); }
     windows = windows.filter(h => h.b - h.a > 0.6);
-    if (b.kind !== 'bank' && b.D > 10) sideWin = [{ a: 2, b: Math.min(b.D - 2, 5), bottom: 1.0, top: 2.8 }];
+    if (b.kind !== 'bank' && b.kind !== 'pharmacy' && b.D > 10) sideWin = [{ a: 2, b: Math.min(b.D - 2, 5), bottom: 1.0, top: 2.8 }];
     b.win = windows;
     const conf = {
       cafe: { floor: b.diner ? MAT.checker : MAT.woodFloor, floorT: b.diner ? 1.2 : 3, int: MAT.inWarm, windows, sideWin },
@@ -1310,6 +1466,8 @@
       guns: { floor: MAT.concrete, int: MAT.inDark, windows, sideWin },
       hospital: { floor: MAT.lino, floorT: 3, int: MAT.inWhite, windows, sideWin, doorH: 3.2 },
       bank: { floor: MAT.marble, floorT: 3, int: MAT.inBank, windows, doorH: b.bank === 'centrale' ? 3.8 : 3.0 },
+      pharmacy: { floor: MAT.tile, int: MAT.inWhite, windows, sideWin },
+      hotel: { floor: MAT.marble, floorT: 3, int: MAT.inWarm, windows, doorH: 3.6 },
     }[b.kind];
     shell(b, conf);
     lampsOut(b);
@@ -1322,18 +1480,23 @@
         CUR = null;
         lbox(b, MAT.white, b.du0 - 3, 4.0, -4.2, b.du1 + 3, 4.35, 0, { t: 2 });
         for (const u of [b.du0 - 2.6, b.du1 + 2.6]) lcyl(b, MAT.white, u, b.F, -3.8, 4.0, 0.18, 0.18, 12, { col: true, top: false });
-        lplane(b, ATL.mat, (b.du0 + b.du1) / 2, 3.75, -4.22, 'f', 4.6, 0.62, URG_UV);
+        lplane(b, sgn(URG_UV), (b.du0 + b.du1) / 2, 3.75, -4.22, 'f', 4.6, 0.62, URG_UV);
         mainSign(b, 'HÔPITAL CENTRAL', '#ffffff', '#c62828', { y: b.h - 1.4, width: 16, height: 1.8, noBox: false });
-        lplane(b, ATL.mat, b.U - 3.2, b.h - 1.4, -0.07, 'f', 2, 2, CROSS_UV);
+        lplane(b, sgn(CROSS_UV), b.U - 3.2, b.h - 1.4, -0.07, 'f', 2, 2, CROSS_UV);
         const hp = L(b, U / 2, b.D / 2);
         addPlane(b.cl, MAT.heli, hp[0], b.h + 0.34, hp[1], [0, 1, 0], 14, 14, [0, 0, 1, 1]);
         CUR = b;
       } else {
         mainSign(b, b.name.toUpperCase(), '#ffffff', '#c62828', { y: 3.95, height: 0.8, width: Math.min(U - 2, 10), sub: 'Soins · urgences 24h/24' });
-        lplane(b, ATL.mat, b.U - 1.6, 5.6, -0.07, 'f', 1.6, 1.6, CROSS_UV);
+        lplane(b, sgn(CROSS_UV), b.U - 1.6, 5.6, -0.07, 'f', 1.6, 1.6, CROSS_UV);
       }
       hospitalInside(b);
     } else if (b.kind === 'bank') { bankFront(b); bankInside(b); }
+    else if (b.kind === 'pharmacy') {
+      mainSign(b, 'PHARMACIE', '#1b5e20', '#ffffff', { y: 3.95, height: 0.75, width: Math.min(U - 2, 8), sub: 'Conseils · ordonnances · 7j/7' });
+      crossFlag(b, U - 1.1, 4.75);
+      pharmacyInside(b);
+    } else if (b.kind === 'hotel') { hotelFront(b); hotelInside(b); }
     // carte, bâtiments, trottoirs
     B.ar.icons.push({ x: (b.r[0] + b.r[2]) / 2, z: (b.r[1] + b.r[3]) / 2, label: KIND[b.kind].icon, color: KIND[b.kind].color, name: b.name });
     B.ar.buildings.push(b.r.slice());
@@ -1354,6 +1517,7 @@
   /* ------------------------------------------------ matériaux communs --------------------------- */
   const KIT = n => 'kj/characters_' + n + '.json', PAL = n => 'fusion/life/' + n + '.json';
   let STY = null, ATM_UV, ATM_SIGN, MENU_UV, OPEN_UV, GUNPOSTER_UV, RECEPT_UV, URG_UV, CROSS_UV, VAULT_UV, GUICHET_UV;
+  let PCROSS_UV, PBOARD_UV, HOTEL_UV, RECEPT2_UV, TARIF_UV;
   function materials() {
     const tex = (n, d) => canvasTex(n, 256, 256, d);
     MAT.glass = pbr('glass', { color: '#8fb3c9', rough: 0.05, metal: 0.2, alpha: 0.3 });
@@ -1409,6 +1573,12 @@
     MAT.heli = pbr('heli', { tex: canvasTex('heli', 512, 512, (c, W) => { c.fillStyle = '#3a3d40'; c.fillRect(0, 0, W, W); c.strokeStyle = '#f0f0ea'; c.lineWidth = 16; c.beginPath(); c.arc(W / 2, W / 2, W * 0.4, 0, 7); c.stroke(); c.fillStyle = '#f0f0ea'; c.font = '900 260px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('H', W / 2, W / 2 + 10); }), rough: 0.8 });
     MAT.acUnit = pbr('acUnit', { color: '#b8bcc0', rough: 0.5, metal: 0.4, shadow: true });
     MAT.lampOut = glowMat('lampOut', null, '#ffd48a');
+    MAT.pharmShelf = pbr('pharmShelf', { tex: productsTex('pharmShelf', 'pharma'), rough: 0.7, emi: 0.12 });
+    MAT.drawers = pbr('drawers', { tex: drawersTex('drawers'), rough: 0.5, emi: 0.1 });
+    MAT.pGreen = pbr('pGreen', { color: '#2e7d32', rough: 0.5, emi: 0.05 });
+    MAT.carpet = pbr('carpet', { tex: carpetTex('carpet'), rough: 0.95, emi: 0.04 });
+    MAT.pot = pbr('pot', { color: '#2b2622', rough: 0.6 });
+    MAT.leaf = pbr('leaf', { color: '#2f5f2a', rough: 0.8 });
     STY = {};
     for (const s of ['brick', 'stone', 'plaster', 'white', 'dark', 'glass']) STY[s] = { plain: plainMat('plain_' + s, s), facade: facade('fac_' + s, s) };
     for (const s in STY) STY[s].plain.ecExt = STY[s].facade.ecExt = true;
@@ -1429,6 +1599,17 @@
     CROSS_UV = atlas(256, 256, (c, w, h) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.fillStyle = '#d32f2f'; c.fillRect(w * 0.36, h * 0.1, w * 0.28, h * 0.8); c.fillRect(w * 0.1, h * 0.36, w * 0.8, h * 0.28); });
     VAULT_UV = signTex('SALLE DES COFFRES', '#263238', '#ffcf5c', { w: 768, h: 134 });
     GUICHET_UV = signTex('GUICHETS', '#1a237e', '#ffffff', { w: 640, h: 124 });
+    // la croix verte des pharmacies (lumineuse), les panneaux de la pharmacie et de l'hôtel
+    PCROSS_UV = atlas(256, 256, (c, w, h) => {
+      c.fillStyle = '#0b1a0e'; c.fillRect(0, 0, w, h);
+      const cross = (k, col) => { c.fillStyle = col; c.fillRect(w * (0.35 - k), h * (0.08 - k), w * (0.3 + 2 * k), h * (0.84 + 2 * k)); c.fillRect(w * (0.08 - k), h * (0.35 - k), w * (0.84 + 2 * k), h * (0.3 + 2 * k)); };
+      cross(0.025, '#a5f2b0'); cross(0, '#22c55e');
+      c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(w * 0.37, h * 0.1, w * 0.05, h * 0.8);
+    });
+    PBOARD_UV = signTex('CONSEILS · ORDONNANCES', '#ffffff', '#1b5e20', { w: 768, h: 132 });
+    HOTEL_UV = signTex('HÔTEL', '#17140f', '#e8c46a', { w: 512, h: 66, family: 'Georgia, serif' });
+    RECEPT2_UV = signTex('RÉCEPTION', '#17140f', '#e8c46a', { w: 640, h: 113, family: 'Georgia, serif' });
+    TARIF_UV = boardTex('TARIFS · LA NUIT', [['Chambre', '139 $'], ['Suite', '690 $'], ['Petit-déjeuner', '24 $'], ['Départ', 'avant 11 h']], '#17140f', '#e8c46a', 400, 200);
   }
 
   /* ------------------------------------------------ les menus des lieux ------------------------ */
@@ -1528,6 +1709,69 @@
       { name: 'Trousse de secours', desc: '+50 santé, arrête les saignements', price: 60, act: () => { if (!pay(60, 'la trousse')) return true; heal(50, true); return true; } },
     ];
     PANEL.open({ title: b.name, sub: 'Accueil des urgences · ouvert 24h/24', color: '#c62828', items, stay: true, note: 'Santé : ' + Math.round(g.health) + ' / ' + (g.maxHealth || 100) + (inj ? ' · ' + inj + ' blessure' + (inj > 1 ? 's' : '') : '') });
+  }
+  // la pharmacie : de quoi se soigner sans passer par l'hôpital (prix d'une vraie pharmacie)
+  const PHARMA = [
+    { n: 'Paracétamol 1 g', d: '+15 santé (douleur, fièvre)', p: 4, hp: 15 },
+    { n: 'Ibuprofène 400 mg', d: '+18 santé (douleur, inflammation)', p: 6, hp: 18 },
+    { n: 'Pansements et compresses', d: 'arrête les saignements', p: 9, bleed: true },
+    { n: 'Bande et désinfectant', d: 'arrête les saignements, +8 santé', p: 14, hp: 8, bleed: true },
+    { n: 'Crème contre les brûlures', d: '+12 santé, soigne les brûlures', p: 16, hp: 12, burn: true },
+    { n: 'Vitamines', d: '+6 santé', p: 8, hp: 6 },
+    { n: 'Attelle', d: '+10 santé (entorse, fracture en attendant l’hôpital)', p: 35, hp: 10 },
+    { n: 'Trousse de secours complète', d: '+45 santé, arrête les saignements', p: 49, hp: 45, bleed: true },
+  ];
+  function openPharmacy(b) {
+    const g = player(); if (!g) return;
+    const items = PHARMA.map(it => ({
+      name: it.n, desc: it.d, price: it.p,
+      act: () => {
+        if (!pay(it.p, it.n)) return true;
+        heal(it.hp, it.bleed);
+        if (it.burn) { try { if (Array.isArray(g.injuries)) g.injuries = g.injuries.filter(x => !/br[uû]l/i.test(typeof x === 'string' ? x : (x && (x.label || x.name || x.kind)) || '')); } catch (e) {} }
+        toast('💊 ' + it.n + ' : −' + money(it.p));
+        return true;
+      },
+    }));
+    const job = deliveryItem(b);
+    if (job) items.push(job);
+    items.push(robItem(b, 700 + Math.round(rnd() * 900), 2, 'la caisse'));
+    PANEL.open({ title: b.name, sub: 'Pharmacie · conseils et soins sans ordonnance', color: '#2e7d32', items, stay: true, note: 'Santé : ' + Math.round(g.health) + ' / ' + (g.maxHealth || 100) + (g.bleed > 0 ? ' · tu saignes' : '') });
+  }
+  // l'hôtel : une chambre pour la nuit (on se réveille à 7 h, soigné, la partie est sauvegardée)
+  function openHotel(b) {
+    const g = player(); if (!g) return;
+    const busy = wanted() > 0 ? 'La police te recherche : la réception refuse de te donner une chambre' : JOB.kind ? 'Termine d’abord ce que tu es en train de faire' : DELIV.on ? 'Termine d’abord ta livraison' : false;
+    const items = [
+      { name: 'Chambre pour la nuit', desc: busy || 'Dormir jusqu’à 7 h · +40 santé · partie sauvegardée', price: 139, off: busy, act: () => { if (!pay(139, 'la chambre')) return true; sleep(b, false); return 'close'; } },
+      { name: 'Suite avec vue', desc: busy || 'Dormir jusqu’à 7 h · santé au maximum · partie sauvegardée', price: 690, off: busy, act: () => { if (!pay(690, 'la suite')) return true; sleep(b, true); return 'close'; } },
+      { name: 'Petit-déjeuner au buffet', desc: '+20 santé', price: 24, act: () => { if (!pay(24, 'le petit-déjeuner')) return true; heal(20); toast('🥐 Petit-déjeuner : −' + money(24)); return true; } },
+      { name: 'Café au bar du hall', desc: '+5 santé', price: 6, act: () => { if (!pay(6, 'le café')) return true; heal(5); toast('☕ Café : −' + money(6)); return true; } },
+    ];
+    items.push(robItem(b, 1800 + Math.round(rnd() * 2200), 2, 'la caisse de la réception'));
+    PANEL.open({ title: b.name, sub: 'Réception · hôtel 4 étoiles', color: '#5d4037', items, stay: true, note: 'Il est ' + clockNow() + '. Une nuit à l’hôtel fait passer le temps jusqu’au matin.' });
+  }
+  const clockNow = () => { try { const O = window.__fwOmega; return (O && O.state && O.state.time) || ''; } catch (e) { return ''; } };
+  let sleeping = false;
+  function sleep(b, suite) {
+    if (sleeping) return;
+    sleeping = true;
+    let el = document.getElementById('eco-sleep');
+    if (!el) { el = document.createElement('div'); el.id = 'eco-sleep'; document.body.appendChild(el); }
+    el.textContent = suite ? '🛏️ La suite avec vue… bonne nuit' : '🛏️ Bonne nuit…';
+    requestAnimationFrame(() => el.classList.add('on'));
+    sound('pay');
+    setTimeout(() => {
+      try { const O = window.__fwOmega; if (O && O.sleepTo) O.sleepTo(7); } catch (e) {}
+      const g = player();
+      if (suite) { if (g) { g.health = g.maxHealth || 100; g.bleed = 0; } } else heal(40);
+      refill(1800); save();
+      el.textContent = '☀️ 07:00';
+    }, 1300);
+    setTimeout(() => {
+      el.classList.remove('on'); sleeping = false;
+      toast('🛏️ Bien dormi au ' + b.name + ' · il est 07:00 · partie sauvegardée');
+    }, 3200);
   }
   function amountPanel(title, sub, color, label, max, ok, onOk, presets, red) {
     PANEL.open({ title, sub, color, amount: { label, max, value: Math.min(max, presets && presets[2] || 100), ok, onOk, presets: presets || [20, 50, 100, 500, 1000, 5000], red } });
@@ -1648,6 +1892,283 @@
     }
   }
 
+  /* ------------------------------------------------ les véhicules : concession, marina, aéroclub, héliport ---- */
+  // Chaque véhicule exposé a son vrai prix : on l'achète au comptoir. Le prendre sans payer, c'est un vol (la police
+  // est prévenue). Les voitures de police et les blindés de l'armée ne sont pas à vendre : les prendre donne des étoiles.
+  // Tes véhicules (touche K ou le bouton 🔑) : livraison au bord du trottoir le plus proche, GPS, retour au port ou au
+  // hangar, l'assurance quand ta voiture est détruite, la revente.
+  const VPRICE = { kia: 17900, hatch: 29500, oldcar: 9500, classic: 68000, taxi: 32000, van: 39000, pickup: 78000, muscle: 72000, nsx: 171000, concept: 480000, sport: 345000, ferrari: 322000, monster: 250000, h2r: 56000, spy: 31000, sonic: 4900, jawa: 6800, vespa: 7900, bicycle: 790, bmx: 420, scooter: 550 };
+  const VPRICE_N = { 'Jet-ski': 13500, 'Jet-ski rouge': 14900, 'Jet-ski Kawasaki': 16900, 'Vedette': 45000, 'Hors-bord': 72000, 'Hors-bord sport': 95000, 'Offshore': 420000, 'Yacht': 2800000, 'Superyacht': 45000000, 'Sous-marin': 2500000, 'Petit avion': 145000, 'Avion Saab SK-60': 1900000, 'Hélicoptère': 1450000 };
+  const GOV = { volvo: ['la police', 2], police: ['la police', 2], military: ['l’armée', 3], wolverine: ['l’armée', 3] };
+  const GARAGE_R = [31.5, 18.5, 41.5, 27.8];                 // le garage du jeu : la voiture qui s'y trouve est à toi
+  const LOTS = [
+    { id: 'showroom', name: 'Concession Auto & Moto', icon: '🚗', color: '#0d47a1', at: 'à la concession', of: 'de la concession', what: 'Voitures, motos et vélos', area: [[45, 12, 101, 32]] },
+    { id: 'marina', name: 'Marina · vente de bateaux', icon: '⚓', color: '#00695c', at: 'à la marina', of: 'de la marina', what: 'Jet-skis, hors-bord, yachts', area: [[112, -32, 168, -12], [225, 10, 255, 40]],
+      kiosk: { r: [100.5, -18.4, 104.5, -15.4], door: 's', edge: -19.6, title: 'MARINA · VENTE', sub: 'Bateaux neufs et d’occasion', npc: PAL('pnj_blond'), cl: 'ne' } },
+    { id: 'aeroclub', name: 'Aéroclub · vente d’avions', icon: '✈️', color: '#37474f', at: 'à l’aéroclub', of: 'de l’aéroclub', what: 'Avions de tourisme et d’entraînement', area: [[-292, 222, -200, 292]],
+      kiosk: { r: [-254.5, 210.3, -250.5, 213.3], door: 'n', edge: 214.5, title: 'AÉROCLUB', sub: 'Vente d’avions · baptêmes de l’air', npc: PAL('pnj_pilote'), cl: 'w' } },
+    { id: 'heliport', name: 'Héliport · vente d’hélicoptères', icon: '🚁', color: '#4e342e', at: 'à l’héliport', of: 'de l’héliport', what: 'Hélicoptères', area: [[34, -58, 54, -38]],
+      kiosk: { r: [27.8, -45.2, 30.8, -41.8], door: 'e', edge: 32.0, title: 'HÉLIPORT', sub: 'Vente d’hélicoptères', npc: PAL('pnj_pilote'), cl: 'se' } },
+  ];
+  // le showroom du jeu : deux rangées de véhicules exposés, l'étiquette de prix est posée côté allée
+  const SHOW_ROWS = [
+    [19.3, 1, [['kia', 49.8], ['nsx', 53.7], ['ferrari', 57.6], ['concept', 61.5], ['volvo', 65.4], ['taxi', 69.3], ['police', 73.2], ['oldcar', 77.1], ['hatch', 85.2], ['classic', 89.1], ['muscle', 93], ['sport', 96.9]]],
+    [23.8, -1, [['van', 52.2], ['pickup', 57.2], ['military', 62.6], ['monster', 68], ['h2r', 72], ['sonic', 74.7], ['jawa', 77.4], ['vespa', 80.1], ['spy', 82.7], ['bicycle', 85.3], ['scooter', 87.6], ['bmx', 89.6]]],
+  ];
+  const SHOW_NAMES = { kia: 'Citadine', nsx: 'Sportive', ferrari: 'Ferrari', concept: 'Concept', volvo: 'Police', taxi: 'Taxi', police: 'Police US', oldcar: 'Berline', hatch: 'Compacte', classic: 'Classique', muscle: 'Muscle car', sport: 'Supercar', van: 'Camionnette', pickup: 'Pick-up', military: 'Blindé', monster: 'Monster truck', h2r: 'Superbike', sonic: 'Moto Sonic', jawa: 'Jawa', vespa: 'Vespa', spy: 'Hypersport', bicycle: 'Vélo', scooter: 'Trottinette', bmx: 'BMX' };
+  function kioskBuild(L) {
+    const k = L.kiosk, b = { id: 'lot-' + L.id, kind: 'lot', name: L.name, r: k.r, door: k.door, edge: k.edge, cl: k.cl, h: 3 };
+    setupPlace(b);
+    const U = b.U, D = b.D, F = 0.12, H = 2.6, wl = STY.white.plain;
+    b.F = F;
+    // dalle, trois murs, allège sous le comptoir, tablette, toit débordant et bandeau d'enseigne
+    lbox(b, MAT.pave, -0.4, 0, -b.P, U + 0.4, F, D + 0.3, { t: 2, col: true, skip: 'b' });
+    lbox(b, wl, 0, F, D - 0.15, U, H, D, { t: 3, col: true, skip: 'b' });
+    lbox(b, wl, 0, F, 0, 0.15, H, D - 0.15, { t: 3, col: true, skip: 'b' });
+    lbox(b, wl, U - 0.15, F, 0, U, H, D - 0.15, { t: 3, col: true, skip: 'b' });
+    lbox(b, wl, 0.15, F, 0, U - 0.15, F + 1.0, 0.15, { t: 3, col: true, skip: 'b' });
+    lbox(b, MAT.woodDark, 0.1, F + 1.0, -0.28, U - 0.1, F + 1.07, 0.32, { t: 1 });
+    lbox(b, MAT.trim, -0.4, H, -0.7, U + 0.4, H + 0.16, D + 0.3, { t: 2, col: true });
+    lbox(b, MAT.frame, -0.4, H + 0.16, -0.7, U + 0.4, H + 0.9, -0.5, { t: 1 });
+    const uv = signTex(k.title, L.color, '#ffffff', { sub: k.sub, w: 760, h: Math.round(760 * 0.7 / (U + 0.8)) });
+    lplane(b, sgn(uv), U / 2, H + 0.53, -0.72, 'f', U + 0.8, 0.7, uv);
+    staff(b, k.npc, U / 2, D * 0.6, U / 2, -4, 1.76);
+    spot(b, 'desk', U / 2, -0.85, L.icon + ' ' + L.name, () => openDealer(L), 1.4);
+    return b;
+  }
+  function lotBuild(L) {
+    CUR = null;
+    if (L.kiosk) return (L.b = kioskBuild(L));
+    // la concession : le comptoir de vente au bout de l'allée, contre le mur ouest du showroom du jeu
+    const b = { id: 'lot-' + L.id, kind: 'lot', name: L.name, r: [46.4, 19.3, 50.0, 23.7], door: 'e', edge: 51, cl: 'ne', h: 3 };
+    setupPlace(b); b.F = 0.05;
+    const U = b.U, D = b.D;
+    lbox(b, MAT.woodDark, 0.6, 0, 1.2, U - 0.6, 1.0, 1.9, { t: 1.5, col: true });
+    lbox(b, MAT.marbleTop, 0.55, 1.0, 1.15, U - 0.55, 1.06, 1.95, { t: 1.5 });
+    lbox(b, MAT.black, U / 2 - 0.3, 1.06, 1.5, U / 2 + 0.3, 1.45, 1.55, { t: 1 });
+    lbox(b, MAT.frame, 0.1, 2.2, D - 0.06, U - 0.1, 3.0, D + 0.3, { t: 1 });
+    const sale = signTex('VENTE · REPRISE · ASSURANCE', L.color, '#ffffff', { w: 760, h: 140 });
+    lplane(b, sgn(sale), U / 2, 2.6, D - 0.08, 'f', U - 0.4, 0.7, sale);
+    staff(b, KIT('james'), U / 2, 2.7, U / 2, -3, 1.78);
+    spot(b, 'desk', U / 2, 0.25, L.icon + ' ' + L.name + ' : acheter un véhicule', () => openDealer(L), 1.5);
+    // une étiquette de prix sur pied devant chaque véhicule exposé (côté allée)
+    for (const [zt, f, row] of SHOW_ROWS) for (const [key, x] of row) {
+      const gov = GOV[key];
+      const uv = signTex(SHOW_NAMES[key] || key, '#ffffff', '#0d1b2a', { w: 256, h: 140, sub: gov ? 'Pas à vendre (' + (gov[1] === 3 ? 'armée' : 'police') + ')' : money(VPRICE[key]) });
+      addBox(b.cl, MAT.frame, x - 0.025, 0, zt - 0.015 * f - 0.025, x + 0.025, 0.88, zt - 0.015 * f + 0.025, { t: 1 });
+      addBox(b.cl, MAT.frame, x - 0.35, 0.86, Math.min(zt, zt - 0.03 * f), x + 0.35, 1.24, Math.max(zt, zt - 0.03 * f), { t: 1 });
+      addPlane(b.cl, sgn(uv), x, 1.05, zt + 0.005 * f, [0, 0, f], 0.64, 0.35, uv);
+    }
+    return (L.b = b);
+  }
+
+  const VEH = { all: [], scanT: 0, car: null, hintT: 0, tickT: 0, keysT: 0 };
+  const keyOf = v => { const n = (v && v.chassis && v.chassis.name) || ''; return n.indexOf('car-') === 0 ? n.slice(4) : ''; };
+  const nameOf = v => (v && ((v.def && v.def.name) || v.name)) || 'Véhicule';
+  const isRoad = v => { const K = window.__kitV; return !!(K && K.xl && v instanceof K.xl); };
+  const owns = v => !!(v && v._fwId && S.cars.indexOf(v._fwId) >= 0);
+  const resale = v => Math.round((v._fwSale ? v._fwSale.price : 0) * (v.wrecked ? 0.05 : 0.5) / 100) * 100;
+  const franchise = v => Math.max(250, Math.round((v._fwSale ? v._fwSale.price : 5000) * 0.05 / 10) * 10);
+  // repère les véhicules à vendre (une fois, puis les nouveaux) : un identifiant stable d'une partie à l'autre
+  // (le lieu, le modèle et le rang d'ouest en est)
+  function vehScan() {
+    const D = window.__kitDbg; if (!D || !D.vehicles) return;
+    const fresh = [];
+    for (const v of D.vehicles) { if (v._fwSeen) continue; v._fwSeen = true; if (!v._fwTraffic && v.position) fresh.push(v); }
+    if (!fresh.length) return;
+    fresh.sort((a, c) => a.position.x - c.position.x || a.position.z - c.position.z);
+    for (const v of fresh) {
+      const p = v.position, key = keyOf(v), name = nameOf(v);
+      if (GOV[key]) { v._fwGov = GOV[key]; continue; }
+      const lot = LOTS.find(L => L.area.some(r => inRect(r, p.x, p.z))) || null;
+      const garage = !lot && isRoad(v) && inRect(GARAGE_R, p.x, p.z);
+      if (!lot && !garage) continue;
+      const price = (key && VPRICE[key]) || VPRICE_N[name];
+      if (!price) continue;
+      const base = (lot ? lot.id : 'garage') + ':' + (key || name) + ':';
+      let n = 0; while (VEH.all.some(q => q._fwId === base + n)) n++;
+      v._fwId = base + n;
+      v._fwSale = { lot, price, name, key };
+      v._fwHome = { x: p.x, y: p.y, z: p.z, yaw: v.yaw || 0 };
+      VEH.all.push(v);
+      if (garage && !S.garage) { S.garage = 1; if (!owns(v)) S.cars.push(v._fwId); dirty = true; }
+    }
+  }
+  function onEnter(v) {
+    if (v._fwTaken || owns(v)) return;
+    if (v._fwGov) {
+      v._fwTaken = true; setWanted(v._fwGov[1]); sound('alarm');
+      toast('🚨 Véhicule de ' + v._fwGov[0] + ' volé : la police te recherche');
+      return;
+    }
+    const s = v._fwSale;
+    if (s && s.lot) {
+      v._fwTaken = true; setWanted(s.price >= 1000000 ? 3 : 2); sound('alarm');
+      toast('🚨 Vol ' + s.lot.at + ' : ' + s.name + ' (' + money(s.price) + ') · la police est prévenue');
+    }
+  }
+  function vehTick(dt, pos) {
+    const D = window.__kitDbg; if (!D) return;
+    if ((VEH.scanT -= dt) <= 0) { VEH.scanT = 4; vehScan(); }
+    const car = D.car || null;
+    if (car !== VEH.car) { VEH.car = car; if (car) onEnter(car); }
+    // à pied près d'un véhicule à vendre : son prix (une fois toutes les 30 s par véhicule)
+    if ((VEH.tickT -= dt) > 0 || car || !pos) return;
+    VEH.tickT = 0.3;
+    const now = performance.now();
+    if (now < VEH.hintT) return;
+    for (const v of VEH.all) {
+      const s = v._fwSale; if (!s || !s.lot || owns(v)) continue;
+      if (Math.hypot(v.position.x - pos.x, v.position.z - pos.z) > 3.4 || now - (v._fwHintT || -1e9) < 30000) continue;
+      v._fwHintT = now; VEH.hintT = now + 4000;
+      toast('🏷️ ' + s.name + ' · ' + money(s.price) + ' — à acheter au comptoir ' + s.lot.of + ' (le prendre sans payer, c’est du vol)');
+      break;
+    }
+  }
+  function specs(v) {
+    const R = window.__fwDrive && window.__fwDrive.R, s = R && R[keyOf(v)];
+    if (!s) return v._fwSale && v._fwSale.lot ? v._fwSale.lot.what : '';
+    if (s.human) return 'À pédales · ' + s.kg + ' kg';
+    if (s.electric) return 'Électrique · ' + s.top + ' km/h';
+    return Math.round(s.kw * 1.36) + ' ch · ' + s.top + ' km/h · ' + s.kg + ' kg';
+  }
+  function openDealer(L) {
+    const list = VEH.all.filter(v => v._fwSale && v._fwSale.lot === L).sort((a, c) => a._fwSale.price - c._fwSale.price);
+    const items = list.map(v => {
+      const s = v._fwSale, mine = owns(v);
+      return { name: s.name + (mine ? ' · à toi' : ''), desc: mine ? 'Déjà à toi · touche K pour tes véhicules' : specs(v), price: mine ? null : s.price, priceText: mine ? '🔑' : undefined, off: mine ? 'Ce véhicule est déjà à toi' : false, act: () => buyVeh(v, L) };
+    });
+    items.push({ name: '🔑 Mes véhicules', desc: 'Livraison, GPS, assurance, revente', priceText: '›', act: () => { setTimeout(openGarage, 30); return 'close'; } });
+    PANEL.open({ title: L.name, sub: L.what + ' · comptant ou par carte', color: L.color, items, stay: true, note: list.length ? null : 'Aucun véhicule exposé pour le moment.' });
+  }
+  function buyVeh(v, L) {
+    if (owns(v)) return true;
+    const s = v._fwSale;
+    if (!pay(s.price, s.name)) return true;
+    S.cars.push(v._fwId); v._fwTaken = true; save();
+    later(300, '🔑 ' + s.name + ' est à toi (−' + money(s.price) + ') · touche K ou 🔑 : tes véhicules');
+    setTimeout(() => openDealer(L), 30);
+    return 'close';
+  }
+  function openGarage() {
+    const D = window.__kitDbg, g = player(), p = g && g.position, mine = VEH.all.filter(owns);
+    const items = mine.map(v => {
+      const d = p ? Math.hypot(v.position.x - p.x, v.position.z - p.z) : 0;
+      const st = v.wrecked ? 'détruit · assurance' : D && D.car === v ? 'tu es dedans' : 'à ' + dist(d);
+      return { name: nameOf(v), desc: st + ' · ' + (v._fwSale.lot ? v._fwSale.lot.name : 'ton garage'), priceText: '›', act: () => { setTimeout(() => openOwned(v), 30); return 'close'; } };
+    });
+    if (!mine.length) items.push({ name: 'Aucun véhicule pour l’instant', desc: 'Achète-en un à la concession, à la marina, à l’aéroclub ou à l’héliport', priceText: '', act: () => true });
+    PANEL.open({ title: '🔑 Mes véhicules', sub: mine.length + ' véhicule' + (mine.length > 1 ? 's' : '') + ' · valeur ' + money(mine.reduce((a, v) => a + v._fwSale.price, 0)), color: '#263238', items, stay: true });
+  }
+  function openOwned(v) {
+    const D = window.__kitDbg, inside = !!(D && D.car === v), s = v._fwSale, road = isRoad(v);
+    const items = [];
+    if (road && v.wrecked) items.push({ name: 'Assurance : un véhicule neuf livré près de toi', desc: 'Franchise de 5 % (au moins 250 $)', price: franchise(v), act: () => { insure(v); return 'close'; } });
+    else if (road) items.push({ name: 'Livrer près de moi', desc: inside ? 'Tu es dedans' : 'Garé au bord du trottoir le plus proche', price: 150, off: inside ? 'Tu es déjà dedans' : false, act: () => { deliver(v); return 'close'; } });
+    else items.push({ name: 'Ramener ' + (s.lot ? s.lot.at : 'à sa place'), desc: 'Remorqué, réparé et remis à sa place', price: 250, off: inside ? 'Descends d’abord' : false, act: () => { if (!pay(250, 'le remorquage')) return true; homeVeh(v, true); toast('⚓ ' + nameOf(v) + ' ramené ' + (s.lot ? s.lot.at : 'à sa place')); return 'close'; } });
+    items.push({ name: 'Le retrouver au GPS', desc: 'Repère sur la carte', priceText: '📍', act: () => { gpsVeh(v); return 'close'; } });
+    items.push({ name: 'Le revendre', desc: v.wrecked ? 'Épave reprise à 5 % du prix' : 'Repris à 50 % de son prix', priceText: '+' + money(resale(v)), red: true, off: inside ? 'Descends d’abord du véhicule' : false, act: () => { sellVeh(v); return 'close'; } });
+    items.push({ name: '‹ Mes véhicules', priceText: '', act: () => { setTimeout(openGarage, 30); return 'close'; } });
+    PANEL.open({ title: nameOf(v), sub: 'Valeur neuve : ' + money(s.price), color: '#263238', items, stay: true });
+  }
+  // déplacer un véhicule qui n'a pas de « teleport » (bateau, avion, hélicoptère)
+  function tpVeh(v, x, y, z, yaw) {
+    const sc = v.chassis.getScene(), Q = window.__kitV && window.__kitV.Ce;
+    v.body.disablePreStep = false;
+    v.chassis.position.set(x, y, z);
+    if (Q) v.chassis.rotationQuaternion = Q.FromEulerAngles(0, yaw, 0);
+    else if (v.chassis.rotationQuaternion) v.chassis.rotationQuaternion.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+    v.body.setLinearVelocity(V.Zero()); v.body.setAngularVelocity(V.Zero());
+    if (v.prevV) v.prevV.setAll(0);
+    v.skipImpact = 10;
+    sc.onAfterPhysicsObservable.addOnce(() => { v.body.disablePreStep = true; });
+  }
+  function homeVeh(v, fix) {
+    const h = v._fwHome; if (!h) return;
+    try {
+      if (fix) { if (v.damage && v.damage.repair) v.damage.repair(); if ('crashed' in v) v.crashed = false; if ('power' in v) v.power = 0; if (v.repair && !v.wrecked) v.repair(); }
+      if (isRoad(v)) v.teleport(h.x, h.z, h.yaw); else tpVeh(v, h.x, h.y + (v.kind === 'boat' ? 0.2 : 0.5), h.z, h.yaw);
+    } catch (e) { console.warn('fusion eco: véhicule', e); }
+  }
+  function gpsVeh(v) {
+    try { if (window.__fwMap) window.__fwMap.setWaypoint({ x: v.position.x, z: v.position.z }); } catch (e) {}
+    const g = player(), d = g ? Math.hypot(v.position.x - g.position.x, v.position.z - g.position.z) : 0;
+    toast('📍 ' + nameOf(v) + ' : à ' + dist(d) + ' (repère sur la carte)');
+  }
+  function curb(v) {
+    const g = player(), T = window.__fwTraffic;
+    if (!g || !T || !T.curbSpot) return null;
+    const half = v && v.def && v.def.bike ? 0.45 : v && v.size ? v.size[0] / 2 : 1;
+    return T.curbSpot(g.position.x, g.position.z, half, 6, 70);
+  }
+  function deliver(v) {
+    const sp = curb(v);
+    if (!sp) { toast('🚗 Aucune place libre au bord d’une route près de toi : rapproche-toi d’une rue'); sound('no'); return; }
+    if (!pay(150, 'la livraison')) return;
+    try { if (v.repair && !v.wrecked) v.repair(); v.teleport(sp[0], sp[1], sp[2]); } catch (e) { console.warn('fusion eco: livraison', e); }
+    const g = player(), d = g ? Math.hypot(sp[0] - g.position.x, sp[1] - g.position.z) : 0;
+    if (d > 30) { try { if (window.__fwMap) window.__fwMap.setWaypoint({ x: sp[0], z: sp[1] }); } catch (e) {} }
+    toast('🚗 ' + nameOf(v) + ' livrée et garée au bord du trottoir, à ' + dist(d) + ' (−' + money(150) + ')');
+  }
+  // l'assurance : un véhicule neuf du même modèle, l'épave reste où elle est
+  let insuring = false;
+  async function insure(v) {
+    const K = window.__kitV, D = window.__kitDbg, key = keyOf(v);
+    if (insuring || !K || !K.xl || !D || !key) return;
+    const sp = curb(v);
+    if (!sp) { toast('🛡️ Aucune place libre au bord d’une route près de toi : rapproche-toi d’une rue'); sound('no'); return; }
+    const f = franchise(v);
+    if (!pay(f, 'la franchise')) return;
+    insuring = true;
+    toast('🛡️ Assurance : un véhicule neuf arrive…');
+    try {
+      const car = await K.xl.create(scene, B.shadow, key, sp[0], sp[1], sp[2]);
+      car.onCrash = dv => { if (D.car === car) { const a = D.cam; if (a) a.shake = Math.max(a.shake || 0, Math.min(1, dv / 15)); const g = player(); if (dv > 8 && g && g.crashHurt) g.crashHurt((dv - 8) * 4); } };
+      car.onExplode = () => { const g = player(); if (D.car === car && window.__press) { window.__press('KeyF'); if (g && g.crashHurt) g.crashHurt(150); } };
+      D.vehicles.push(car);
+      Object.assign(car, { _fwSeen: true, _fwId: v._fwId, _fwSale: v._fwSale, _fwHome: v._fwHome, _fwTaken: true });
+      v._fwId = null; v._fwSale = null;
+      const i = VEH.all.indexOf(v); if (i >= 0) VEH.all[i] = car; else VEH.all.push(car);
+      const g = player();
+      if (g && Math.hypot(sp[0] - g.position.x, sp[1] - g.position.z) > 30) { try { if (window.__fwMap) window.__fwMap.setWaypoint({ x: sp[0], z: sp[1] }); } catch (e) {} }
+      toast('🛡️ ' + nameOf(car) + ' neuve livrée au bord du trottoir (franchise −' + money(f) + ')');
+    } catch (e) { earn(f, true); console.warn('fusion eco: assurance', e); toast('🛡️ L’assurance n’a pas pu livrer : franchise remboursée'); }
+    insuring = false;
+  }
+  function sellVeh(v) {
+    const D = window.__kitDbg;
+    if (D && D.car === v) { toast('Descends d’abord du véhicule'); return; }
+    const p = resale(v);
+    S.cars = S.cars.filter(id => id !== v._fwId);
+    v._fwTaken = false;
+    if (!v.wrecked) homeVeh(v, true);
+    earn(p, true); save();
+    later(300, '💵 ' + nameOf(v) + ' revendu : +' + money(p) + ' sur ton compte');
+  }
+  // la touche K et le bouton 🔑 : tes véhicules
+  const overlay = () => ['minigame', 'loading', 'bigmap', 'pause', 'help', 'charsel', 'dressing', 'wheel', 'bodyhelp'].some(id => { const e = document.getElementById(id); return !!e && !e.hidden; });
+  function keysOk() { const h = document.getElementById('hud'), g = player(); return built && !!h && !h.hidden && !PANEL.isOpen && !overlay() && !sleeping && !!(g && g.alive !== false); }
+  function keysInit() {
+    const btn = document.createElement('button');
+    btn.id = 'eco-keys'; btn.type = 'button'; btn.textContent = '🔑'; btn.hidden = true;
+    btn.setAttribute('aria-label', 'Mes véhicules (K)'); btn.title = 'Mes véhicules (K)';
+    btn.addEventListener('pointerdown', e => e.stopPropagation());
+    btn.addEventListener('click', e => { e.stopPropagation(); if (keysOk()) openGarage(); });
+    document.body.appendChild(btn);
+    window.addEventListener('keydown', e => {
+      if (e.code !== 'KeyK' || e.repeat || !keysOk()) return;
+      const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      e.preventDefault(); openGarage();
+    });
+  }
+  function keysSync(dt) {
+    if ((VEH.keysT -= dt) > 0) return;
+    VEH.keysT = 0.4;
+    const btn = document.getElementById('eco-keys'); if (!btn) return;
+    const h = document.getElementById('hud'), show = !!h && !h.hidden && !overlay() && !PANEL.isOpen;
+    if (btn.hidden === show) btn.hidden = !show;
+  }
+
   /* ------------------------------------------------ hôpital après une mort ---------------------- */
   let wasDead = false, deadAt = null;
   function deathTick(g) {
@@ -1689,7 +2210,7 @@
   }
 
   /* ------------------------------------------------ la mise à jour ------------------------------ */
-  let built = false, tAcc = 0, nightT = 0, lastStars = 0, cullT = 0, TIME_K = 1;
+  let built = false, tAcc = 0, nightT = 0, lastStars = 0, cullT = 0, TIME_K = 1, vehErr = 0;
   function update(pos, hud, dt) {
     if (!built || !pos) return;
     dt = (dt > 0 && dt < 0.5 ? dt : 1 / 60) * TIME_K;
@@ -1708,6 +2229,8 @@
     lastStars = w;
     jobTick(dt, pos);
     delivTick(dt, pos);
+    try { vehTick(dt, pos); } catch (e) { if (vehErr++ < 3) console.warn('fusion eco: véhicules', e); }
+    keysSync(dt);
     // portes des coffres
     for (const b of PLACES) {
       const d = b.vdoor; if (!d || !d.piv) continue;
@@ -1771,10 +2294,13 @@
       materials();
       for (const b of PLACES) { try { CUR = b; build(b); } catch (e) { console.warn('fusion eco: ' + b.id, e); } }
       CUR = null;
+      for (const L of LOTS) { try { lotBuild(L); } catch (e) { console.warn('fusion eco: ' + L.id, e); } }
+      CUR = null;
       ALL = PLACES.slice();
+      for (const L of LOTS) if (L.b) ALL.push(L.b);
       STREET_ATMS.forEach((a, i) => { try { ALL.push(streetAtm(i, a[0], a[1], a[2])); } catch (e) { console.warn('fusion eco: atm', e); } });
-      ATL.tex.update();
-      console.log('fusion eco: atlas ' + (ATL.y + ATL.row) + ' / ' + ATL.H + ' px');
+      for (const A of PAGES) A.tex.update();
+      console.log('fusion eco: atlas ' + PAGES.map(A => (A.y + A.row) + ' / ' + A.H + ' px').join(' + '));
       for (const s of ALL) for (const sp of s.spots) LABELS.add(sp.label);
       const made = finalize();
       nightInit();
@@ -1789,7 +2315,7 @@
       // le personnel (caissiers, banquiers, vigiles, infirmières)
       const L0 = window.__fwLife;
       if (L0 && L0.addPops) {
-        const pops = PLACES.filter(b => b.staff.length).map(b => ({ id: 'eco-' + b.id, c: [(b.r[0] + b.r[2]) / 2, (b.r[1] + b.r[3]) / 2], act: 110, r: 6, standers: PHONE ? b.staff.slice(0, 1) : b.staff }));
+        const pops = PLACES.concat(LOTS.map(L => L.b).filter(Boolean)).filter(b => b.staff.length).map(b => ({ id: 'eco-' + b.id, c: [(b.r[0] + b.r[2]) / 2, (b.r[1] + b.r[3]) / 2], act: 110, r: 6, standers: PHONE ? b.staff.slice(0, 1) : b.staff }));
         // la police devant le commissariat, les militaires de la Base Omega (portail, QG, caserne)
         const SOLDAT = KIT('pnj_soldat');
         pops.push({ id: 'eco-police', c: [36, -16], act: 140, r: 6, standers: [
@@ -1807,10 +2333,12 @@
       }
       built = true;
       HUD.refresh(0);
+      try { keysInit(); } catch (e) { console.warn('fusion eco: clés', e); }
       if (FRESH) {
         later(9000, '💵 Tu as ' + money(S.cash) + ' en liquide et ' + money(S.bank) + ' à la banque');
         later(12500, '🗺️ Banques, cafés, épiceries, armureries, hôpitaux : ' + (PHONE ? 'touche la mini-carte' : 'touche M') + ' pour la carte');
         later(16000, '📦 Besoin d’argent ? Livre des commandes depuis un café ou une épicerie');
+        later(20000, '🔑 Voitures, bateaux, avions : achète-les à la concession, à la marina ou à l’aéroclub (touche K : tes véhicules)');
       }
       console.log('fusion eco: ' + PLACES.length + ' lieux, ' + made.length + ' maillages');
     } catch (e) { console.warn('fusion eco', e); }
@@ -1821,7 +2349,7 @@
     isSpot: l => LABELS.has(l),
     buyWeapon, cardLabel, tag, buyArmour, suppressor, payRepair, arrested, loan, money,
     earn: (p, why) => { earn(p); if (why) later(400, '💵 ' + why + ' : +' + money(p)); },
-    get state() { return { cash: Math.round(S.cash), bank: Math.round(S.bank), bag: Math.round(S.bag), vault: Object.fromEntries(Object.entries(S.vault).map(([k, v]) => [k, Math.round(v)])), job: JOB.kind, loan: S.loan.slice(), wanted: wanted(), panel: PANEL.state, heists: PLACES.filter(b => b.heist).map(b => ({ id: b.id, phase: b.heist.phase, drill: Math.round((b.heist.drill || 0) * 10) / 10, door: b.vdoor ? Math.round(b.vdoor.open * 100) / 100 : null })) }; },
+    get state() { return { cars: S.cars.length, cash: Math.round(S.cash), bank: Math.round(S.bank), bag: Math.round(S.bag), vault: Object.fromEntries(Object.entries(S.vault).map(([k, v]) => [k, Math.round(v)])), job: JOB.kind, loan: S.loan.slice(), wanted: wanted(), panel: PANEL.state, heists: PLACES.filter(b => b.heist).map(b => ({ id: b.id, phase: b.heist.phase, drill: Math.round((b.heist.drill || 0) * 10) / 10, door: b.vdoor ? Math.round(b.vdoor.open * 100) / 100 : null })) }; },
     get places() { return ALL.map(b => ({ id: b.id, kind: b.kind, name: b.name, r: b.r, door: b.door, P: b.P, spots: b.spots.map(s => ({ key: s.key, at: [Math.round(s.x * 100) / 100, Math.round(s.z * 100) / 100], label: s.label })) })); },
     test: {
       tp(id, key, back) {
@@ -1838,6 +2366,15 @@
       fast(k) { TIME_K = k > 0 ? k : 1; return TIME_K; },
       deliv: () => ({ on: DELIV.on, to: DELIV.to && DELIV.to.name, x: DELIV.to && DELIV.to.x, z: DELIV.to && DELIV.to.z, left: DELIV.limit - DELIV.t, pay: DELIV.pay, done: DELIV.done }),
       delivLimit(s) { if (DELIV.on) DELIV.t = DELIV.limit - s; },
+      vehicles: () => VEH.all.map(v => ({ id: v._fwId, name: nameOf(v), price: v._fwSale && v._fwSale.price, lot: v._fwSale && v._fwSale.lot ? v._fwSale.lot.id : null, mine: owns(v), taken: !!v._fwTaken, at: [Math.round(v.position.x * 10) / 10, Math.round(v.position.z * 10) / 10], wrecked: !!v.wrecked })),
+      cars: () => S.cars.slice(),
+      dealer(id) { const L = LOTS.find(q => q.id === id); if (!L) return false; openDealer(L); return PANEL.state; },
+      garage() { openGarage(); return PANEL.state; },
+      owned(id) { const v = VEH.all.find(q => q._fwId === id); if (!v) return false; openOwned(v); return PANEL.state; },
+      curb() { const g = player(), T = window.__fwTraffic; return g && T && T.curbSpot ? T.curbSpot(g.position.x, g.position.z, 1, 6, 70) : null; },
+      wreck(id) { const v = VEH.all.find(q => q._fwId === id); if (!v || !v.explode) return false; v.explode(); return true; },
+      give(id) { if (S.cars.indexOf(id) < 0) S.cars.push(id); return S.cars.slice(); },
+      sleeping: () => sleeping,
     },
   };
 })();

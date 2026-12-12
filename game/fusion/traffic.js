@@ -681,5 +681,29 @@
     get graph() { return graph ? { nodes: graph.nodes.map(n => [Math.round(n.x), Math.round(n.z), n.out.length]), edges: graph.edges.length } : null; },
     get cars() { return cars.map(c => ({ key: c.key, at: [Math.round(c.car.position.x), Math.round(c.car.position.z)], kmh: Math.round(c.car.speed * 3.6), gap: c.gap === undefined ? null : Math.round(c.gap), parked: !!c.parked, stuck: +(c.stuck || 0).toFixed(1), edge: c.e && c.e.id, why: c.why, vt: c.vt && +c.vt.toFixed(1), avoid: !!c.avoid, blk: blkInfo(c) })); },
     signal(nid) { const n = graph && (nid != null ? graph.nodes[nid] : graph.nodes.find(q => q.sig)); return n && n.sig ? { at: [Math.round(n.x), Math.round(n.z)], ns: sigPhase(n, 0), ew: sigPhase(n, 1), clock: +clock.toFixed(1) } : null; },
+    // une place libre le long d'un trottoir près d'un point (pour livrer une voiture) : [x, z, cap] ou null
+    curbSpot(px, pz, half, dmin, dmax) {
+      if (!graph || !D) return null;
+      half = half || 1; dmin = dmin || 6; dmax = dmax || 70;
+      let best = null, bd = 1e9;
+      for (const s of graph.segs) {
+        if (s.len < 16) continue;
+        const ax = px - s.x0, az = pz - s.z0, al = ax * s.dx + az * s.dz, lat = ax * s.dz - az * s.dx;
+        const side = lat >= 0 ? 1 : -1, target = s.hw - half - .2;
+        if (target < 1) continue;
+        for (const off of [0, 7, -7, 14, -14, 21, -21, 28, -28]) {
+          const a = al + off; if (a < 6 || a > s.len - 6) continue;
+          const x = s.x0 + s.dx * a + s.dz * side * target, z = s.z0 + s.dz * a - s.dx * side * target;
+          const d = Math.hypot(x - px, z - pz);
+          if (d < dmin || d > dmax || d >= bd) continue;
+          let bad = false;
+          for (const n of graph.nodes) if (n.jct && Math.hypot(n.x - x, n.z - z) < SLINE + 4) { bad = true; break; }
+          if (!bad) for (const v of D.vehicles) if (Math.hypot(v.position.x - x, v.position.z - z) < 5.5) { bad = true; break; }
+          if (bad) continue;
+          bd = d; best = [Math.round(x * 100) / 100, Math.round(z * 100) / 100, side > 0 ? Math.atan2(s.dx, s.dz) : Math.atan2(-s.dx, -s.dz)];
+        }
+      }
+      return best;
+    },
   };
 })();
