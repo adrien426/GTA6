@@ -106,7 +106,7 @@
   }
   const CATS = [
     { k: 'fuel', i: '⛽', n: 'Essence' }, { k: 'atm', i: '🏧', n: 'Distributeurs' }, { k: 'bank', i: '🏦', n: 'Banques' },
-    { k: 'cafe', i: '☕', n: 'Cafés' }, { k: 'grocery', i: '🛒', n: 'Épiceries' }, { k: 'pharmacy', i: '💊', n: 'Pharmacies' },
+    { k: 'cafe', i: '☕', n: 'Cafés' }, { k: 'grocery', i: '🛒', n: 'Épiceries' }, { k: 'vend', i: '🥤', n: 'Boissons, snacks' }, { k: 'pharmacy', i: '💊', n: 'Pharmacies' },
     { k: 'hospital', i: '🏥', n: 'Hôpitaux' }, { k: 'garage', i: '🔧', n: 'Garages' }, { k: 'lot', i: '🔑', n: 'Concessions' },
     { k: 'home', i: '🏠', n: 'Logement' }, { k: 'hotel', i: '🛏️', n: 'Hôtel' }, { k: 'school', i: '🚦', n: 'Auto-école' }, { k: 'taxi', i: '🚕', n: 'Taxis' },
     { k: 'guns', i: '🔫', n: 'Armureries' }, { k: 'world', i: '🌍', n: 'Quartiers et jeux' },
@@ -125,7 +125,7 @@
     if (E) for (const p of E.places) {
       if (p.kind !== k && !(k === 'garage' && p.kind === 'tuning')) continue;
       const [x, z] = door(p);
-      out.push({ id: p.id, name: p.name, x, z, i: ICON[p.kind] || '📍' });
+      out.push({ id: p.id, name: p.name, x, z, i: p.icon || ICON[p.kind] || '📍' });
     }
     return out;
   }
@@ -138,7 +138,7 @@
     const p = me(); if (!p) return '';
     let best = null, bd = 70;
     const E = eco();
-    if (E) for (const q of E.places) { if (q.kind === 'atm') continue; const [x, z] = door(q), d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; best = q.name; } }
+    if (E) for (const q of E.places) { if (q.kind === 'atm' || q.kind === 'vend') continue; const [x, z] = door(q), d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; best = q.name; } }
     if (best) return best;
     bd = 1e9;
     for (const w of window.FUSION_PLACES || []) { const d = Math.hypot(w.at[0] - p.x, w.at[1] - p.z); if (d < bd) { bd = d; best = w.name; } }
@@ -152,7 +152,7 @@
   function nameAt(x, z) {
     let best = null, bd = 45;
     const E = eco();
-    if (E) for (const q of E.places) { if (q.kind === 'atm') continue; const [qx, qz] = door(q), d = Math.hypot(qx - x, qz - z); if (d < bd) { bd = d; best = q.name; } }
+    if (E) for (const q of E.places) { if (q.kind === 'atm' || q.kind === 'vend') continue; const [qx, qz] = door(q), d = Math.hypot(qx - x, qz - z); if (d < bd) { bd = d; best = q.name; } }
     if (!best) for (const w of window.FUSION_PLACES || []) { const d = Math.hypot(w.at[0] - x, w.at[1] - z); if (d < 80 && d < bd + 35) { bd = d; best = w.name; } }
     return best;
   }
@@ -709,7 +709,7 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
       if (w) { const nm = nameAt(w.x, w.z); dests.push({ i: '📍', label: 'Ton repère GPS', name: nm || 'ton repère GPS', near: nm, x: w.x, z: w.z }); }
       TX = dests;
       h += dests.map((d, i) => { const m = p ? routeLen(p.x, p.z, d.x, d.z) : 0; return row(d.i, d.label, (d.near ? d.near + ' · ' : '') + distTxt(m) + ' · ' + rideMin(m) + ' min', money(fare(m, night)), ' data-ride="' + i + '"'); }).join('');
-      h += '<div class="chips" style="margin-top:6px">' + CATS.filter(c => c.k !== 'atm').map(c => '<button type="button" class="chip' + (c.k === taxiCat ? ' on' : '') + '" data-tcat="' + c.k + '">' + c.i + ' ' + c.n + '</button>').join('') + '</div>';
+      h += '<div class="chips" style="margin-top:6px">' + CATS.filter(c => c.k !== 'atm' && c.k !== 'vend').map(c => '<button type="button" class="chip' + (c.k === taxiCat ? ' on' : '') + '" data-tcat="' + c.k + '">' + c.i + ' ' + c.n + '</button>').join('') + '</div>';
       const list = nearest(taxiCat, taxiCat === 'world' ? 30 : 6);
       for (const q of list) { TX.push(q); }
       h += list.map((q, k) => { const m = p ? routeLen(p.x, p.z, q.x, q.z) : 0; return row(q.i || '📍', q.name, distTxt(m) + ' · ' + rideMin(m) + ' min', money(fare(m, night)), ' data-ride="' + (dests.length + k) + '"'); }).join('');
@@ -921,7 +921,7 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
       .map(p => ({ u: p.u, ch: p.u === NEWS[0] ? 'Ville-Info' : p.u === METEO[0] ? 'Météo' : 'Info trafic', av: p.av, text: p.text, h: hm(p.h) })),
     get state() { return { open: isOpen, app, sub, day: S.day, unread: unread(), msgs: S.msgs.length, posts: S.posts.length, ops: S.ops.length, photos: photos.length, photo: photoOn, busy, assist: ASSIST.job ? { kind: ASSIST.job.kind, left: Math.ceil(ASSIST.job.left) } : null, rides: RIDE.n, lastRide: RIDE.last, btn: !btn.hidden }; },
     test: {
-      root: () => root, render, openApp, click: sel => { const el = root.querySelector(sel); if (!el) return false; el.click(); return true; },
+      root: () => root, render, openApp, whereAmI, click: sel => { const el = root.querySelector(sel); if (!el) return false; el.click(); return true; },
       html: () => body.innerHTML, text: () => body.innerText,
       msgs: () => S.msgs.slice(), posts: () => S.posts.slice(), ops: () => S.ops.slice(), photos: () => photos.map(p => ({ id: p.id, where: p.where, pub: !!p.pub, len: p.img.length })), photoImg: id => { const p = photos.find(q => q.id === id); return p ? p.img : null; },
       friendNow, ambientNow, places: (k, n) => nearest(k, n).map(q => ({ name: q.name, x: Math.round(q.x * 10) / 10, z: Math.round(q.z * 10) / 10, d: Math.round(q.d) })),

@@ -42,7 +42,8 @@
     // taxi : tes courses de taxi ou de VTC { n : nombre, earned : gagné, stars : total des étoiles, best : la plus chère }
     // permis : { pts : points (12), inval : invalidé, prob : probatoire, n : infractions, fines : amendes payées,
     //            day : jours de jeu passés, stage : le jour du dernier stage, today : une infraction aujourd'hui, last }
-    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, taxi: {}, permis: {}, home: {}, t: Date.now() };
+    // needs : la faim et la fatigue { food : 0 à 100 (100 = rassasié), energy : 0 à 100 (100 = reposé) }
+    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, taxi: {}, permis: {}, home: {}, needs: {}, t: Date.now() };
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (d && typeof d === 'object') for (const k in s) if (d[k] != null && typeof d[k] === typeof s[k]) s[k] = d[k];
@@ -71,6 +72,11 @@
       const x = s.home && typeof s.home === 'object' && !Array.isArray(s.home) ? s.home : {};
       const st = x.st === 'rent' || x.st === 'own' ? x.st : '';
       s.home = { st, since: Math.max(0, x.since | 0), unpaid: st === 'rent' ? clamp(x.unpaid | 0, 0, 2) : 0, safe: Math.max(0, Math.round(+x.safe || 0)), fridge: clamp(x.fridge | 0, 0, 12), dep: st === 'rent' ? Math.max(0, Math.round(+x.dep || 0)) : 0 };
+    }
+    {
+      const x = s.needs && typeof s.needs === 'object' && !Array.isArray(s.needs) ? s.needs : {};
+      const num = (v, d) => (typeof v === 'number' && isFinite(v) ? clamp(v, 0, 100) : d);
+      s.needs = { food: num(x.food, 80), energy: num(x.energy, 85) };
     }
     if (!(s.cash >= 0)) s.cash = 0;
     if (!(s.bank >= 0)) s.bank = 0;
@@ -121,6 +127,8 @@
       else if (kind === 'alarm') for (let i = 0; i < 6; i++) tone(i % 2 ? 660 : 880, i * 0.3, 0.26, 'square');
       else if (kind === 'lock') { tone(1900, 0, 0.03, 'square'); tone(1250, 0.07, 0.045, 'square'); }
       else if (kind === 'flash') { tone(2400, 0, 0.035, 'square'); tone(1500, 0.05, 0.06, 'square'); }
+      else if (kind === 'drop') { tone(170, 0, 0.08, 'square'); tone(115, 0.06, 0.12, 'triangle'); }
+      else if (kind === 'shake') { tone(95, 0, 0.1, 'square'); tone(75, 0.09, 0.12, 'square'); tone(88, 0.2, 0.1, 'square'); }
     } catch (e) {}
   }
 
@@ -135,18 +143,27 @@
   const SUPPRESSOR = 750;
   const priceOf = d => (d && PRICE[d.id] != null ? PRICE[d.id] : 1500);
   const ammoOf = d => (!d || !d.model || d.melee ? 0 : Math.max(40, Math.round(priceOf(d) * 0.08 / 10) * 10));
+  // (f : ce que ça remplit le ventre 🍔, e : la forme ⚡ ; voir « la vie de tous les jours »)
   const MENUS = {
     cafe: [
-      { n: 'Expresso', d: '+4 santé', p: 3, hp: 4 }, { n: 'Cappuccino', d: '+6 santé', p: 5, hp: 6 },
-      { n: 'Café latte glacé', d: '+6 santé', p: 6, hp: 6 }, { n: 'Thé à la menthe', d: '+5 santé', p: 4, hp: 5 },
-      { n: 'Croissant', d: '+6 santé', p: 3, hp: 6 }, { n: 'Muffin aux myrtilles', d: '+8 santé', p: 4, hp: 8 },
-      { n: 'Sandwich club', d: '+18 santé', p: 9, hp: 18 }, { n: 'Bagel au saumon', d: '+20 santé', p: 11, hp: 20 },
+      { n: 'Expresso', d: '+4 santé', p: 3, hp: 4, e: 18 }, { n: 'Cappuccino', d: '+6 santé', p: 5, hp: 6, f: 4, e: 15 },
+      { n: 'Café latte glacé', d: '+6 santé', p: 6, hp: 6, f: 4, e: 14 }, { n: 'Thé à la menthe', d: '+5 santé', p: 4, hp: 5, e: 8 },
+      { n: 'Croissant', d: '+6 santé', p: 3, hp: 6, f: 14 }, { n: 'Muffin aux myrtilles', d: '+8 santé', p: 4, hp: 8, f: 16 },
+      { n: 'Sandwich club', d: '+18 santé', p: 9, hp: 18, f: 40 }, { n: 'Bagel au saumon', d: '+20 santé', p: 11, hp: 20, f: 45 },
+    ],
+    // le diner américain : café à volonté, pancakes, burgers
+    diner: [
+      { n: 'Café filtre (à volonté)', d: '+3 santé', p: 2, hp: 3, e: 16 }, { n: 'Pancakes au sirop d’érable', d: '+10 santé', p: 7, hp: 10, f: 30 },
+      { n: 'Œufs, bacon et toasts', d: '+14 santé', p: 9, hp: 14, f: 40 }, { n: 'Burger frites', d: '+18 santé', p: 12, hp: 18, f: 55 },
+      { n: 'Hot-dog', d: '+10 santé', p: 5, hp: 10, f: 30 }, { n: 'Salade César', d: '+16 santé', p: 10, hp: 16, f: 35 },
+      { n: 'Milk-shake vanille', d: '+6 santé', p: 6, hp: 6, f: 15, e: 4 }, { n: 'Tarte aux pommes', d: '+6 santé', p: 4, hp: 6, f: 18 },
     ],
     grocery: [
-      { n: 'Bouteille d’eau', d: '+4 santé', p: 2, hp: 4 }, { n: 'Soda', d: '+5 santé', p: 2, hp: 5 },
-      { n: 'Chips', d: '+7 santé', p: 3, hp: 7 }, { n: 'Barre chocolatée', d: '+6 santé', p: 2, hp: 6 },
-      { n: 'Fruits frais', d: '+10 santé', p: 4, hp: 10 }, { n: 'Sandwich', d: '+16 santé', p: 6, hp: 16 },
-      { n: 'Plat cuisiné', d: '+25 santé', p: 9, hp: 25 },
+      { n: 'Bouteille d’eau', d: '+4 santé', p: 2, hp: 4, f: 3, e: 3 }, { n: 'Soda', d: '+5 santé', p: 2, hp: 5, f: 4, e: 6 },
+      { n: 'Boisson énergisante', d: '+4 santé', p: 3, hp: 4, e: 30 },
+      { n: 'Chips', d: '+7 santé', p: 3, hp: 7, f: 12 }, { n: 'Barre chocolatée', d: '+6 santé', p: 2, hp: 6, f: 10, e: 4 },
+      { n: 'Fruits frais', d: '+10 santé', p: 4, hp: 10, f: 15 }, { n: 'Sandwich', d: '+16 santé', p: 6, hp: 16, f: 35 },
+      { n: 'Plat cuisiné', d: '+25 santé', p: 9, hp: 25, f: 55 },
       { n: 'Bandages', d: 'arrête les saignements', p: 15, bleed: true },
       { n: 'Trousse de secours', d: '+50 santé, arrête les saignements', p: 60, hp: 50, bleed: true },
     ],
@@ -178,6 +195,7 @@
     '@media (pointer:coarse){#eco-money{top:54px;right:10px}#eco-money b{font-size:18px}}' +
     '#eco-panel{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:flex-start;padding:12px max(12px,env(safe-area-inset-left));pointer-events:none}' +
     '#eco-panel[hidden]{display:none}' +
+    '@media (min-width:760px){body.eco-open #toast{left:calc(max(12px,env(safe-area-inset-left)) + 412px);right:calc(max(12px,env(safe-area-inset-right)) + 64px);transform:none;width:fit-content;margin:0 auto}}' +
     '#eco-panel .box{pointer-events:auto;width:min(400px,94vw);max-height:min(88vh,660px);display:flex;flex-direction:column;background:#0d1117f0;color:#f2f4f7;border-radius:14px;box-shadow:0 10px 40px #000a;overflow:hidden;font-family:system-ui,sans-serif}' +
     '#eco-panel .hd{padding:12px 12px 10px 16px;background:var(--c,#1565c0);display:flex;align-items:center;gap:10px}' +
     '#eco-panel .hd div{flex:1;min-width:0}#eco-panel .hd b{display:block;font:800 18px system-ui,sans-serif}' +
@@ -214,7 +232,19 @@
     '#eco-fuel{display:flex;align-items:center;gap:6px;margin-top:4px;font:700 11px system-ui,sans-serif;letter-spacing:.05em}#eco-fuel[hidden]{display:none}' +
     '#eco-fuel .tank{width:90px;height:7px;border-radius:4px;background:#fff3;overflow:hidden}#eco-fuel .tank div{height:100%;width:50%;transition:width .4s}' +
     '#eco-fuel em{font-style:normal;min-width:40px;text-align:right}#eco-fuel.low span,#eco-fuel.low em{color:#ff8a80;animation:ecoBlink 1s steps(2) infinite}@keyframes ecoBlink{50%{opacity:.3}}' +
-    '#eco-keys[hidden]{display:none}#eco-keys:focus-visible{outline:2px solid #8fe39a;outline-offset:2px}';
+    '#eco-keys[hidden]{display:none}#eco-keys:focus-visible{outline:2px solid #8fe39a;outline-offset:2px}' +
+    // la faim 🍔 et la forme ⚡ : deux petites jauges à droite de la mini-carte (sur téléphone : à droite de la barre de vie)
+    '#eco-needs{position:absolute;left:204px;bottom:64px;display:flex;flex-direction:column;gap:4px;pointer-events:none}' +
+    '#eco-needs div{display:flex;align-items:center;gap:4px;font:700 12px system-ui,sans-serif;line-height:1;text-shadow:0 1px 2px #000}' +
+    '#eco-needs i{display:block;width:46px;height:7px;border-radius:4px;background:#0009;box-shadow:0 0 0 1px #0007;overflow:hidden}' +
+    '#eco-needs i b{display:block;height:100%;border-radius:4px;background:#ffb74d;transition:width .5s}#eco-needs .e i b{background:#4fc3f7}' +
+    '#eco-needs .low i b{background:#ef5350}#eco-needs .low span{animation:ecoBlink 1s steps(2) infinite}' +
+    '@media (pointer: coarse){#eco-needs{left:138px;bottom:auto;top:156px;flex-direction:row;gap:8px}#eco-needs i{width:34px}}' +
+    // les paupières qui tombent (à bout de forces) : elles se ferment et se rouvrent, sans flou
+    '#eco-eyes{position:fixed;inset:0;z-index:7;pointer-events:none;display:none}#eco-eyes.on{display:block}' +
+    '#eco-eyes i{position:absolute;left:-5%;right:-5%;height:0;background:#000}#eco-eyes i:first-child{top:0;border-radius:0 0 50% 50%/0 0 22% 22%}' +
+    '#eco-eyes i:last-child{bottom:0;border-radius:50% 50% 0 0/22% 22% 0 0}#eco-eyes.on i{animation:ecoLid 1s ease-in-out}' +
+    '@keyframes ecoLid{0%{height:0}38%{height:53%}62%{height:53%}100%{height:0}}';
   const HUD = (() => {
     let el = null, cashEl, bankEl, bagEl, jobEl, dEl, dT = 0, last = { c: -1, b: -1, g: -1 };
     function make() {
@@ -322,7 +352,7 @@
         });
         bd.appendChild(b); btns.push(b);
       }
-      root.hidden = false; window.__fwEcoOpen = true;
+      root.hidden = false; window.__fwEcoOpen = true; document.body.classList.add('eco-open');
       try { document.exitPointerLock && document.exitPointerLock(); } catch (e) {}
       const first = root.querySelector('.amt .num') || btns[0];
       if (first && !PHONE) setTimeout(() => first.focus(), 30);
@@ -355,7 +385,7 @@
     }
     function close() {
       if (!root || root.hidden) return;
-      root.hidden = true; window.__fwEcoOpen = false; cfg = null;
+      root.hidden = true; window.__fwEcoOpen = false; cfg = null; document.body.classList.remove('eco-open');
       try { if (window.__kitB && __kitB.Ao) __kitB.Ao(); } catch (e) {}
     }
     return {
@@ -896,7 +926,7 @@
     w = Math.min(w, ATL.W);
     let A = PAGES.find(P => fitsIn(P, w, h));
     if (!A) {
-      if (PAGES.length < 6) { A = atlasPage('signs' + (PAGES.length + 1), 2048, Math.max(PAGES.length >= 3 ? 512 : 1024, h)); PAGES.push(A); }
+      if (PAGES.length < 8) { A = atlasPage('signs' + (PAGES.length + 1), 2048, Math.max(PAGES.length >= 3 ? 512 : 1024, h)); PAGES.push(A); }
       else A = PAGES[PAGES.length - 1];
     }
     if (A.x + w > A.W) { A.x = 0; A.y += A.row + 4; A.row = 0; }
@@ -1983,6 +2013,261 @@
     return b;
   }
 
+  /* ------------------------------------------------ les distributeurs automatiques ----------------------------- */
+  // Dans la rue, comme en vrai : boissons fraîches, snacks, café chaud, 24 h/24 ; on paie par carte sans contact
+  // (ou en pièces). Dans les machines à spirales, il arrive qu'un paquet reste coincé : il faut secouer la machine.
+  // look : la forme et les couleurs du produit dans la vitrine
+  const VEND_MENU = {
+    drink: [
+      { n: 'Eau minérale 50 cl', p: 1, hp: 2, f: 3, e: 3, look: ['bottle', '#b3e5fc', '#1565c0'] },
+      { n: 'Soda 33 cl', p: 2, hp: 3, f: 4, e: 6, look: ['can', '#d32f2f', '#ffffff'] },
+      { n: 'Thé glacé à la pêche', p: 2, hp: 3, f: 3, e: 5, look: ['bottle', '#ffb74d', '#e65100'] },
+      { n: 'Jus d’orange', p: 2, hp: 4, f: 6, e: 4, look: ['bottle', '#ffa726', '#2e7d32'] },
+      { n: 'Boisson énergisante', p: 3, hp: 4, e: 30, look: ['can', '#1b1b1b', '#76ff03'] },
+    ],
+    snack: [
+      { n: 'Barre chocolatée', p: 2, hp: 5, f: 10, e: 4, look: ['bar', '#5d4037', '#ffca28'] },
+      { n: 'Chips', p: 2, hp: 6, f: 12, look: ['bag', '#fdd835', '#d32f2f'] },
+      { n: 'Biscuits', p: 1, hp: 4, f: 8, look: ['pack', '#1e88e5', '#ffffff'] },
+      { n: 'Gaufre au sucre', p: 2, hp: 5, f: 10, look: ['pack', '#ffcc80', '#6d4c41'] },
+      { n: 'Sandwich triangle', p: 4, hp: 14, f: 30, look: ['tri', '#fffde7', '#66bb6a'] },
+      { n: 'Eau minérale 50 cl', p: 1, hp: 2, f: 3, e: 3, look: ['bottle', '#b3e5fc', '#1565c0'] },
+    ],
+    coffee: [
+      { n: 'Expresso', p: 1, hp: 2, e: 15 }, { n: 'Café long', p: 2, hp: 2, e: 16 }, { n: 'Cappuccino', p: 2, hp: 3, f: 3, e: 14 },
+      { n: 'Chocolat chaud', p: 2, hp: 4, f: 6, e: 6 }, { n: 'Thé au citron', p: 1, hp: 2, e: 8 },
+    ],
+  };
+  const VEND_KIND = {
+    drink: { label: '🥤 Distributeur de boissons fraîches', title: '🥤 Boissons fraîches', icon: '🥤', color: '#c62828', body: '#b3261e', head: ['BOISSONS FRAÎCHES', '#c62828', '#ffffff'], side: ['#e53935', '#7f0000', '#ffffff', 'BOISSONS FRAÎCHES'] },
+    snack: { label: '🍫 Distributeur de snacks', title: '🍫 Snacks et boissons', icon: '🍫', color: '#37474f', body: '#263238', head: ['SNACKS · BOISSONS', '#263238', '#ffd54f'], side: ['#455a64', '#161e22', '#ffd54f', 'SNACKS'] },
+    coffee: { label: '☕ Machine à café', title: '☕ Café chaud', icon: '☕', color: '#5d4037', body: '#3e2723', head: ['CAFÉ CHAUD', '#4e342e', '#ffe0b2'], side: ['#795548', '#2b1b14', '#ffe0b2', 'CAFÉ'] },
+  };
+  // où ils sont : contre la façade d'un lieu (at : le lieu, u : la position le long de sa façade, le dos au mur),
+  // ou sur un trottoir (x, z : le centre, face : le côté de la vitrine) ; posés là où il y a de la place
+  const VENDS = [
+    { at: 'hopital', u: 17.86, type: 'drink' }, { at: 'hopital', u: 18.84, type: 'snack' },      // sous l'auvent des urgences
+    { at: 'clinique-ouest', u: 13.3, type: 'coffee' },                                           // à droite de l'entrée
+    { at: 'auto-ecole', u: 11.4, type: 'drink' },                                                // pour les élèves qui attendent
+    { at: 'station-ouest', u: 12.4, type: 'snack' },                                             // devant la boutique de la station
+    { x: -8.6, z: 53.6, face: 'e', type: 'coffee', where: 'Station de taxis' },                  // la station de taxis de l'avenue
+    { x: 99.9, z: -18.95, face: 's', type: 'drink', pad: true, where: 'Marina' },                // la marina
+    { x: -255.3, z: 213.85, face: 'n', type: 'snack', pad: true, where: 'Aéroclub' },            // l'aéroclub
+    { x: 27.35, z: -46.0, face: 'e', type: 'drink', pad: true, where: 'Héliport' },              // l'héliport (sur l'herbe)
+  ];
+  const VEND = { list: [], tex: {}, stuckP: 0.07 };
+  const rrect = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  // un produit dans la vitrine (posé sur l'étagère « base »)
+  function vendItem(c, shape, x, base, cw, rh, c1, c2) {
+    const shine = (x0, y0, w, h) => { c.globalAlpha = 0.35; c.fillStyle = '#ffffff'; c.fillRect(x0, y0, w, h); c.globalAlpha = 1; };
+    if (shape === 'bottle') {
+      const bw = Math.min(cw * 0.42, 20), bh = rh * 0.58;
+      c.fillStyle = c1; rrect(c, x - bw / 2, base - bh, bw, bh, 5); c.fill();
+      c.fillRect(x - bw * 0.18, base - bh - 9, bw * 0.36, 11);
+      c.fillStyle = '#eceff1'; c.fillRect(x - bw * 0.22, base - bh - 13, bw * 0.44, 5);
+      c.fillStyle = c2; c.fillRect(x - bw / 2, base - bh * 0.62, bw, bh * 0.28);
+      shine(x - bw / 2 + 2, base - bh + 4, 3, bh - 8);
+    } else if (shape === 'can') {
+      const bw = Math.min(cw * 0.46, 22), bh = rh * 0.44;
+      c.fillStyle = c1; c.fillRect(x - bw / 2, base - bh, bw, bh);
+      c.fillStyle = '#cfd8dc'; c.fillRect(x - bw / 2, base - bh, bw, 3); c.fillRect(x - bw / 2, base - 2, bw, 2);
+      c.fillStyle = c2; c.beginPath(); c.moveTo(x - bw / 2, base - bh * 0.35); c.lineTo(x + bw / 2, base - bh * 0.7); c.lineTo(x + bw / 2, base - bh * 0.55); c.lineTo(x - bw / 2, base - bh * 0.2); c.fill();
+      shine(x - bw / 2 + 2, base - bh + 4, 3, bh - 7);
+    } else if (shape === 'bar') {
+      const bw = cw * 0.58, bh = rh * 0.46;
+      c.fillStyle = c1; c.fillRect(x - bw / 2, base - bh, bw, bh);
+      c.fillStyle = c2; c.fillRect(x - bw / 2, base - bh * 0.62, bw, bh * 0.26);
+      shine(x - bw / 2, base - bh, bw, 2);
+    } else if (shape === 'bag') {
+      const bw = cw * 0.7, bh = rh * 0.6;
+      c.fillStyle = c1; rrect(c, x - bw / 2, base - bh, bw, bh, 7); c.fill();
+      c.fillStyle = c2; c.beginPath(); c.ellipse(x, base - bh * 0.5, bw * 0.3, bh * 0.2, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 1;
+      for (let i = 0; i < 5; i++) { const xx = x - bw / 2 + 3 + i * (bw - 6) / 4; c.beginPath(); c.moveTo(xx, base - bh); c.lineTo(xx, base - bh + 4); c.stroke(); }
+    } else if (shape === 'pack') {
+      const bw = cw * 0.66, bh = rh * 0.4;
+      c.fillStyle = c1; c.fillRect(x - bw / 2, base - bh, bw, bh);
+      c.fillStyle = c2; c.fillRect(x - bw / 2, base - bh, bw, bh * 0.25);
+      shine(x - bw / 2, base - bh + bh * 0.3, bw, 2);
+    } else if (shape === 'tri') {
+      const bw = cw * 0.7, bh = rh * 0.58;
+      c.fillStyle = c1; c.beginPath(); c.moveTo(x - bw / 2, base); c.lineTo(x + bw / 2, base); c.lineTo(x - bw / 2, base - bh); c.closePath(); c.fill();
+      c.fillStyle = c2; c.beginPath(); c.moveTo(x - bw / 2, base - bh * 0.45); c.lineTo(x - bw * 0.05, base - bh * 0.45); c.lineTo(x - bw / 2, base - bh * 0.85); c.closePath(); c.fill();
+    }
+  }
+  // les images d'une machine (vitrine, enseigne, écran, clavier, lecteur de carte, flancs), une fois par sorte
+  function vendTex(type) {
+    if (VEND.tex[type]) return VEND.tex[type];
+    const K = VEND_KIND[type], menu = VEND_MENU[type], T = {};
+    T.win = atlas(240, 464, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, 0, h);
+      if (type === 'coffee') {
+        // la photo d'une tasse fumante sur fond chaud, des grains de café
+        g.addColorStop(0, '#6d4c41'); g.addColorStop(1, '#24150f'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+        for (let i = 0; i < 26; i++) { const bx = rnd() * w, by = h * 0.72 + rnd() * h * 0.26, a = rnd() * 3; c.save(); c.translate(bx, by); c.rotate(a); c.fillStyle = '#3b2314'; c.beginPath(); c.ellipse(0, 0, 7, 5, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#1a0f09'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-5, 0); c.quadraticCurveTo(0, 2, 5, 0); c.stroke(); c.restore(); }
+        const cx = w / 2, cy = h * 0.56;
+        c.fillStyle = '#efe7dd'; c.beginPath(); c.ellipse(cx, cy + 46, 92, 16, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fbf7f2'; c.beginPath(); c.moveTo(cx - 62, cy - 30); c.lineTo(cx + 62, cy - 30); c.quadraticCurveTo(cx + 56, cy + 40, cx, cy + 44); c.quadraticCurveTo(cx - 56, cy + 40, cx - 62, cy - 30); c.fill();
+        c.strokeStyle = '#fbf7f2'; c.lineWidth = 9; c.beginPath(); c.ellipse(cx + 66, cy - 4, 16, 20, 0, -1.3, 1.6); c.stroke();
+        c.fillStyle = '#4a2a17'; c.beginPath(); c.ellipse(cx, cy - 30, 62, 12, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#c58b4c'; c.beginPath(); c.ellipse(cx, cy - 30, 50, 8.5, 0, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 5; c.lineCap = 'round';
+        for (const dx of [-24, 0, 24]) { c.beginPath(); c.moveTo(cx + dx, cy - 50); c.bezierCurveTo(cx + dx - 16, cy - 80, cx + dx + 16, cy - 100, cx + dx, cy - 132); c.stroke(); }
+        c.fillStyle = '#ffe0b2'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        fit(c, 'Fraîchement moulu', w * 0.86, 26, 800, 'Georgia, serif'); c.fillText('Fraîchement moulu', w / 2, 38);
+        fit(c, 'Expresso · Cappuccino · Chocolat', w * 0.9, 15, 700); c.fillText('Expresso · Cappuccino · Chocolat', w / 2, 70);
+      } else {
+        g.addColorStop(0, '#2c3e50'); g.addColorStop(1, '#0d141b'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#eaf6ff'; c.fillRect(0, 0, w, 5);
+        const rows = menu.length, rh = (h - 10) / rows, cols = type === 'drink' ? 5 : 4, cw = (w - 12) / cols;
+        menu.forEach((it, r) => {
+          const base = 6 + (r + 1) * rh - 15, [shape, c1, c2] = it.look;
+          c.fillStyle = 'rgba(255,255,255,0.05)'; c.fillRect(4, base - rh + 18, w - 8, rh - 18);
+          for (let k = 0; k < cols; k++) {
+            const x = 6 + (k + 0.5) * cw;
+            if (type === 'snack') { c.strokeStyle = '#b0bec5'; c.lineWidth = 2; for (let j = 0; j < 4; j++) { c.beginPath(); c.ellipse(x - cw * 0.33 + j * cw * 0.22, base - 6, 3.5, 8, 0, 0, Math.PI * 2); c.stroke(); } }
+            vendItem(c, shape, x, base - 1, cw, rh, c1, c2);
+            c.fillStyle = '#0b1016'; c.fillRect(x - 18, base + 3, 36, 10);
+            c.fillStyle = '#e0f2f1'; c.font = '700 8px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+            c.fillText(String.fromCharCode(65 + r) + (k + 1) + ' · ' + it.p + ' $', x, base + 8.5);
+          }
+          c.fillStyle = '#90a4ae'; c.fillRect(4, base, w - 8, 3);
+        });
+      }
+      // le reflet de la vitre
+      c.globalAlpha = 0.08; c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(w * 0.22, 0); c.lineTo(w * 0.5, 0); c.lineTo(w * 0.08, h); c.lineTo(-w * 0.2, h); c.closePath(); c.fill(); c.globalAlpha = 1;
+    });
+    T.head = signTex(K.head[0], K.head[1], K.head[2], { w: 440, h: 100 });
+    T.lcd = atlas(96, 42, (c, w, h) => {
+      c.fillStyle = '#05140a'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#69f0ae'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      const l1 = type === 'coffee' ? 'CHOISIS' : 'CARTE · PIÈCES', l2 = type === 'coffee' ? 'TA BOISSON' : '24 h / 24';
+      fit(c, l1, w - 8, 14, 700, 'monospace'); c.fillText(l1, w / 2, 13); fit(c, l2, w - 8, 14, 700, 'monospace'); c.fillText(l2, w / 2, 30);
+    });
+    T.pad = atlas(70, 100, (c, w, h) => {
+      c.fillStyle = '#1c1f23'; c.fillRect(0, 0, w, h);
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      if (type === 'coffee') {
+        menu.forEach((it, i) => {
+          const y = 6 + i * 18.5;
+          c.fillStyle = '#e0e0e0'; rrect(c, 4, y, 13, 13, 3); c.fill();
+          c.fillStyle = '#ffe0b2'; c.textAlign = 'left'; fit(c, it.n, w - 24, 9, 700); c.fillText(it.n, 20, y + 7);
+        });
+      } else {
+        const keys = ['A', 'B', 'C', '1', '2', '3', '4', '5', '6', 'D', 'E', 'OK'];
+        keys.forEach((k, i) => {
+          const x = 5 + (i % 3) * 21.5, y = 6 + Math.floor(i / 3) * 23.5;
+          c.fillStyle = k === 'OK' ? '#43a047' : '#cfd8dc'; rrect(c, x, y, 17, 18, 3); c.fill();
+          c.fillStyle = k === 'OK' ? '#ffffff' : '#263238'; c.font = '800 ' + (k === 'OK' ? 8 : 11) + 'px system-ui, sans-serif'; c.fillText(k, x + 8.5, y + 9.5);
+        });
+      }
+    });
+    T.card = atlas(64, 56, (c, w, h) => {
+      c.fillStyle = '#101214'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.lineCap = 'round';
+      for (const r of [8, 15, 22]) { c.beginPath(); c.arc(w / 2 - 12, h / 2 - 4, r, -0.75, 0.75); c.stroke(); }
+      c.fillStyle = '#b0bec5'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 8px system-ui, sans-serif'; c.fillText('SANS CONTACT', w / 2, h - 7);
+    });
+    // les flancs : un grand décor à la couleur de la machine, le nom écrit de haut en bas
+    const [s0, s1, sf, st] = K.side;
+    T.side = pbr('vendSide_' + type, { rough: 0.4, metal: 0.15, shadow: true, tex: canvasTex('vendSide_' + type, 256, 512, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, s0); g.addColorStop(1, s1); c.fillStyle = g; c.fillRect(0, 0, w, h);
+      c.globalAlpha = 0.16; c.fillStyle = sf;
+      if (type === 'drink') { for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(0, h * (0.25 + i * 0.25)); c.bezierCurveTo(w * 0.4, h * (0.15 + i * 0.25), w * 0.6, h * (0.4 + i * 0.25), w, h * (0.3 + i * 0.25)); c.lineTo(w, h * (0.36 + i * 0.25)); c.bezierCurveTo(w * 0.6, h * (0.46 + i * 0.25), w * 0.4, h * (0.21 + i * 0.25), 0, h * (0.31 + i * 0.25)); c.fill(); } }
+      else if (type === 'snack') { for (let i = -4; i < 10; i++) { c.beginPath(); c.moveTo(i * 60, 0); c.lineTo(i * 60 + 26, 0); c.lineTo(i * 60 + 26 + h * 0.5, h); c.lineTo(i * 60 + h * 0.5, h); c.fill(); } }
+      else { for (let i = 0; i < 22; i++) { c.beginPath(); c.ellipse(rnd() * w, rnd() * h, 14, 10, rnd() * 3, 0, Math.PI * 2); c.fill(); } }
+      c.globalAlpha = 1;
+      c.save(); c.translate(w * 0.5, h * 0.5); c.rotate(-Math.PI / 2);
+      c.fillStyle = sf; c.textAlign = 'center'; c.textBaseline = 'middle'; fit(c, st, h * 0.84, 92, 900); c.fillText(st, 0, 0);
+      c.restore();
+    }) });
+    MAT.vendPanel = MAT.vendPanel || pbr('vendPanel', { color: '#2b3036', rough: 0.4, metal: 0.5 });
+    return (VEND.tex[type] = T);
+  }
+  // une machine : dos contre le mur en w = wb, vitrine vers la rue (côté −w), centrée en u0
+  function vendGeo(b, type, u0, wb) {
+    const K = VEND_KIND[type], F = b.F, wf = wb - 0.78, A = vendTex(type);
+    const body = MAT['vend_' + type] || pbr('vend_' + type, { color: K.body, rough: 0.42, metal: 0.25, shadow: true });
+    lbox(b, MAT.black, u0 - 0.44, F, wf + 0.03, u0 + 0.44, F + 0.07, wb - 0.02, { t: 1 });
+    lbox(b, body, u0 - 0.46, F + 0.07, wf, u0 + 0.46, F + 1.88, wb, { t: 1, col: true });
+    lplane(b, A.side, u0 - 0.462, F + 0.98, (wf + wb) / 2, 'l', 0.74, 1.76, [0, 0, 1, 1]);
+    lplane(b, A.side, u0 + 0.462, F + 0.98, (wf + wb) / 2, 'r', 0.74, 1.76, [0, 0, 1, 1]);
+    // la vitrine éclairée et son cadre, l'enseigne lumineuse en haut
+    lplane(b, sgn(A.win), u0 - 0.1, F + 1.02, wf - 0.004, 'f', 0.6, 1.16, A.win);
+    lbox(b, MAT.frame, u0 - 0.42, F + 0.42, wf - 0.02, u0 + 0.22, F + 0.44, wf, { t: 1 });
+    lbox(b, MAT.frame, u0 - 0.42, F + 1.6, wf - 0.02, u0 + 0.22, F + 1.62, wf, { t: 1 });
+    lbox(b, MAT.frame, u0 - 0.42, F + 0.44, wf - 0.02, u0 - 0.4, F + 1.6, wf, { t: 1 });
+    lbox(b, MAT.frame, u0 + 0.2, F + 0.44, wf - 0.02, u0 + 0.22, F + 1.6, wf, { t: 1 });
+    lplane(b, sgn(A.head), u0, F + 1.75, wf - 0.004, 'f', 0.88, 0.2, A.head);
+    // le monnayeur : l'écran, le clavier, le lecteur de carte sans contact, la fente à pièces
+    lbox(b, MAT.vendPanel, u0 + 0.235, F + 0.42, wf - 0.02, u0 + 0.435, F + 1.62, wf, { t: 1 });
+    lplane(b, sgn(A.lcd), u0 + 0.335, F + 1.47, wf - 0.022, 'f', 0.16, 0.07, A.lcd);
+    lplane(b, sgn(A.pad), u0 + 0.335, F + 1.22, wf - 0.022, 'f', 0.14, 0.2, A.pad);
+    lplane(b, sgn(A.card), u0 + 0.335, F + 0.98, wf - 0.022, 'f', 0.12, 0.1, A.card);
+    lbox(b, MAT.chrome, u0 + 0.31, F + 0.83, wf - 0.03, u0 + 0.36, F + 0.85, wf - 0.02, { t: 1 });
+    // la trappe où tombe ce que l'on achète, le retour de monnaie
+    lbox(b, MAT.black, u0 - 0.4, F + 0.12, wf - 0.006, u0 + 0.18, F + 0.36, wf, { t: 1 });
+    lbox(b, MAT.metal, u0 - 0.36, F + 0.16, wf - 0.016, u0 + 0.14, F + 0.3, wf - 0.006, { t: 1 });
+    lbox(b, MAT.black, u0 + 0.28, F + 0.2, wf - 0.012, u0 + 0.39, F + 0.3, wf, { t: 1 });
+    return wf;
+  }
+  function vendBuild(v, i) {
+    const K = VEND_KIND[v.type]; if (!K) return null;
+    let b, u0, wb;
+    if (v.at) {
+      const P0 = PLACES.find(q => q.id === v.at); if (!P0 || P0.ox == null) return null;
+      b = { id: 'vend' + i, kind: 'vend', name: K.title.replace(/^\S+\s/, '') + ' · ' + (v.where || P0.name), icon: K.icon, r: P0.r.slice(), door: P0.door, edge: 0, cl: P0.cl, h: 2 };
+      setupPlace(b);
+      Object.assign(b, { ox: P0.ox, oz: P0.oz, ux: P0.ux, uz: P0.uz, wx: P0.wx, wz: P0.wz, U: 0, D: 0, P: 0 });
+      u0 = v.u; wb = -0.04;
+    } else {
+      b = { id: 'vend' + i, kind: 'vend', name: K.title.replace(/^\S+\s/, '') + ' · ' + (v.where || 'rue'), icon: K.icon, r: [v.x - 0.5, v.z - 0.5, v.x + 0.5, v.z + 0.5], door: v.face, edge: 0, cl: v.x < -100 ? 'w' : v.x > 5 ? (v.z < -60 ? 'se' : 'ne') : 'nw', h: 2 };
+      setupPlace(b);
+      Object.assign(b, { ox: v.x, oz: v.z, U: 0, D: 0, P: 0 });
+      u0 = 0; wb = 0.39;
+    }
+    // (loin des trottoirs : la machine est posée sur un petit socle en béton, comme en vrai)
+    if (v.pad) { b.F = FLOOR + 0.03; lbox(b, MAT.concrete, u0 - 0.64, -0.1, wb - 1.5, u0 + 0.64, b.F, wb + 0.12, { t: 1, col: true, skip: 'b' }); }
+    const wf = vendGeo(b, v.type, u0, wb);
+    const a = L(b, u0 - 0.46, wb), c = L(b, u0 + 0.46, wf);
+    b.r = [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[0], c[0]), Math.max(a[1], c[1])];
+    const m = { b, type: v.type, stuck: null, shakes: 0, at: L(b, u0, (wf + wb) / 2), n: ldir(b, 'f') };
+    b.vend = m;
+    spot(b, 'vend', u0, wf - 0.75, K.label, () => openVend(m), 1.0);
+    VEND.list.push(m);
+    return b;
+  }
+  function openVend(m) {
+    const K = VEND_KIND[m.type], items = [];
+    if (m.stuck) items.push({ name: '👊 Secouer la machine', desc: 'Coincé dans la spirale : ' + m.stuck.n, priceText: '', act: () => vendShake(m) });
+    for (const it of VEND_MENU[m.type]) items.push({ name: it.n, desc: '+' + it.hp + ' santé' + needsTxt(it), price: it.p, act: () => vendBuy(m, it) });
+    PANEL.open({ title: K.title, sub: 'Distributeur automatique · carte sans contact ou pièces · 24 h/24', color: K.color, items, stay: true, note: needsNote() });
+  }
+  function vendGive(m, it, how) {
+    heal(it.hp); feed(it.f, it.e); sound('drop');
+    toast(VEND_KIND[m.type].icon + ' ' + it.n + ' : ' + how + ' · +' + it.hp + ' santé' + needsTxt(it));
+  }
+  function vendBuy(m, it) {
+    if (m.stuck) { toast('😤 Récupère d’abord ce qui est coincé : secoue la machine'); sound('no'); return true; }
+    if (!pay(it.p, it.n)) return true;
+    // (dans les machines à spirales, un paquet reste parfois coincé)
+    if (m.type === 'snack' && Math.random() < VEND.stuckP) {
+      m.stuck = it; m.shakes = 0;
+      later(150, '😤 ' + it.n + ' : le paquet reste coincé dans la spirale ! Secoue la machine (−' + money(it.p) + ')');
+      setTimeout(() => openVend(m), 40); return 'close';
+    }
+    vendGive(m, it, '−' + money(it.p));
+    return true;
+  }
+  function vendShake(m) {
+    const it = m.stuck; if (!it) return true;
+    m.shakes++; sound('shake');
+    try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
+    if (m.shakes >= 3 || Math.random() < 0.5) { m.stuck = null; setTimeout(() => vendGive(m, it, 'enfin tombé !'), 250); }
+    else toast('👊 Ça bouge un peu… encore un coup ?');
+    setTimeout(() => openVend(m), 40); return 'close';
+  }
+
   /* ------------------------------------------------ matériaux communs --------------------------- */
   const KIT = n => 'kj/characters_' + n + '.json', PAL = n => 'fusion/life/' + n + '.json';
   let STY = null, ATM_UV, ATM_SIGN, MENU_UV, OPEN_UV, GUNPOSTER_UV, RECEPT_UV, URG_UV, CROSS_UV, VAULT_UV, GUICHET_UV;
@@ -2297,6 +2582,85 @@
     });
   }
 
+  /* ------------------------------------------------ la vie de tous les jours : manger et dormir ---------------- */
+  // Comme en vrai : la faim 🍔 et la forme ⚡ baissent au fil des heures de jeu (une journée de jeu dure 48 minutes).
+  // Le ventre se vide en vingt heures, la forme en dix-huit ; en dormant, on a deux fois moins faim.
+  // Manger (café, diner, épicerie, station-service, distributeur, ton frigo, l'hôtel) remplit 🍔 ; le café, les
+  // boissons énergisantes, une sieste ou une nuit remplissent ⚡. Rien de brutal : le ventre vide fait baisser la
+  // santé jusqu'à 40 (et elle ne remonte plus) ; à bout de forces, les paupières tombent un instant de temps en temps.
+  const NEED = { lastC: null, cap: 100, hungry: false, starving: false, tired: false, sleepy: false, blinkT: 6, blinks: 0, el: null, eyes: null, eyesT: 0, shown: '', err: 0 };
+  const NEED_RATE = { food: 5, energy: 5.5, sleepFood: 2.5 };          // points perdus par heure de jeu
+  const omegaClock = () => { try { const O = window.__fwOmega, c = O && O.state && O.state.clock; return typeof c === 'number' && isFinite(c) ? c : null; } catch (e) { return null; } };
+  // ce qu'un plat ou une boisson apporte : « · 🍔 +35 · ⚡ +15 »
+  const needsTxt = it => (it.f ? ' · 🍔 +' + it.f : '') + (it.e ? ' · ⚡ +' + it.e : '');
+  const needsNote = () => '🍔 Rassasié : ' + Math.round(S.needs.food) + ' % · ⚡ Forme : ' + Math.round(S.needs.energy) + ' %';
+  function feed(f, e) {
+    const N = S.needs;
+    if (f) N.food = clamp(N.food + f, 0, 100);
+    if (e) N.energy = clamp(N.energy + e, 0, 100);
+    if (f || e) { dirty = true; needsHud(); }
+  }
+  // du temps passé d'un coup (une nuit, une sieste, un film, un stage) : compté ici, pas comme un saut d'horloge
+  // how : '' éveillé, 'nap' endormi, 'night' une vraie nuit (la forme revient à 100 %) ; e : la forme gagnée en plus
+  function needsPass(h, how, e) {
+    const N = S.needs;
+    N.food = Math.max(0, N.food - (how ? NEED_RATE.sleepFood : NEED_RATE.food) * Math.max(0, h));
+    N.energy = how === 'night' ? 100 : clamp(N.energy - (how ? 0 : NEED_RATE.energy * Math.max(0, h)) + (e || 0), 0, 100);
+    NEED.lastC = omegaClock();
+    dirty = true; needsHud();
+  }
+  function needsHud() {
+    if (!NEED.el) {
+      const hud = document.getElementById('hud'); if (!hud) return;
+      const el = NEED.el = document.createElement('div'); el.id = 'eco-needs';
+      el.innerHTML = '<div class="f"><span>🍔</span><i><b></b></i></div><div class="e"><span>⚡</span><i><b></b></i></div>';
+      hud.appendChild(el);
+    }
+    const N = S.needs, f = Math.round(N.food), e = Math.round(N.energy), k = f + '/' + e;
+    if (k === NEED.shown) return;
+    NEED.shown = k;
+    const fr = NEED.el.children[0], er = NEED.el.children[1];
+    fr.querySelector('b').style.width = f + '%'; fr.classList.toggle('low', f <= 25); fr.setAttribute('aria-label', 'Rassasié : ' + f + ' %');
+    er.querySelector('b').style.width = e + '%'; er.classList.toggle('low', e <= 25); er.setAttribute('aria-label', 'Forme : ' + e + ' %');
+    NEED.el.dataset.f = f; NEED.el.dataset.e = e;
+  }
+  function eyesBlink() {
+    let el = NEED.eyes;
+    if (!el) { el = NEED.eyes = document.createElement('div'); el.id = 'eco-eyes'; el.innerHTML = '<i></i><i></i>'; document.body.appendChild(el); }
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    clearTimeout(NEED.eyesT); NEED.eyesT = setTimeout(() => el.classList.remove('on'), 1050);
+    NEED.blinks++;
+  }
+  function needsTick(dt, g) {
+    const N = S.needs, c = omegaClock();
+    if (c != null) {
+      if (NEED.lastC == null) NEED.lastC = c;
+      let d = c - NEED.lastC; if (d < 0) d += 24;
+      NEED.lastC = c;
+      // (plus d'une heure d'un coup : l'horloge a été réglée, ce n'est pas du temps vécu)
+      if (d > 0 && d < 1) {
+        const k0 = Math.round(N.food) + Math.round(N.energy) * 1000;
+        N.food = Math.max(0, N.food - NEED_RATE.food * d); N.energy = Math.max(0, N.energy - NEED_RATE.energy * d);
+        if (Math.round(N.food) + Math.round(N.energy) * 1000 !== k0) dirty = true;
+      }
+    }
+    needsHud();
+    // les messages : une fois en passant le seuil, de nouveau après avoir mangé ou dormi
+    if (N.food <= 25) { if (!NEED.hungry) { NEED.hungry = true; toast('🍔 Tu as faim : mange quelque chose (café, épicerie, station-service, distributeur, ton frigo)'); } } else if (N.food > 32) NEED.hungry = false;
+    if (N.food <= 0) { if (!NEED.starving) { NEED.starving = true; setTimeout(() => { if (S.needs.food <= 0) toast('🍔 Le ventre vide, ta santé baisse et ne remonte plus : mange vite quelque chose'); }, 2500); } } else if (N.food >= 5) NEED.starving = false;
+    if (N.energy <= 25) { if (!NEED.tired) { NEED.tired = true; toast('⚡ Tu es fatigué : un café, une boisson énergisante, une sieste ou une bonne nuit'); } } else if (N.energy > 32) NEED.tired = false;
+    if (N.energy <= 0) { if (!NEED.sleepy) { NEED.sleepy = true; NEED.blinkT = 6; setTimeout(() => { if (S.needs.energy <= 0) toast('😴 Tu tombes de sommeil : va dormir (chez toi ou à l’hôtel), ou bois un café'); }, 1500); } } else if (N.energy >= 5) NEED.sleepy = false;
+    // le ventre vide : la santé descend doucement jusqu'à 40 et ne remonte plus (elle revient dès que l'on a mangé)
+    const max = (g && g.maxHealth) || 100;
+    if (N.food <= 0) NEED.cap = Math.max(40, Math.min(NEED.cap, max, g ? Math.max(g.health, 40) : max) - 0.4 * dt);
+    else NEED.cap = Math.min(max, NEED.cap + 4 * dt);
+    if (g && g.alive && g.health > NEED.cap) g.health = NEED.cap;
+    // à bout de forces : les paupières tombent un instant, toutes les 25 à 45 secondes
+    if (N.energy <= 0 && g && g.alive && !sleeping && !PANEL.isOpen) {
+      if ((NEED.blinkT -= dt) <= 0) { NEED.blinkT = 25 + Math.random() * 20; eyesBlink(); }
+    }
+  }
+
   /* ------------------------------------------------ les menus des lieux ------------------------ */
   function heal(hp, bleed) {
     const g = player(); if (!g) return;
@@ -2363,16 +2727,16 @@
     return { name: '📦 Travailler : livrer une commande', desc: 'Pour ' + o.to.name + ' (' + dist(o.to.d) + ') · ' + clock(o.limit) + ' · pourboire si tu es rapide', priceText: '+' + money(o.pay), off: TX.on ? '🚕 Finis d’abord ton service de taxi (touche K)' : false, act: () => startDeliv(b, o) };
   }
   function openFood(b) {
-    const items = MENUS[b.kind === 'cafe' ? 'cafe' : 'grocery'].map(it => ({
-      name: it.n, desc: it.d, price: it.p,
-      act: () => { if (!pay(it.p, it.n)) return true; heal(it.hp, it.bleed); toast((b.kind === 'cafe' ? '☕ ' : '🛒 ') + it.n + ' : −' + money(it.p)); return true; },
+    const items = MENUS[b.diner ? 'diner' : b.kind === 'cafe' ? 'cafe' : 'grocery'].map(it => ({
+      name: it.n, desc: it.d + needsTxt(it), price: it.p,
+      act: () => { if (!pay(it.p, it.n)) return true; heal(it.hp, it.bleed); feed(it.f, it.e); toast((b.kind === 'cafe' ? (b.diner ? '🍔 ' : '☕ ') : '🛒 ') + it.n + ' : −' + money(it.p)); return true; },
     }));
     if (b.kind === 'grocery' && S.home.st) items.unshift(fridgeItem(HOME.shop, 'shop'));
     const k = b.kind === 'cafe' ? 350 + Math.round(rnd() * 550) : 600 + Math.round(rnd() * 1200);
     const job = deliveryItem(b);
     if (job) items.push(job);
     items.push(robItem(b, k, 2, 'la caisse'));
-    PANEL.open({ title: b.name, sub: b.kind === 'cafe' ? 'Café · à emporter ou sur place' : 'Épicerie · ouverte 7j/7', color: KIND[b.kind].color, items, stay: true });
+    PANEL.open({ title: b.name, sub: b.diner ? 'Diner · burgers, pancakes, café à volonté' : b.kind === 'cafe' ? 'Café · à emporter ou sur place' : 'Épicerie · ouverte 7j/7', color: KIND[b.kind].color, items, stay: true, note: needsNote() });
   }
   function openGuns(b) {
     const g = player(), d = g && g.weapon;
@@ -2429,13 +2793,14 @@
     const g = player(); if (!g) return;
     const busy = wanted() > 0 ? 'La police te recherche : la réception refuse de te donner une chambre' : JOB.kind ? 'Termine d’abord ce que tu es en train de faire' : DELIV.on ? 'Termine d’abord ta livraison' : false;
     const items = [
-      { name: 'Chambre pour la nuit', desc: busy || 'Dormir jusqu’à 7 h · +40 santé · partie sauvegardée', price: 139, off: busy, act: () => { if (!pay(139, 'la chambre')) return true; sleep(b, false); return 'close'; } },
-      { name: 'Suite avec vue', desc: busy || 'Dormir jusqu’à 7 h · santé au maximum · partie sauvegardée', price: 690, off: busy, act: () => { if (!pay(690, 'la suite')) return true; sleep(b, true); return 'close'; } },
-      { name: 'Petit-déjeuner au buffet', desc: '+20 santé', price: 24, act: () => { if (!pay(24, 'le petit-déjeuner')) return true; heal(20); toast('🥐 Petit-déjeuner : −' + money(24)); return true; } },
-      { name: 'Café au bar du hall', desc: '+5 santé', price: 6, act: () => { if (!pay(6, 'le café')) return true; heal(5); toast('☕ Café : −' + money(6)); return true; } },
+      { name: 'Chambre pour la nuit', desc: busy || 'Dormir jusqu’à 7 h · +40 santé · ⚡ 100 % · partie sauvegardée', price: 139, off: busy, act: () => { if (!pay(139, 'la chambre')) return true; sleep(b, false); return 'close'; } },
+      { name: 'Suite avec vue', desc: busy || 'Dormir jusqu’à 7 h · santé au maximum · ⚡ 100 % · partie sauvegardée', price: 690, off: busy, act: () => { if (!pay(690, 'la suite')) return true; sleep(b, true); return 'close'; } },
+      { name: 'Petit-déjeuner au buffet', desc: '+20 santé · 🍔 +55 · ⚡ +10', price: 24, act: () => { if (!pay(24, 'le petit-déjeuner')) return true; heal(20); feed(55, 10); toast('🥐 Petit-déjeuner : −' + money(24)); return true; } },
+      { name: 'Dîner au restaurant de l’hôtel', desc: '+25 santé · 🍔 +60', price: 45, act: () => { if (!pay(45, 'le dîner')) return true; heal(25); feed(60, 0); toast('🍽️ Dîner au restaurant : −' + money(45)); return true; } },
+      { name: 'Café au bar du hall', desc: '+5 santé · ⚡ +15', price: 6, act: () => { if (!pay(6, 'le café')) return true; heal(5); feed(0, 15); toast('☕ Café : −' + money(6)); return true; } },
     ];
     items.push(robItem(b, 1800 + Math.round(rnd() * 2200), 2, 'la caisse de la réception'));
-    PANEL.open({ title: b.name, sub: 'Réception · hôtel 4 étoiles', color: '#5d4037', items, stay: true, note: 'Il est ' + clockNow() + '. Une nuit à l’hôtel fait passer le temps jusqu’au matin.' });
+    PANEL.open({ title: b.name, sub: 'Réception · hôtel 4 étoiles', color: '#5d4037', items, stay: true, note: 'Il est ' + clockNow() + '. Une nuit à l’hôtel fait passer le temps jusqu’au matin. ' + needsNote() });
   }
   const clockNow = () => { try { const O = window.__fwOmega; return (O && O.state && O.state.time) || ''; } catch (e) { return ''; } };
   let sleeping = false;
@@ -2448,7 +2813,9 @@
     requestAnimationFrame(() => el.classList.add('on'));
     sound('pay');
     setTimeout(() => {
+      const c0 = omegaClock();
       try { const O = window.__fwOmega; if (O && O.sleepTo) O.sleepTo(7); } catch (e) {}
+      needsPass(c0 == null ? 8 : ((7 - c0) % 24 + 24) % 24, 'night');
       const g = player();
       if (suite) { if (g) { g.health = g.maxHealth || 100; g.bleed = 0; } } else heal(40);
       refill(1800); save();
@@ -2559,22 +2926,22 @@
       if (O && O.sleepTo && st && typeof st.clock === 'number') { const c1 = (st.clock + h) % 24; O.sleepTo(c1); if (c1 < st.clock) permisNewDay(); RD.clk = c1; }
     } catch (e) {}
   }
-  function rest(hours, hp, veilTxt, msg) {
+  function rest(hours, hp, veilTxt, msg, o) {
     if (sleeping) return;
     sleeping = true;
     let el = document.getElementById('eco-sleep');
     if (!el) { el = document.createElement('div'); el.id = 'eco-sleep'; document.body.appendChild(el); }
     el.textContent = veilTxt;
     requestAnimationFrame(() => el.classList.add('on'));
-    setTimeout(() => { passHours(hours); heal(hp); save(); el.textContent = '🕐 ' + clockNow(); }, 1100);
+    setTimeout(() => { passHours(hours); needsPass(hours, o && o.sleep ? 'nap' : '', o && o.e); heal(hp); save(); el.textContent = '🕐 ' + clockNow(); }, 1100);
     setTimeout(() => { el.classList.remove('on'); sleeping = false; toast(msg); }, 2600);
   }
   const homeBusy = () => wanted() > 0 ? 'Impossible : la police te recherche' : JOB.kind ? 'Termine d’abord ce que tu es en train de faire' : DELIV.on ? 'Termine d’abord ta livraison' : TX.on ? 'Termine d’abord ton service de taxi' : false;
   function openBed(b) {
     const busy = homeBusy();
-    PANEL.open({ title: '🛏️ Ton lit', sub: b.name + ' · ton loft', color: KIND.home.color, stay: true, note: 'Il est ' + clockNow() + '. Chez toi, dormir est gratuit et la partie est sauvegardée.', items: [
-      { name: 'Dormir jusqu’à 7 h', desc: busy || 'Santé au maximum · partie sauvegardée', priceText: 'gratuit', off: busy, act: () => { sleep(b, 'home'); return 'close'; } },
-      { name: 'Faire une sieste', desc: busy || 'Deux heures · +20 santé', priceText: 'gratuit', off: busy, act: () => { rest(2, 20, '😴 Petite sieste…', '😴 Petite sieste de deux heures : +20 santé'); return 'close'; } },
+    PANEL.open({ title: '🛏️ Ton lit', sub: b.name + ' · ton loft', color: KIND.home.color, stay: true, note: 'Il est ' + clockNow() + '. Chez toi, dormir est gratuit et la partie est sauvegardée. ' + needsNote(), items: [
+      { name: 'Dormir jusqu’à 7 h', desc: busy || 'Santé au maximum · ⚡ 100 % · partie sauvegardée', priceText: 'gratuit', off: busy, act: () => { sleep(b, 'home'); return 'close'; } },
+      { name: 'Faire une sieste', desc: busy || 'Deux heures · +20 santé · ⚡ +35', priceText: 'gratuit', off: busy, act: () => { rest(2, 20, '😴 Petite sieste…', '😴 Petite sieste de deux heures : +20 santé · ⚡ +35', { sleep: true, e: 35 }); return 'close'; } },
     ] });
   }
   function openTV(b) {
@@ -2582,22 +2949,22 @@
     try { const P = window.__fwPhone; news = P && P.news ? P.news(3) : []; } catch (e) { news = []; }
     const busy = homeBusy();
     const items = news.map(n => ({ name: n.av + ' ' + (n.ch || n.u), desc: n.text, priceText: n.h || '', act: () => true }));
-    items.push({ name: '🎬 Regarder un film', desc: busy || 'Deux heures passent · +10 santé', priceText: '2 h', off: busy, act: () => { rest(2, 10, '🎬 Le film commence…', '🎬 Bon film ! Deux heures ont passé : +10 santé'); return 'close'; } });
-    items.push({ name: '⚽ Regarder le match', desc: busy || 'Une heure et demie · +5 santé', priceText: '1 h 30', off: busy, act: () => { rest(1.5, 5, '⚽ Coup d’envoi…', '⚽ Quel match ! Une heure et demie a passé : +5 santé'); return 'close'; } });
+    items.push({ name: '🎬 Regarder un film', desc: busy || 'Deux heures passent · +10 santé', priceText: '2 h', off: busy, act: () => { rest(2, 10, '🎬 Le film commence…', '🎬 Bon film ! Deux heures ont passé : +10 santé', { e: 6 }); return 'close'; } });
+    items.push({ name: '⚽ Regarder le match', desc: busy || 'Une heure et demie · +5 santé', priceText: '1 h 30', off: busy, act: () => { rest(1.5, 5, '⚽ Coup d’envoi…', '⚽ Quel match ! Une heure et demie a passé : +5 santé', { e: 4 }); return 'close'; } });
     PANEL.open({ title: '📺 Ta télé', sub: 'Ville-Info · films · sport', color: '#263238', items, stay: true, note: news.length ? 'Les dernières nouvelles de la ville, sur Ville-Info' : 'Films et sport à la demande' });
   }
   function openFridge(b) {
     const H = S.home, empty = H.fridge ? false : 'Le frigo est vide';
     PANEL.open({ title: '🧊 Ton frigo', sub: H.fridge + ' repas · ' + b.name, color: '#0277bd', stay: true,
-      note: H.fridge ? 'Les courses de l’épicerie remplissent le frigo (6 repas).' : 'Ton frigo est vide : fais des courses à l’épicerie, ou commande-les sur ton ordinateur.',
+      note: (H.fridge ? 'Les courses de l’épicerie remplissent le frigo (6 repas). ' : 'Ton frigo est vide : fais des courses à l’épicerie, ou commande-les sur ton ordinateur. ') + needsNote(),
       items: [
-        { name: '🍽️ Manger un repas', desc: empty || '+25 santé · il en restera ' + (H.fridge - 1), priceText: '', off: empty, act: () => {
+        { name: '🍽️ Manger un repas', desc: empty || '+25 santé · 🍔 +50 · il en restera ' + (H.fridge - 1), priceText: '', off: empty, act: () => {
           if (!H.fridge) return true;
-          H.fridge--; dirty = true; heal(25);
-          toast('🍽️ Un bon repas fait maison : +25 santé (' + H.fridge + ' repas dans le frigo)');
+          H.fridge--; dirty = true; heal(25); feed(50, 0);
+          toast('🍽️ Un bon repas fait maison : +25 santé · 🍔 +50 (' + H.fridge + ' repas dans le frigo)');
           setTimeout(() => openFridge(b), 30); return 'close';
         } },
-        { name: '🥤 Un verre d’eau fraîche', desc: '+2 santé', priceText: '', act: () => { heal(2); toast('🥤 Un verre d’eau fraîche : +2 santé'); return true; } },
+        { name: '🥤 Un verre d’eau fraîche', desc: '+2 santé · 🍔 +2 · ⚡ +2', priceText: '', act: () => { heal(2); feed(2, 2); toast('🥤 Un verre d’eau fraîche : +2 santé'); return true; } },
       ] });
   }
   function fridgeItem(price, how) {
@@ -2650,7 +3017,7 @@
       { name: '🧍 Changer de personnage', desc: 'Choisis qui tu es', priceText: '›', off: M && M.openCharsel ? false : 'Indisponible', act: () => { setTimeout(() => { try { M.openCharsel(); } catch (e) {} }, 60); return 'close'; } },
     ] });
   }
-  function takeShower() { rest(0.25, 5, '🚿 …', '🚿 Une bonne douche chaude : +5 santé'); }
+  function takeShower() { rest(0.25, 5, '🚿 …', '🚿 Une bonne douche chaude : +5 santé · ⚡ +8', { e: 8 }); }
   // la place de parking : tes véhicules y sont garés gratuitement (deux places)
   function bayAt(b, i) { const p = L(b, BAYS[i][0], BAYS[i][1]); return { x: p[0], z: p[1], yaw: Math.atan2(b.wx, b.wz) }; }
   function bayOf(b, v) { for (let i = 0; i < BAYS.length; i++) { const p = bayAt(b, i); if (Math.hypot(v.position.x - p.x, v.position.z - p.z) < 2.2) return i; } return -1; }
@@ -3356,16 +3723,16 @@
   }
   // la boutique de la station : café, boissons, en-cas, bidons ; une commande à livrer ; la caisse
   const SHOP = [
-    { n: 'Café à emporter', d: '+4 santé', p: 2, hp: 4 }, { n: 'Bouteille d’eau', d: '+4 santé', p: 2, hp: 4 }, { n: 'Boisson énergisante', d: '+6 santé', p: 3, hp: 6 },
-    { n: 'Barre chocolatée', d: '+6 santé', p: 2, hp: 6 }, { n: 'Hot-dog', d: '+18 santé', p: 5, hp: 18 }, { n: 'Sandwich', d: '+16 santé', p: 6, hp: 16 },
+    { n: 'Café à emporter', d: '+4 santé', p: 2, hp: 4, e: 15 }, { n: 'Bouteille d’eau', d: '+4 santé', p: 2, hp: 4, f: 3, e: 3 }, { n: 'Boisson énergisante', d: '+6 santé', p: 3, hp: 6, e: 30 },
+    { n: 'Barre chocolatée', d: '+6 santé', p: 2, hp: 6, f: 10, e: 4 }, { n: 'Hot-dog', d: '+18 santé', p: 5, hp: 18, f: 35 }, { n: 'Sandwich', d: '+16 santé', p: 6, hp: 16, f: 35 },
   ];
   function openStation(b) {
-    const items = SHOP.map(it => ({ name: it.n, desc: it.d, price: it.p, act: () => { if (!pay(it.p, it.n)) return true; heal(it.hp); toast('⛽ ' + it.n + ' : −' + money(it.p)); return true; } }));
+    const items = SHOP.map(it => ({ name: it.n, desc: it.d + needsTxt(it), price: it.p, act: () => { if (!pay(it.p, it.n)) return true; heal(it.hp); feed(it.f, it.e); toast('⛽ ' + it.n + ' : −' + money(it.p)); return true; } }));
     for (const it of canItems()) items.push(it);
     const job = deliveryItem(b);
     if (job) items.push(job);
     items.push(robItem(b, 400 + Math.round(rnd() * 900), 2, 'la caisse'));
-    PANEL.open({ title: b.name, sub: 'Boutique 24h/24 · le carburant se paie à la pompe', color: KIND.fuel.color, items, stay: true });
+    PANEL.open({ title: b.name, sub: 'Boutique 24h/24 · le carburant se paie à la pompe', color: KIND.fuel.color, items, stay: true, note: needsNote() });
   }
 
   /* ------------------------------------------------ l'atelier de préparation ------------------- */
@@ -4310,6 +4677,7 @@
         const O = window.__fwOmega, st = O && O.state;
         if (O && O.sleepTo && st && typeof st.clock === 'number') { const c1 = (st.clock + 8) % 24; O.sleepTo(c1); if (c1 < st.clock) permisNewDay(); RD.clk = c1; }
       } catch (e) {}
+      needsPass(8, ''); feed(30, 0);                       // (huit heures de cours, avec la pause déjeuner)
       if (kind === 'stage') P.stage = P.day;
       dirty = true; save();
       el.textContent = kind === 'permis' ? '🪪 Permis obtenu !' : '🪪 +4 points';
@@ -4344,6 +4712,7 @@
       const p = L(best, best.U / 2, -Math.max(1.2, best.P * 0.6)), V0 = B.S;
       try { g.cc.setPosition(new V0(p[0], best.F + 1.0, p[1])); g.cc.setVelocity(V0.Zero()); if (g.velocity) g.velocity.setAll(0); g.yaw = Math.atan2(-best.wx, -best.wz); } catch (e) {}
       const bill = charge(2500);
+      S.needs.food = Math.max(S.needs.food, 50); S.needs.energy = Math.max(S.needs.energy, 50); NEED.cap = 100; dirty = true;
       setTimeout(() => toast('🏥 ' + best.name + ' : tu as été soigné · facture ' + money(bill)), 600);
     }
   }
@@ -4371,6 +4740,7 @@
     HUD.tick(dt);
     deathTick(g);
     if (g && !g.alive) return;
+    try { needsTick(dt, g); } catch (e) { if (NEED.err++ < 3) console.warn('fusion eco: faim et fatigue', e); }
     // la police : le butin est à toi quand elle est semée
     const w = wanted();
     if (w > 0) chaseMax = Math.max(chaseMax, w);
@@ -4460,6 +4830,7 @@
       ALL = PLACES.slice();
       for (const L of LOTS) if (L.b) ALL.push(L.b);
       STREET_ATMS.forEach((a, i) => { try { ALL.push(streetAtm(i, a[0], a[1], a[2])); } catch (e) { console.warn('fusion eco: atm', e); } });
+      VENDS.forEach((v, i) => { try { const vb = vendBuild(v, i); if (vb) ALL.push(vb); } catch (e) { console.warn('fusion eco: distributeur ' + i, e); } });
       try { const tb = taxiBuild(); if (tb) ALL.push(tb); } catch (e) { console.warn('fusion eco: taxis', e); }
       try { radarBuild(); } catch (e) { console.warn('fusion eco: radars', e); }
       for (const A of PAGES) A.tex.update();
@@ -4524,9 +4895,12 @@
       return { id: v._fwId, name: nameOf(v), at: [Math.round(v.position.x * 10) / 10, Math.round(v.position.z * 10) / 10], fuel: t && !v.wrecked ? Math.round(fuelOf(v) * 10) / 10 : null, cap: t ? t[0] : null, wrecked: !!v.wrecked };
     }),
     assist: { info: assistInfo, fuel: assistFuel, repair: assistRepair },
+    // la faim et la forme (0 à 100) ; manger ou boire quelque chose (pour les autres modules)
+    get needs() { return { food: Math.round(S.needs.food), energy: Math.round(S.needs.energy) }; },
+    feed: (f, e) => feed(f, e),
     get home() { const H = S.home; return { st: H.st, since: H.since, unpaid: H.unpaid, safe: Math.round(H.safe), fridge: H.fridge, dep: H.dep, rent: HOME.rent, buy: HOME.buy, status: homeStatus() }; },
     get state() { return { cars: S.cars.length, cash: Math.round(S.cash), bank: Math.round(S.bank), bag: Math.round(S.bag), vault: Object.fromEntries(Object.entries(S.vault).map(([k, v]) => [k, Math.round(v)])), job: JOB.kind, loan: S.loan.slice(), wanted: wanted(), panel: PANEL.state, heists: PLACES.filter(b => b.heist).map(b => ({ id: b.id, phase: b.heist.phase, drill: Math.round((b.heist.drill || 0) * 10) / 10, door: b.vdoor ? Math.round(b.vdoor.open * 100) / 100 : null })) }; },
-    get places() { return ALL.map(b => ({ id: b.id, kind: b.kind, name: b.name, r: b.r, door: b.door, P: b.P, spots: b.spots.map(s => ({ key: s.key, at: [Math.round(s.x * 100) / 100, Math.round(s.z * 100) / 100], label: s.label })) })); },
+    get places() { return ALL.map(b => ({ id: b.id, kind: b.kind, name: b.name, icon: b.icon, r: b.r, door: b.door, P: b.P, spots: b.spots.map(s => ({ key: s.key, at: [Math.round(s.x * 100) / 100, Math.round(s.z * 100) / 100], label: s.label })) })); },
     test: {
       tp(id, key, back) {
         const b = ALL.find(q => q.id === id), s = b && b.spots.find(q => q.key === key), g = player();
@@ -4634,6 +5008,15 @@
       bays() { const b = homeB(); return b ? [0, 1].map(i => bayAt(b, i)) : null; },
       park(id) { const b = homeB(), v = VEH.all.find(q => q._fwId === id); return b && v ? parkHome(b, v) : false; },
       homeLocal(u, w) { const b = homeB(); return b ? L(b, u, w) : null; },
+      // la faim, la fatigue et les distributeurs
+      needs: () => ({ food: Math.round(S.needs.food * 10) / 10, energy: Math.round(S.needs.energy * 10) / 10, cap: Math.round(NEED.cap * 10) / 10, blinks: NEED.blinks, lastC: NEED.lastC,
+        hud: NEED.el ? { f: +NEED.el.dataset.f, e: +NEED.el.dataset.e, on: NEED.el.isConnected && getComputedStyle(NEED.el).display !== 'none' } : null, eyes: !!(NEED.eyes && NEED.eyes.classList.contains('on')) }),
+      setNeeds(f, e) { if (f != null) S.needs.food = clamp(f, 0, 100); if (e != null) S.needs.energy = clamp(e, 0, 100); dirty = true; needsHud(); return { food: S.needs.food, energy: S.needs.energy }; },
+      blinkSoon() { NEED.blinkT = 0.01; return true; },
+      savedNeeds: () => { try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return d && d.needs ? d.needs : null; } catch (e) { return null; } },
+      vends: () => VEND.list.map(m => ({ id: m.b.id, type: m.type, at: [Math.round(m.at[0] * 100) / 100, Math.round(m.at[1] * 100) / 100], n: [m.n[0], m.n[2]], spot: [Math.round(m.b.spots[0].x * 100) / 100, Math.round(m.b.spots[0].z * 100) / 100], r: m.b.r.map(v => Math.round(v * 100) / 100), stuck: m.stuck ? m.stuck.n : null })),
+      vend(i) { const m = VEND.list[i]; if (!m) return false; openVend(m); return PANEL.state; },
+      vendStuck(p) { VEND.stuckP = p; return p; },
     },
   };
 })();
