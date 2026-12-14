@@ -2738,6 +2738,37 @@
     setFuel(v, fuelOf(v) + q);
     toast('⛽ Dépannage : ' + litres(q) + ' de ' + f.name + ' dans ' + nameOf(v) + ' (−' + money(price) + ')');
   }
+  // le dépanneur appelé au téléphone (fusion/phone.js) : le véhicule où l'on est, ou celui qu'on vient de quitter (à moins de 40 m)
+  function assistCar() {
+    const D = window.__kitDbg, g = player(), p = g && g.position;
+    let v = D && D.car;
+    if (!v && FU.last && p && FU.last.position && Math.hypot(FU.last.position.x - p.x, FU.last.position.z - p.z) < 40) v = FU.last;
+    return v && isRoad(v) ? v : null;
+  }
+  const assistRepairCost = v => Math.round(repairCost(v) * 1.25 + RESCUE);    // un peu plus cher qu'au garage : il se déplace
+  function assistInfo() {
+    const v = assistCar(); if (!v) return null;
+    const D = window.__kitDbg, t = tankOf(v), f = t ? FUELS[t[1]] : null, q = t ? Math.max(0, Math.min(CAN_L, t[0] - fuelOf(v))) : 0;
+    return {
+      name: nameOf(v), id: v._fwId || null, inside: !!(D && D.car === v), road: true, wrecked: !!v.wrecked,
+      fuel: t ? Math.round(fuelOf(v) * 10) / 10 : null, cap: t ? t[0] : null, fuelName: f ? f.name : '', fuelPrice: f ? f.price : 0,
+      fuelL: Math.round(q * 10) / 10, fuelCost: t ? Math.round(q * f.price + RESCUE) : 0,
+      dmg: Math.round(clamp(+v.damage || 0, 0, 1) * 100) / 100, canRepair: typeof v.repair === 'function' && !v.wrecked, repairCost: assistRepairCost(v),
+    };
+  }
+  function assistFuel() {
+    const v = assistCar(); if (!v || v.wrecked || !tankOf(v)) return false;
+    const before = fuelOf(v); rescue(v);
+    return fuelOf(v) > before;
+  }
+  function assistRepair() {
+    const v = assistCar(); if (!v || v.wrecked || typeof v.repair !== 'function') return false;
+    const p = assistRepairCost(v);
+    if (!pay(p, 'le dépannage')) return false;
+    try { v.repair(); } catch (e) { console.warn('fusion eco: dépannage', e); }
+    toast('🔧 Dépannage : ' + nameOf(v) + ' réparé sur place (−' + money(p) + ')');
+    return true;
+  }
   // la boutique de la station : café, boissons, en-cas, bidons ; une commande à livrer ; la caisse
   const SHOP = [
     { n: 'Café à emporter', d: '+4 santé', p: 2, hp: 4 }, { n: 'Bouteille d’eau', d: '+4 santé', p: 2, hp: 4 }, { n: 'Boisson énergisante', d: '+6 santé', p: 3, hp: 6 },
@@ -3896,6 +3927,15 @@
     isSpot: l => LABELS.has(l),
     buyWeapon, cardLabel, tag, buyArmour, suppressor, payRepair, arrested, loan, money,
     earn: (p, why) => { earn(p); if (why) later(400, '💵 ' + why + ' : +' + money(p)); },
+    // pour le téléphone (fusion/phone.js) : payer (liquide puis carte), le permis, tes véhicules, le dépanneur
+    pay: (p, what) => pay(p, what),
+    canPay: p => canPay(Math.round(p)),
+    get permis() { return Object.assign({}, S.permis); },
+    myVehicles: () => VEH.all.filter(owns).map(v => {
+      const t = tankOf(v);
+      return { id: v._fwId, name: nameOf(v), at: [Math.round(v.position.x * 10) / 10, Math.round(v.position.z * 10) / 10], fuel: t && !v.wrecked ? Math.round(fuelOf(v) * 10) / 10 : null, cap: t ? t[0] : null, wrecked: !!v.wrecked };
+    }),
+    assist: { info: assistInfo, fuel: assistFuel, repair: assistRepair },
     get state() { return { cars: S.cars.length, cash: Math.round(S.cash), bank: Math.round(S.bank), bag: Math.round(S.bag), vault: Object.fromEntries(Object.entries(S.vault).map(([k, v]) => [k, Math.round(v)])), job: JOB.kind, loan: S.loan.slice(), wanted: wanted(), panel: PANEL.state, heists: PLACES.filter(b => b.heist).map(b => ({ id: b.id, phase: b.heist.phase, drill: Math.round((b.heist.drill || 0) * 10) / 10, door: b.vdoor ? Math.round(b.vdoor.open * 100) / 100 : null })) }; },
     get places() { return ALL.map(b => ({ id: b.id, kind: b.kind, name: b.name, r: b.r, door: b.door, P: b.P, spots: b.spots.map(s => ({ key: s.key, at: [Math.round(s.x * 100) / 100, Math.round(s.z * 100) / 100], label: s.label })) })); },
     test: {

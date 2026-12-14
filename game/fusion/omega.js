@@ -1201,6 +1201,10 @@
     get period() { return period(clock); },
     get nightK() { return nightK; },            // 0 en plein jour, 1 en pleine nuit (les fenêtres des immeubles s'allument)      // 0 jour, 1 soir ou aube, 2 nuit (la foule de la ville en tient compte)
     get weather() { return weatherNow(); },
+    // pour le téléphone (fusion/phone.js) : l'heure exacte, le prochain changement de temps (en secondes), la hauteur du soleil
+    get clock() { return clock; },
+    get weatherNext() { return weatherMode === 'auto' ? Math.max(0, weatherNext) : null; },
+    sunElev: h => sunAt(h).elev,
     get state() {
       return {
         clock: Math.round(clock * 100) / 100, time: fmt(clock), timeRun, weather: weatherNow(), weatherMode, wk: Math.round(wk * 100) / 100,
