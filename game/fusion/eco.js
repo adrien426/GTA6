@@ -13,6 +13,8 @@
      proche avec la facture.
    - Police : une arrestation coûte une amende. Base militaire Omega : les armes du stand et de la bataille sont
      prêtées par l'armée et rendues en sortant de la base.
+   - Radars automatiques (avenue, ponts) et radar de feu rouge : amende et points selon le barème français ;
+     le permis à points (12), récupérés un par jour sans infraction ou par un stage à l'auto-école.
    Tous les bâtiments sont fusionnés par matériau (les extérieurs ensemble, chaque intérieur à part, allumé
    seulement de près) ; leurs murs ont une seule collision par quartier. */
 (function () {
@@ -38,7 +40,9 @@
     // fuel : l'essence de tes véhicules (litres), can : le bidon que tu portes ('' , 'essence' ou 'gazole')
     // tune : la préparation de tes véhicules à l'atelier { c: peinture '#rrggbb', e: moteur, b: freins, t: pneus, g: boîte }
     // taxi : tes courses de taxi ou de VTC { n : nombre, earned : gagné, stars : total des étoiles, best : la plus chère }
-    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, taxi: {}, t: Date.now() };
+    // permis : { pts : points (12), inval : invalidé, prob : probatoire, n : infractions, fines : amendes payées,
+    //            day : jours de jeu passés, stage : le jour du dernier stage, today : une infraction aujourd'hui, last }
+    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, taxi: {}, permis: {}, t: Date.now() };
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (d && typeof d === 'object') for (const k in s) if (d[k] != null && typeof d[k] === typeof s[k]) s[k] = d[k];
@@ -55,6 +59,11 @@
       s.tune[id] = { c: typeof t.c === 'string' && /^#[0-9a-f]{6}$/i.test(t.c) ? t.c.toLowerCase() : '', e: clamp(t.e | 0, 0, 3), b: clamp(t.b | 0, 0, 2), t: clamp(t.t | 0, 0, 2), g: clamp(t.g | 0, 0, 1) };
     }
     { const x = s.taxi && typeof s.taxi === 'object' && !Array.isArray(s.taxi) ? s.taxi : {}; s.taxi = { n: Math.max(0, x.n | 0), earned: Math.max(0, +x.earned || 0), stars: Math.max(0, +x.stars || 0), best: Math.max(0, +x.best || 0) }; }
+    {
+      const x = s.permis && typeof s.permis === 'object' && !Array.isArray(s.permis) ? s.permis : {};
+      const pts = typeof x.pts === 'number' && isFinite(x.pts) ? clamp(Math.round(x.pts), 0, 12) : 12;
+      s.permis = { pts, inval: pts <= 0, prob: !!x.prob, n: Math.max(0, x.n | 0), fines: Math.max(0, +x.fines || 0), day: Math.max(0, x.day | 0), stage: typeof x.stage === 'number' ? x.stage | 0 : -1, today: x.today ? 1 : 0, last: typeof x.last === 'string' ? x.last.slice(0, 160) : '' };
+    }
     if (!(s.cash >= 0)) s.cash = 0;
     if (!(s.bank >= 0)) s.bank = 0;
     return s;
@@ -102,6 +111,7 @@
       else if (kind === 'cash') { tone(988, 0, 0.1); tone(1319, 0.07, 0.12); tone(1976, 0.14, 0.25); }
       else if (kind === 'no') tone(220, 0, 0.18, 'triangle');
       else if (kind === 'alarm') for (let i = 0; i < 6; i++) tone(i % 2 ? 660 : 880, i * 0.3, 0.26, 'square');
+      else if (kind === 'flash') { tone(2400, 0, 0.035, 'square'); tone(1500, 0.05, 0.06, 'square'); }
     } catch (e) {}
   }
 
@@ -186,6 +196,11 @@
     '#eco-bar div i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffcf5c,#ff9800)}' +
     '#eco-sleep{position:fixed;inset:0;z-index:60;background:#000;opacity:0;pointer-events:none;transition:opacity .9s;display:flex;align-items:center;justify-content:center;color:#e8c46a;font:800 26px system-ui,sans-serif;text-align:center;padding:20px}' +
     '#eco-sleep.on{opacity:1;pointer-events:auto}' +
+    '#eco-limit{position:absolute;right:8px;top:6px;display:flex;align-items:center;gap:3px;pointer-events:none}#eco-limit[hidden]{display:none}' +
+    '#eco-limit b{display:flex;align-items:center;justify-content:center;width:30px;height:30px;box-sizing:border-box;border-radius:50%;background:#fff;border:4px solid #d32f2f;color:#111;font:900 12px system-ui,sans-serif;text-shadow:none}' +
+    '#eco-limit i{font-style:normal;font-size:15px;display:none}#eco-limit.cam i{display:inline}#eco-limit.over b{animation:ecoBlink .8s steps(2) infinite}' +
+    '#eco-flash{position:fixed;inset:0;z-index:55;background:#fff;opacity:0;pointer-events:none}#eco-flash.on{animation:ecoFlash .45s ease-out}' +
+    '@keyframes ecoFlash{0%{opacity:.5}100%{opacity:0}}@media (prefers-reduced-motion:reduce){#eco-flash.on{animation:none}}' +
     '#eco-keys{position:fixed;left:12px;top:34px;z-index:12;width:40px;height:40px;border-radius:50%;border:0;padding:0;background:#0d1117cc;color:#fff;font-size:18px;line-height:40px;cursor:pointer;box-shadow:0 2px 8px #0007;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
     '#eco-fuel{display:flex;align-items:center;gap:6px;margin-top:4px;font:700 11px system-ui,sans-serif;letter-spacing:.05em}#eco-fuel[hidden]{display:none}' +
     '#eco-fuel .tank{width:90px;height:7px;border-radius:4px;background:#fff3;overflow:hidden}#eco-fuel .tank div{height:100%;width:50%;transition:width .4s}' +
@@ -956,6 +971,8 @@
     { id: 'station-sud', kind: 'fuel', name: 'Station ÉNERGIA Palm Key', r: [79, -188.5, 93, -177.5], door: 'n', edge: -153.5, h: 4.8, style: 'white', cl: 'se' },
     // l'atelier de préparation : rue de Palm Key, côté nord, entre la supérette et la plage
     { id: 'atelier-chrome', kind: 'tuning', name: 'Atelier CHROME', r: [86, -126, 106, -108], door: 's', edge: -133.5, h: 6.4, style: 'dark', cl: 'se' },
+    // l'auto-école : l'avenue, côté ouest, au sud du grand carrefour (le permis et les stages de points)
+    { id: 'auto-ecole', kind: 'school', name: 'Auto-école de l’Avenue', r: [-24, -114, -12, -102], door: 'e', edge: -9, h: 7.6, style: 'plaster', awning: ['#0d47a1', '#e3f2fd'], cl: 'sw' },
   ];
   // distributeurs de billets dans la rue (en plus de ceux des banques et des épiceries)
   // (sur le bord extérieur des trottoirs : avenue x = ±6..9, grande route z = 6..9)
@@ -965,6 +982,7 @@
     bank: { icon: '🏦', color: '#1565c0' }, cafe: { icon: '☕', color: '#6d4c41' }, grocery: { icon: '🛒', color: '#2e7d32' },
     guns: { icon: '🔫', color: '#6d4c41' }, hospital: { icon: '🏥', color: '#c62828' }, pharmacy: { icon: '💊', color: '#2e7d32' },
     hotel: { icon: '🛏️', color: '#6d4c41' }, fuel: { icon: '⛽', color: '#e65100' }, tuning: { icon: '🔧', color: '#37474f' },
+    school: { icon: '🚦', color: '#0d47a1' },
   };
   const FLOOR = 0.15, T = 0.3;
   function setupPlace(b) {
@@ -1404,6 +1422,96 @@
     spot(b, 'counter', U / 2, D - 3.75, '💊 ' + b.name + ' : comptoir', () => openPharmacy(b));
   }
 
+  /* --- l'auto-école : l'accueil à droite, la salle de code au fond (rangées de tables face à l'écran) --- */
+  // un panneau du code de la route, dessiné dans un carré de s pixels centré en (x, y)
+  function roadSign(c, kind, x, y, s) {
+    const r = s / 2;
+    c.save(); c.translate(x, y); c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (kind === 'stop') {
+      const oct = (k, col) => { c.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; c.lineTo(Math.cos(a) * r * k, Math.sin(a) * r * k); } c.closePath(); c.fillStyle = col; c.fill(); };
+      oct(1, '#ffffff'); oct(0.88, '#c62828');
+      c.fillStyle = '#ffffff'; c.font = '900 ' + Math.round(s * 0.26) + 'px system-ui, sans-serif'; c.fillText('STOP', 0, 2);
+    } else if (kind === 'yield') {
+      c.beginPath(); c.moveTo(-r, -r * 0.8); c.lineTo(r, -r * 0.8); c.lineTo(0, r * 0.9); c.closePath(); c.fillStyle = '#c62828'; c.fill();
+      c.beginPath(); c.moveTo(-r * 0.62, -r * 0.6); c.lineTo(r * 0.62, -r * 0.6); c.lineTo(0, r * 0.48); c.closePath(); c.fillStyle = '#ffffff'; c.fill();
+    } else if (kind === 'noentry') {
+      c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fillStyle = '#c62828'; c.fill();
+      c.fillStyle = '#ffffff'; c.fillRect(-r * 0.7, -r * 0.17, r * 1.4, r * 0.34);
+    } else if (kind === 'prio') {
+      c.rotate(Math.PI / 4); c.fillStyle = '#ffffff'; c.fillRect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4);
+      c.fillStyle = '#f9c80e'; c.fillRect(-r * 0.48, -r * 0.48, r * 0.96, r * 0.96);
+    } else if (kind === 'ped') {
+      c.fillStyle = '#1565c0'; c.fillRect(-r, -r, s, s);
+      c.beginPath(); c.moveTo(0, -r * 0.75); c.lineTo(r * 0.78, r * 0.62); c.lineTo(-r * 0.78, r * 0.62); c.closePath(); c.fillStyle = '#ffffff'; c.fill();
+      c.fillStyle = '#111111'; c.beginPath(); c.arc(0, -r * 0.12, r * 0.1, 0, Math.PI * 2); c.fill(); c.fillRect(-r * 0.05, -r * 0.02, r * 0.1, r * 0.42);
+    } else {
+      // une limitation de vitesse
+      c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
+      c.lineWidth = r * 0.22; c.strokeStyle = '#d32f2f'; c.beginPath(); c.arc(0, 0, r * 0.86, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#111111'; c.font = '900 ' + Math.round(s * 0.36) + 'px system-ui, sans-serif'; c.fillText(kind, 0, 2);
+    }
+    c.restore();
+  }
+  let SCHOOL_TEX = null;
+  function schoolTex() {
+    if (SCHOOL_TEX) return SCHOOL_TEX;
+    SCHOOL_TEX = {
+      // l'écran de la salle de code : une question en cours
+      screen: atlas(356, 200, (c, w, h) => {
+        c.scale(w / 512, h / 288); w = 512; h = 288;
+        c.fillStyle = '#0e1726'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#1e88e5'; c.fillRect(0, 0, w, 40);
+        c.fillStyle = '#ffffff'; c.textBaseline = 'middle'; c.textAlign = 'left'; c.font = '800 22px system-ui, sans-serif'; c.fillText('CODE DE LA ROUTE · question 12/40', 16, 21);
+        c.fillStyle = '#5d6b7a'; c.fillRect(24, 60, 220, 160);
+        c.fillStyle = '#3d4955'; c.fillRect(24, 150, 220, 70);
+        c.fillStyle = '#ffffff'; c.fillRect(126, 180, 16, 30);
+        roadSign(c, '50', 196, 104, 70);
+        c.fillStyle = '#e3f2fd'; c.font = '700 19px system-ui, sans-serif';
+        ['A · Je peux rouler à 50 km/h', 'B · Je dois ralentir', 'C · Un radar me contrôle', 'D · Je cède le passage'].forEach((t, i) => c.fillText(t, 262, 80 + i * 40));
+        c.fillStyle = '#ffd54f'; c.font = '800 18px system-ui, sans-serif'; c.fillText('⏱ 12 s', 16, 258);
+      }),
+      // le barème des infractions, au mur
+      board: boardTex('RADARS · BARÈME', [['Moins de 20 km/h de trop', '135 $ · 1 pt'], ['20 à 29 km/h', '135 $ · 2 pts'], ['30 à 39 km/h', '135 $ · 3 pts'], ['40 à 49 km/h', '135 $ · 4 pts'], ['50 km/h et plus', '1 500 $ · 6 pts'], ['Feu rouge grillé', '135 $ · 4 pts']], '#0d47a1', '#ffffff', 284, 200),
+      // l'affiche des panneaux
+      poster: atlas(240, 200, (c, w, h) => {
+        c.scale(w / 360, h / 300); w = 360; h = 300;
+        c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#0d47a1'; c.fillRect(0, 0, w, 46);
+        c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 24px system-ui, sans-serif'; c.fillText('LES PANNEAUX', w / 2, 24);
+        ['stop', 'yield', '50', 'noentry', 'prio', 'ped'].forEach((k, i) => roadSign(c, k, 64 + (i % 3) * 116, 112 + Math.floor(i / 3) * 112, 84));
+      }),
+      // la vitrine : « Permis B · Stage de points »
+      window: signTex('PERMIS B · STAGES DE POINTS', '#ffffff', '#0d47a1', { w: 512, h: 80, frame: '#c62828' }),
+    };
+    return SCHOOL_TEX;
+  }
+  function schoolInside(b) {
+    const U = b.U, D = b.D, F = b.F, X = schoolTex();
+    // l'accueil, à droite en entrant : un comptoir blanc et bleu, la secrétaire, un écran
+    counter(b, U - 4.2, U - 1.0, 2.4, 3.1, 1.05, MAT.white, MAT.whiteBlue);
+    lbox(b, MAT.black, U - 2.9, F + 1.05, 2.8, U - 2.3, F + 1.42, 2.86, { t: 1 });
+    staff(b, KIT('pnj_femme'), U - 2.6, 4.0, U - 2.6, 0, 1.72);
+    // la salle de code : l'écran au fond, trois rangées de tables et de chaises de part et d'autre de l'allée
+    lbox(b, MAT.black, U / 2 - 1.75, F + 1.0, D - T - 0.06, U / 2 + 1.75, F + 2.9, D - T, { t: 1 });
+    lplane(b, sgn(X.screen), U / 2, F + 1.95, D - T - 0.07, 'f', 3.3, 1.86, X.screen);
+    for (const w of [6.0, 7.5, 9.0]) for (const [u0, u1] of [[1.2, 5.2], [6.8, 10.8]]) {
+      lbox(b, MAT.white, u0, F + 0.72, w + 0.35, u1, F + 0.76, w + 0.85, { t: 1, col: true });
+      lbox(b, MAT.metal, u0 + 0.05, F, w + 0.55, u0 + 0.1, F + 0.72, w + 0.65, { t: 1 });
+      lbox(b, MAT.metal, u1 - 0.1, F, w + 0.55, u1 - 0.05, F + 0.72, w + 0.65, { t: 1 });
+      for (let u = u0 + 0.6; u < u1 - 0.3; u += 1.0) {
+        lbox(b, MAT.whiteBlue, u - 0.22, F + 0.44, w - 0.2, u + 0.22, F + 0.49, w + 0.24, { t: 1, col: true });
+        lbox(b, MAT.whiteBlue, u - 0.22, F + 0.49, w - 0.24, u + 0.22, F + 0.92, w - 0.19, { t: 1 });
+        lbox(b, MAT.metal, u - 0.03, F, w - 0.03, u + 0.03, F + 0.44, w + 0.03, { t: 1 });
+      }
+    }
+    // aux murs : le barème des radars (à gauche), l'affiche des panneaux (à droite)
+    lplane(b, sgn(X.board), T + 0.02, F + 1.75, 8.3, 'r', 2.2, 1.55, X.board);
+    lplane(b, sgn(X.poster), U - T - 0.02, F + 1.75, 6.8, 'l', 1.8, 1.5, X.poster);
+    // la vitrine : le bandeau « Permis B · stages de points » dans la vitre de gauche
+    lplane(b, sgn(X.window), 2.6, F + 2.55, -0.02, 'f', 3.2, 0.5, X.window);
+    spot(b, 'desk', U - 2.6, 1.5, '🚦 ' + b.name + ' : accueil (permis, stage de points)', () => openSchool(b));
+  }
+
   /* --- l'hôtel --- */
   function hotelFront(b) {
     const cur = CUR; CUR = null;
@@ -1534,7 +1642,7 @@
     const dwid = b.kind === 'bank' ? (b.bank === 'centrale' ? 3.6 : 2.8) : b.kind === 'hospital' ? (b.small ? 3 : 4.4) : b.kind === 'hotel' ? 4.2 : 2.2;
     b.du0 = U / 2 - dwid / 2; b.du1 = U / 2 + dwid / 2;
     let windows = [], sideWin = [];
-    if (b.kind === 'cafe' || b.kind === 'grocery' || b.kind === 'pharmacy' || b.kind === 'fuel') windows = [{ a: 0.8, b: b.du0 - 0.5, bottom: 0.5, top: 3.2 }, { a: b.du1 + 0.5, b: U - 0.8, bottom: 0.5, top: 3.2 }];
+    if (b.kind === 'cafe' || b.kind === 'grocery' || b.kind === 'pharmacy' || b.kind === 'fuel' || b.kind === 'school') windows = [{ a: 0.8, b: b.du0 - 0.5, bottom: 0.5, top: 3.2 }, { a: b.du1 + 0.5, b: U - 0.8, bottom: 0.5, top: 3.2 }];
     else if (b.kind === 'guns') windows = [{ a: 1, b: b.du0 - 1, bottom: 1.1, top: 2.6 }, { a: b.du1 + 1, b: U - 1, bottom: 1.1, top: 2.6 }];
     else if (b.kind === 'hospital') windows = [{ a: 1, b: b.du0 - 0.8, bottom: 0.35, top: 3.5 }, { a: b.du1 + 0.8, b: U - 1, bottom: 0.35, top: 3.5 }];
     else if (b.kind === 'hotel') windows = [{ a: 1.4, b: b.du0 - 3.2, bottom: 0.45, top: 4.6 }, { a: b.du1 + 3.2, b: U - 1.4, bottom: 0.45, top: 4.6 }];
@@ -1551,6 +1659,7 @@
       pharmacy: { floor: MAT.tile, int: MAT.inWhite, windows, sideWin },
       hotel: { floor: MAT.marble, floorT: 3, int: MAT.inWarm, windows, doorH: 3.6 },
       fuel: { floor: MAT.tile, int: MAT.inWall, windows, sideWin, noApron: true },
+      school: { floor: MAT.lino, floorT: 3, int: MAT.inWhite, windows, sideWin },
     }[b.kind];
     shell(b, conf);
     lampsOut(b);
@@ -1583,6 +1692,10 @@
     else if (b.kind === 'fuel') {
       mainSign(b, 'ÉNERGIA', '#ffffff', '#e65100', { y: 3.95, height: 0.75, width: Math.min(U - 2, 7), sub: 'Boutique · café · 24h/24' });
       stationFront(b); groceryInside(b, openStation);
+    } else if (b.kind === 'school') {
+      awning(b, b.awning, 0.4, U - 0.4);
+      mainSign(b, 'AUTO-ÉCOLE', '#ffffff', '#0d47a1', { y: 3.95, height: 0.75, width: Math.min(U - 2, 8), sub: 'Permis B · code · stages de points', frame: '#c62828' });
+      schoolInside(b);
     }
     placeTail(b);
   }
@@ -2335,6 +2448,8 @@
         items.splice(1, 0, { name: '⛽ La compagnie t’apporte ' + litres(q) + ' de ' + fn, desc: 'Dépannage de la compagnie de taxis · gratuit', priceText: '🚕', act: () => { setFuel(car, fuelOf(car) + q); sound('pay'); later(250, '⛽ La compagnie t’a apporté ' + litres(q) + ' de ' + fn); return 'close'; } });
       }
     }
+    // le permis à points
+    items.push({ name: '🪪 Ton permis : ' + permisText(), desc: '📸 Radars sur la carte · une journée sans infraction rend 1 point · stage à l’auto-école (🚦)', priceText: '', act: () => true });
     PANEL.open({ title: '🔑 Mes véhicules', sub: mine.length + ' véhicule' + (mine.length > 1 ? 's' : '') + ' · valeur ' + money(mine.reduce((a, v) => a + v._fwSale.price, 0)), color: '#263238', items, stay: true });
   }
   function openOwned(v) {
@@ -3355,6 +3470,239 @@
     return b;
   }
 
+  /* ------------------------------------------------ radars automatiques et permis à points ------ */
+  // Comme en France : des radars « tourelles » qui contrôlent les deux sens, une marge technique de 5 km/h
+  // (5 % au-dessus de 100 km/h), l'amende et les points selon l'excès, et un radar de feu rouge au grand
+  // carrefour. Le permis a 12 points ; une journée (de jeu) sans infraction en rend un ; l'auto-école fait un
+  // stage (+4 points, un par jour). À 0 point, le permis est invalidé : il faut le repasser (permis probatoire,
+  // 6 points) ; flashé sans permis valable, la police te recherche. Vélos, BMX et trottinettes : pas de plaque,
+  // pas de flash.
+  const RADARS = [
+    // x, z : la tourelle ; ax : l'axe de la route ; c : le milieu de la route (x pour l'axe z, z pour l'axe x) ;
+    // hw : la demi-largeur ; y : le pied (trottoir 0,15 m, parapet du pont 1,05 m) ; lim : la limite (km/h,
+    // celle de traffic.js) ; signs : les panneaux « contrôle radar », un par sens, au bord droit de la route
+    // [x, z, n] (n : la direction que regarde le panneau, vers les voitures qui arrivent)
+    { id: 'avenue-sud', name: 'Avenue (sud)', x: 6.5, z: -110, ax: 'z', c: 0, hw: 6, y: 0.15, lim: 50, signs: [[6.45, -190, [0, 0, -1]], [-6.45, -45, [0, 0, 1]]] },
+    { id: 'avenue-nord', name: 'Avenue (nord)', x: 6.5, z: 157.5, ax: 'z', c: 0, hw: 6, y: 0.15, lim: 50, signs: [[6.45, 92, [0, 0, -1]], [-6.45, 222, [0, 0, 1]]] },
+    { id: 'pont-palmkey', name: 'Pont de Palm Key', x: 270, z: -150.75, ax: 'x', c: -143.5, hw: 7, y: 1.05, lim: 80, signs: [[190, -150.75, [-1, 0, 0]], [350, -136.25, [1, 0, 0]]] },
+    { id: 'pont-portardent', name: 'Pont de Port Ardent', x: -480, z: 7.25, ax: 'x', c: 0, hw: 7, y: 1.05, lim: 80, signs: [[-560, -7.25, [-1, 0, 0]], [-400, 7.25, [1, 0, 0]]] },
+  ];
+  // le radar de feu rouge du grand carrefour : une caméra en haut de chacun des quatre feux (traffic.js les pose à
+  // 11,8 m du centre, au bord droit de la voie qui arrive), tournée vers les voitures qui arrivent
+  const RED_CAMS = [[-6.7, 11.8, [0, 0, 1]], [6.7, -11.8, [0, 0, -1]], [11.8, 6.7, [1, 0, 0]], [-11.8, -6.7, [-1, 0, 0]]];
+  const RD = { last: null, cool: {}, fl: [], el: null, txt: '', hud: null, hudT: 0, dayT: 0, clk: null, err: 0, log: [] };
+  let RSIGN = null;
+  // le panneau « contrôle radar » : bleu, l'appareil photo dans un cartouche blanc, et la limite dessous
+  function radarSign(lim) {
+    return atlas(145, 200, (c, w, h) => {
+      c.scale(w / 240, h / 330); w = 240; h = 330;
+      c.fillStyle = '#1565c0'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 8; c.strokeRect(10, 10, w - 20, h - 20);
+      // le cartouche et l'appareil
+      c.fillStyle = '#ffffff'; c.fillRect(34, 30, w - 68, 108);
+      c.fillStyle = '#111111';
+      c.fillRect(64, 62, w - 128, 60); c.fillRect(92, 50, 34, 14);
+      c.beginPath(); c.arc(w / 2, 92, 22, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
+      c.beginPath(); c.arc(w / 2, 92, 15, 0, Math.PI * 2); c.fillStyle = '#111111'; c.fill();
+      c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      fit(c, 'CONTRÔLE', w - 40, 34, 900); c.fillText('CONTRÔLE', w / 2, 162);
+      fit(c, 'RADAR', w - 40, 34, 900); c.fillText('RADAR', w / 2, 196);
+      // la limite : disque blanc, couronne rouge
+      c.beginPath(); c.arc(w / 2, 262, 48, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
+      c.lineWidth = 11; c.strokeStyle = '#d32f2f'; c.beginPath(); c.arc(w / 2, 262, 42, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#111111'; c.font = '900 40px system-ui, sans-serif'; c.fillText(String(lim), w / 2, 264);
+    });
+  }
+  function radarBuild() {
+    const cl = 'radar';
+    // (des matériaux d'extérieur : la nuit, ils ne s'allument pas comme les vitrines)
+    MAT.radarBody = pbr('radarBody', { color: '#c3c8cc', rough: 0.45, metal: 0.25, shadow: true });
+    MAT.radarGlass = pbr('radarGlass', { color: '#0b0d10', rough: 0.08, metal: 0.4 });
+    MAT.radarBody.ecExt = MAT.radarGlass.ecExt = true;
+    RSIGN = { 50: radarSign(50), 80: radarSign(80) };
+    RADARS.forEach((R, i) => {
+      const x = R.x, z = R.z, y0 = R.y, H = 3.4, ax = R.ax === 'z';
+      // le socle, le mât et la cabine grise
+      addBox(cl, MAT.frame, x - 0.24, y0, z - 0.24, x + 0.24, y0 + 0.1, z + 0.24, { t: 1, col: true });
+      addCyl(cl, MAT.metal, x, y0 + 0.1, z, y0 + H, 0.11, 0.09, 12, { col: true, top: false });
+      addBox(cl, MAT.radarBody, x - 0.3, y0 + H, z - 0.3, x + 0.3, y0 + H + 1.15, z + 0.3, { t: 1, col: true });
+      addBox(cl, MAT.frame, x - 0.33, y0 + H + 1.15, z - 0.33, x + 0.33, y0 + H + 1.21, z + 0.33, { t: 1 });
+      // les deux faces qui regardent la route : la vitre des caméras et le flash dessous
+      R.flashMat = glowMat('radarFlash' + i, null, '#000000');
+      for (const s of [-1, 1]) {
+        const n = ax ? [0, 0, s] : [s, 0, 0], fx = x + n[0] * 0.305, fz = z + n[2] * 0.305;
+        addPlane(cl, MAT.radarGlass, fx, y0 + H + 0.8, fz, n, 0.4, 0.34);
+        addPlane(cl, R.flashMat, fx, y0 + H + 0.38, fz, n, 0.3, 0.16);
+      }
+      // les panneaux avant le radar, dans chaque sens
+      const uv = RSIGN[R.lim > 50 ? 80 : 50];
+      for (const [sx, sz, n] of R.signs) {
+        addCyl(cl, MAT.metal, sx, R.y, sz, R.y + 2.62, 0.04, 0.04, 8, { col: true, top: false });
+        addPlane(cl, sgn(uv), sx + n[0] * 0.05, R.y + 2.02, sz + n[2] * 0.05, n, 0.72, 0.99, uv);
+        addPlane(cl, MAT.frame, sx + n[0] * 0.04, R.y + 2.02, sz + n[2] * 0.04, [-n[0], 0, -n[2]], 0.72, 0.99);
+      }
+      B.ar.icons.push({ x, z, label: '📸', color: '#37474f', name: 'Radar · ' + R.lim + ' km/h' });
+    });
+    // les caméras du feu rouge, posées sur les feux
+    MAT.redFlash = glowMat('redFlash', null, '#000000');
+    for (const [px, pz, n] of RED_CAMS) {
+      const ax = Math.abs(n[0]) > 0.5, hx = ax ? 0.26 : 0.17, hz = ax ? 0.17 : 0.26;
+      addBox(cl, MAT.radarBody, px - hx, 3.68, pz - hz, px + hx, 3.98, pz + hz, { t: 1 });
+      addPlane(cl, MAT.radarGlass, px + n[0] * 0.265, 3.86, pz + n[2] * 0.265, n, 0.2, 0.14);
+      addPlane(cl, MAT.redFlash, px + n[0] * 0.265, 3.74, pz + n[2] * 0.265, n, 0.24, 0.07);
+    }
+    B.ar.icons.push({ x: 9, z: -9, label: '📸', color: '#37474f', name: 'Radar de feu rouge' });
+  }
+  // le flash : blanc d'un coup, puis il s'éteint en un quart de seconde
+  function flash(m) { if (!m) return; m.emissiveColor.set(1.6, 1.6, 1.5); RD.fl.push({ m, t: 0.25 }); }
+  function flashTick(dt) {
+    for (let i = RD.fl.length - 1; i >= 0; i--) {
+      const f = RD.fl[i], k = Math.max(0, (f.t -= dt) / 0.25);
+      f.m.emissiveColor.set(1.6 * k, 1.6 * k, 1.5 * k);
+      if (f.t <= 0) RD.fl.splice(i, 1);
+    }
+  }
+  function screenFlash() {
+    let el = document.getElementById('eco-flash');
+    if (!el) { el = document.createElement('div'); el.id = 'eco-flash'; document.body.appendChild(el); }
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  }
+  // l'infraction : l'amende (le liquide, puis le compte), les points, et la police sans permis valable
+  function offence(o) {
+    const P = S.permis, wasInval = P.inval, paid = charge(o.fine);
+    let lost = 0;
+    if (!wasInval) { lost = Math.min(P.pts, o.pts); P.pts -= lost; if (P.pts <= 0) { P.pts = 0; P.inval = true; } }
+    P.n++; P.fines += paid; P.today = 1; P.last = o.what; dirty = true;
+    sound('flash'); screenFlash();
+    toast('📸 ' + o.what + ' · amende ' + money(o.fine) + (paid < o.fine ? ' (tu n’avais que ' + money(paid) + ')' : '') +
+      (wasInval ? '' : ' · −' + lost + ' point' + (lost > 1 ? 's' : '') + ' (' + P.pts + '/12)'));
+    let stars = o.stars || 0;
+    if (wasInval) { stars++; later(1700, '🚨 Conduite malgré un permis invalidé : la police te recherche'); }
+    else if (P.inval) later(1700, '🪪 Permis invalidé : plus aucun point. Repasse-le à l’auto-école (🚦 sur la carte)');
+    else if (stars) later(1700, '🚨 Grand excès de vitesse : la police te recherche');
+    else if (P.pts <= 4) later(1700, '🪪 Plus que ' + P.pts + ' point' + (P.pts > 1 ? 's' : '') + ' : un stage à l’auto-école en rend 4');
+    if (stars) setWanted(Math.min(5, Math.max(wanted(), stars)));
+    const r = { kind: o.kind, radar: o.radar || null, kmh: o.kmh || null, kept: o.kept || null, lim: o.lim || null, fine: o.fine, paid, lost, pts: P.pts, inval: P.inval, stars };
+    RD.log.push(r); if (RD.log.length > 20) RD.log.shift();
+    return r;
+  }
+  // un passage devant un radar : la vitesse retenue (marge de 5 km/h, 5 % au-dessus de 100) et le barème
+  function radarCheck(R, kmh) {
+    kmh = Math.round(kmh);
+    const lim = R.lim, kept = kmh < 100 ? kmh - 5 : Math.floor(kmh * 0.95);
+    if (kept <= lim) return null;
+    const ex = kept - lim;
+    const [fine, pts, stars] = ex < 20 ? [lim <= 50 ? 135 : 68, 1, 0] : ex < 30 ? [135, 2, 0] : ex < 40 ? [135, 3, 0] : ex < 50 ? [135, 4, 0] : [1500, 6, 1];
+    flash(R.flashMat);
+    return offence({ kind: 'speed', what: 'Flashé à ' + kmh + ' km/h (limite ' + lim + ', vitesse retenue ' + kept + ')', fine, pts, stars, radar: R.id, kmh, kept, lim });
+  }
+  function redOffence() {
+    flash(MAT.redFlash);
+    return offence({ kind: 'red', what: 'Feu rouge grillé au grand carrefour', fine: 135, pts: 4, stars: 0 });
+  }
+  // à chaque image : la ligne d'un radar franchie entre deux images (pas une téléportation), le feu rouge
+  function radarTick(dt, now) {
+    flashTick(dt);
+    const D = window.__kitDbg, car = D && D.car;
+    if (!car || car.wrecked || !tankOf(car)) { RD.last = null; if (RD.hud || (RD.el && !RD.el.hidden)) limitHud(null); return; }
+    const x = car.position.x, z = car.position.z, L0 = RD.last;
+    RD.last = { car, x, z };
+    if (L0 && L0.car === car && Math.hypot(x - L0.x, z - L0.z) < 60 && car.position.y < 6) {
+      for (const R of RADARS) {
+        const line = R.ax === 'z' ? R.z : R.x, a0 = R.ax === 'z' ? L0.z : L0.x, a1 = R.ax === 'z' ? z : x;
+        if (a0 === a1 || (a0 - line) * (a1 - line) > 0) continue;
+        if (Math.abs((R.ax === 'z' ? x : z) - R.c) > R.hw + 1) continue;
+        if (now - (RD.cool[R.id] || 0) < 3000) continue;
+        RD.cool[R.id] = now;
+        radarCheck(R, Math.abs(car.speed || 0) * 3.6);
+      }
+      const T = window.__fwTraffic;
+      if (T && T.ranRed && now - (RD.cool.red || 0) > 3000 && T.ranRed(L0.x, L0.z, x, z)) { RD.cool.red = now; redOffence(); }
+    }
+    if ((RD.hudT -= dt) <= 0) { RD.hudT = 0.25; limitHud(car); }
+  }
+  // au compteur : la limite de la route (comme la lecture des panneaux des voitures récentes), qui clignote
+  // au-delà de la marge, et l'appareil photo quand un radar est devant, à moins de 150 m
+  function limitHud(car) {
+    const sp = document.getElementById('speed');
+    if (!sp) return;
+    let el = RD.el;
+    if (!el || !el.isConnected) {
+      el = RD.el = document.createElement('div'); el.id = 'eco-limit'; el.hidden = true;
+      el.innerHTML = '<i>📸</i><b></b>'; sp.appendChild(el); RD.txt = '';
+    }
+    const T = window.__fwTraffic, ms = car && !sp.hidden && T && T.limitAt ? T.limitAt(car.position.x, car.position.z) : null;
+    if (ms == null) { if (!el.hidden) el.hidden = true; RD.hud = null; return; }
+    const lim = Math.round(ms * 3.6 / 10) * 10, v = Math.abs(car.speed || 0) * 3.6, yaw = car.yaw || 0, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    let cam = false;
+    for (const R of RADARS) {
+      const f = R.ax === 'z' ? fz : fx, ahead = ((R.ax === 'z' ? R.z - car.position.z : R.x - car.position.x)) * Math.sign(f);
+      if (Math.abs(f) > 0.5 && ahead > 0 && ahead < 150 && Math.abs((R.ax === 'z' ? car.position.x : car.position.z) - R.c) < R.hw + 3) { cam = true; break; }
+    }
+    const over = v > lim + 5, txt = lim + (cam ? 'c' : '') + (over ? 'o' : '');
+    if (el.hidden) el.hidden = false;
+    if (txt !== RD.txt) { RD.txt = txt; el.children[1].textContent = lim; el.classList.toggle('cam', cam); el.classList.toggle('over', over); }
+    RD.hud = { lim, cam, over };
+  }
+  // les jours qui passent (l'horloge du jeu repasse minuit) : un point de plus après une journée sans infraction
+  function permisTick(dt) {
+    if ((RD.dayT -= dt) > 0) return;
+    RD.dayT = 1;
+    const O = window.__fwOmega, st = O && O.state, c = st && st.clock;
+    if (typeof c !== 'number') return;
+    if (RD.clk != null && c < RD.clk - 6) permisNewDay();
+    RD.clk = c;
+  }
+  function permisNewDay() {
+    const P = S.permis;
+    P.day++;
+    if (!P.today && !P.inval && P.pts < 12) { P.pts++; later(600, '🪪 Une journée sans infraction : +1 point sur ton permis (' + P.pts + '/12)'); }
+    P.today = 0; dirty = true;
+  }
+  function permisText() {
+    const P = S.permis;
+    return P.inval ? 'Invalidé : 0 point, conduire est interdit' : P.pts + ' point' + (P.pts > 1 ? 's' : '') + ' sur 12' + (P.prob ? ' (probatoire)' : '');
+  }
+  // l'auto-école : le stage de récupération de points, repasser le permis, et le barème
+  function openSchool(b) {
+    const P = S.permis, items = [];
+    if (P.inval) items.push({ name: '🪪 Repasser le permis', desc: 'Code de la route, leçons et examen avec un moniteur · permis probatoire : 6 points', price: 1200, act: () => { if (!pay(1200, 'le permis')) return true; schoolSession('permis'); return 'close'; } });
+    else {
+      const off = P.pts >= 12 ? 'Ton permis a déjà ses 12 points' : P.stage === P.day ? 'Un stage par jour : reviens demain' : false;
+      items.push({ name: '📚 Stage de récupération de points', desc: off || 'Deux jours de cours en salle (le temps passe) · +4 points, jusqu’à 12', price: 250, off, act: () => { if (!pay(250, 'le stage')) return true; schoolSession('stage'); return 'close'; } });
+    }
+    items.push({ name: '🪪 Ton permis', desc: permisText() + ' · ' + P.n + ' infraction' + (P.n > 1 ? 's' : '') + (P.fines ? ' · ' + money(P.fines) + ' d’amendes' : ''), priceText: '', act: () => true });
+    items.push({ name: '📸 Barème des radars', desc: 'Moins de 20 km/h de trop : 135 $ et 1 point (68 $ au-dessus de 50 km/h) · 20 à 29 : 2 points · 30 à 39 : 3 · 40 à 49 : 4 · 50 et plus : 1 500 $, 6 points et la police · feu rouge : 135 $ et 4 points', priceText: '', act: () => true });
+    items.push({ name: '⏱️ Récupérer des points', desc: 'Une journée sans infraction rend 1 point (jusqu’à 12) · le stage en rend 4', priceText: '', act: () => true });
+    PANEL.open({ title: '🚦 ' + b.name, sub: 'Permis B · stages de récupération de points · code de la route', color: '#0d47a1', items, stay: true, note: 'Les radars (📸 sur la carte) contrôlent les deux sens. Une marge de 5 km/h est retirée de ta vitesse.' });
+  }
+  function schoolSession(kind) {
+    if (sleeping) return;
+    sleeping = true;
+    let el = document.getElementById('eco-sleep');
+    if (!el) { el = document.createElement('div'); el.id = 'eco-sleep'; document.body.appendChild(el); }
+    el.textContent = kind === 'permis' ? '🚦 Code de la route, leçons de conduite, examen…' : '📚 Stage de récupération de points : deux jours de cours…';
+    requestAnimationFrame(() => el.classList.add('on'));
+    sound('pay');
+    setTimeout(() => {
+      const P = S.permis;
+      if (kind === 'permis') { P.pts = 6; P.inval = false; P.prob = true; }
+      else P.pts = Math.min(12, P.pts + 4);
+      // le temps passe (8 heures) ; si minuit est passé, c'est un nouveau jour (et le stage compte pour ce jour-là)
+      try {
+        const O = window.__fwOmega, st = O && O.state;
+        if (O && O.sleepTo && st && typeof st.clock === 'number') { const c1 = (st.clock + 8) % 24; O.sleepTo(c1); if (c1 < st.clock) permisNewDay(); RD.clk = c1; }
+      } catch (e) {}
+      if (kind === 'stage') P.stage = P.day;
+      dirty = true; save();
+      el.textContent = kind === 'permis' ? '🪪 Permis obtenu !' : '🪪 +4 points';
+    }, 1300);
+    setTimeout(() => {
+      el.classList.remove('on'); sleeping = false;
+      toast(kind === 'permis' ? '🪪 Nouveau permis (probatoire) : 6 points · roule prudemment' : '🪪 Stage terminé : ' + S.permis.pts + ' points sur 12');
+    }, 3200);
+  }
+
   /* ------------------------------------------------ hôpital après une mort ---------------------- */
   let wasDead = false, deadAt = null;
   function deathTick(g) {
@@ -3422,6 +3770,7 @@
     try { tuneTick(hud); } catch (e) { if (TU.err++ < 3) console.warn('fusion eco: atelier', e); }
     try { taxiTick(dt, pos, hud); } catch (e) { if (TX.err++ < 3) console.warn('fusion eco: taxi', e); }
     try { doorTick(dt); roofTick(); } catch (e) { if (TX.err++ < 3) console.warn('fusion eco: portière', e); }
+    try { radarTick(dt, now); permisTick(dt); } catch (e) { if (RD.err++ < 3) console.warn('fusion eco: radars', e); }
     keysSync(dt);
     // portes des coffres
     for (const b of PLACES) {
@@ -3494,6 +3843,7 @@
       for (const L of LOTS) if (L.b) ALL.push(L.b);
       STREET_ATMS.forEach((a, i) => { try { ALL.push(streetAtm(i, a[0], a[1], a[2])); } catch (e) { console.warn('fusion eco: atm', e); } });
       try { const tb = taxiBuild(); if (tb) ALL.push(tb); } catch (e) { console.warn('fusion eco: taxis', e); }
+      try { radarBuild(); } catch (e) { console.warn('fusion eco: radars', e); }
       for (const A of PAGES) A.tex.update();
       console.log('fusion eco: atlas ' + PAGES.map(A => (A.y + A.row) + ' / ' + A.H + ' px').join(' + '));
       for (const s of ALL) for (const sp of s.spots) LABELS.add(sp.label);
@@ -3636,6 +3986,18 @@
       taxiRoof() { return TX.fleet.map(c => (c._fwRoof ? { on: c._fwRoof.on, mesh: c._fwRoof.m.name, emi: c._fwRoof.mat.emissiveColor.r } : null)); },
       taxiDoorSet(side, open) { const car = TX.car || (window.__kitDbg && window.__kitDbg.car); return doorSet(car, side, open); },
       taxiStops: () => taxiSpots().map(sp => { const c = taxiStop(sp, null); return c ? { name: sp.name, pick: [c.x, c.z], wait: [c.wx, c.wz], hand: !!c.hand } : { name: sp.name, none: true }; }),
+      // les radars et le permis à points
+      radars: () => RADARS.map(R => ({ id: R.id, name: R.name, at: [R.x, R.z], y: R.y, ax: R.ax, c: R.c, hw: R.hw, lim: R.lim, signs: R.signs.map(q => [q[0], q[1]]) })),
+      redCams: () => RED_CAMS.map(q => [q[0], q[1]]),
+      permis: () => Object.assign({}, S.permis),
+      setPermis(o) { Object.assign(S.permis, o || {}); dirty = true; return Object.assign({}, S.permis); },
+      radarTest(i, kmh) { const R = RADARS[i]; return R ? radarCheck(R, kmh) : false; },
+      redTest: () => redOffence(),
+      newDay() { permisNewDay(); return Object.assign({}, S.permis); },
+      radarLog: () => RD.log.slice(),
+      limitHud: () => Object.assign({ shown: !!(RD.el && RD.el.isConnected && !RD.el.hidden) }, RD.hud || {}),
+      flashHold(i, on) { const m = i < 0 ? MAT.redFlash : RADARS[i] && RADARS[i].flashMat; if (!m) return false; m.emissiveColor.set(on ? 1.6 : 0, on ? 1.6 : 0, on ? 1.5 : 0); return true; },
+      school() { const b = PLACES.find(q => q.kind === 'school'); if (!b) return null; openSchool(b); return PANEL.state; },
     },
   };
 })();

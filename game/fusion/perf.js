@@ -1,28 +1,38 @@
 // Fusion — FPS. Rien n'est retiré du jeu : on évite seulement de calculer ce que personne ne peut voir.
 //  • au-delà de ~150 m, l'animation d'un personnage passe à 5 images par seconde (il mesure quelques pixels : invisible) ;
 //  • au-delà de ~230 m, ou nettement hors du champ de la caméra, un personnage n'est pas dessiné ni recalculé ;
-//  • qualité « Auto » (par défaut) : le jeu mesure lui-même ses images par seconde et règle la résolution, l'occlusion
-//    ambiante, l'anticrénelage, le flou lumineux et les ombres pour rester fluide, puis remonte dès qu'il y a de la marge.
+//  • qualité « Auto » (par défaut) : le jeu mesure lui-même ses images par seconde et règle l'occlusion ambiante,
+//    l'anticrénelage, le flou lumineux, les ombres puis la définition pour rester fluide, et remonte dès qu'il y a de la marge.
 //    « Haute » garde tout au maximum en permanence, « Basse » reste le mode léger d'origine.
+//  • netteté d'abord : l'image n'est plus jamais calculée en plus petit que l'écran puis agrandie (avant, les niveaux légers
+//    la calculaient à 70-85 % de la taille de l'écran : c'est ce qui rendait le jeu flou, surtout sur téléphone). Sur les
+//    écrans très fins (téléphones, Mac), elle est calculée plus finement que l'écran, dans la limite d'un nombre de pixels
+//    raisonnable ; un léger filtre de netteté et le filtrage des textures vues de biais (routes, trottoirs, façades au loin)
+//    rendent les détails précis.
 (function () {
   'use strict';
   const PHONE = matchMedia('(pointer: coarse)').matches;
   const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
   // la qualité « Haute » enregistrée avant l'arrivée du mode Auto passe une fois en Auto (le joueur peut toujours la remettre)
-  if (LS.get('fw-perf-migr', '') !== '13') { if (LS.get('kit-quality', '') === 'high') LS.set('kit-quality', 'auto'); LS.set('fw-perf-migr', '13'); }
+  const MIGR = LS.get('fw-perf-migr', '');
+  if (MIGR !== '13' && MIGR !== '18') { if (LS.get('kit-quality', '') === 'high') LS.set('kit-quality', 'auto'); }
+  // v18 : nouvelle échelle de qualité (la définition ne descend plus sous la taille de l'écran) : on oublie l'ancien niveau
+  if (MIGR !== '18') { LS.set('fw-perf-level', ''); LS.set('fw-perf-migr', '18'); }
   const Q = (() => { try { return new URLSearchParams(location.search).get('quality') || LS.get('kit-quality', 'auto'); } catch (e) { return 'auto'; } })();
   const AUTO = Q !== 'low' && Q !== 'high';
   const OFF = (() => { try { return new URLSearchParams(location.search).get('perf') === 'off'; } catch (e) { return false; } })();   // pour comparer
 
   const ANIM_FAR = 150, ANIM_NEAR = 130;      // m : au-delà, une animation en boucle avance par petits pas ; en deçà, normalement
   const SKIN_HIDE = 230;                      // m : au-delà, un personnage animé n'est plus dessiné
+  // dpr : pixels calculés par pixel d'écran visés (sans dépasser ceux de l'écran) ; mp : plafond en millions de pixels ;
+  // la définition ne descend jamais sous 1 pixel calculé par pixel d'écran. sharp : filtre de netteté ; aniso : textures de biais.
   const LEVELS = [
-    //  nom            résolution max  occlusion  échantillons  MSAA  flou lumineux  cascades  ombres jusqu'à  ombres 1 image sur
-    { name: 'très haute', dpr: 1.5, ssao: 16, msaa: 4, bloom: true, cascades: 3, shadowZ: 160, every: 1, shadows: true },
-    { name: 'haute', dpr: 1.25, ssao: 8, msaa: 2, bloom: true, cascades: 3, shadowZ: 160, every: 1, shadows: true },
-    { name: 'moyenne', dpr: 1, ssao: 0, msaa: 1, bloom: true, cascades: 2, shadowZ: 130, every: 1, shadows: true },
-    { name: 'basse', dpr: 0.85, ssao: 0, msaa: 1, bloom: false, cascades: 2, shadowZ: 110, every: 2, shadows: true },
-    { name: 'économie', dpr: 0.7, ssao: 0, msaa: 1, bloom: false, cascades: 2, shadowZ: 90, every: 2, shadows: false },
+    //  nom             définition  plafond  occlusion  MSAA  FXAA  flou lumineux  cascades  ombres jusqu'à  1 image sur  netteté  biais
+    { name: 'très haute', dpr: 2, mp: 4.2, ssao: 16, msaa: 4, fxaa: false, bloom: true, cascades: 3, shadowZ: 160, every: 1, shadows: true, sharp: 0.18, aniso: 16 },
+    { name: 'haute', dpr: 1.75, mp: 3.2, ssao: 8, msaa: 2, fxaa: true, bloom: true, cascades: 3, shadowZ: 160, every: 1, shadows: true, sharp: 0.22, aniso: 8 },
+    { name: 'moyenne', dpr: 1.5, mp: 2.4, ssao: 0, msaa: 1, fxaa: true, bloom: true, cascades: 2, shadowZ: 130, every: 1, shadows: true, sharp: 0.28, aniso: 8 },
+    { name: 'basse', dpr: 1.3, mp: 1.8, ssao: 0, msaa: 1, fxaa: true, bloom: false, cascades: 2, shadowZ: 110, every: 2, shadows: true, sharp: 0.32, aniso: 4 },
+    { name: 'économie', dpr: 1.1, mp: 1.4, ssao: 0, msaa: 1, fxaa: true, bloom: false, cascades: 2, shadowZ: 90, every: 2, shadows: false, sharp: 0.36, aniso: 4 },
   ];
   const TOP = LEVELS.length - 1;
   const DOWN_FPS = PHONE ? 27 : 40, UP_FPS = PHONE ? 50 : 57;
@@ -233,12 +243,39 @@
   const pipe = (name) => { const ppm = scene.postProcessRenderPipelineManager; return ppm && ppm.supportedPipelines ? ppm.supportedPipelines.find(p => p._name === name) || null : null; };
   function camsOf(p) { return (p && (p._cameras || p.cameras)) ? (p._cameras || p.cameras).slice() : []; }
   let ssaoCams = null, ssaoOn = true;
+  // pixels calculés par pixel d'écran : ceux visés par le niveau (pas plus que l'écran n'en a), réduits si l'image dépasse
+  // le plafond de millions de pixels, mais jamais moins d'un par pixel d'écran (sinon l'image est agrandie, donc floue)
+  function scaleOf(L) {
+    const dev = devicePixelRatio || 1, cv = engine.getRenderingCanvas && engine.getRenderingCanvas();
+    const w = (cv && cv.clientWidth) || innerWidth || 1, h = (cv && cv.clientHeight) || innerHeight || 1;
+    let s = Math.min(dev, L.dpr);
+    if (w * h * s * s > L.mp * 1e6) s = Math.sqrt(L.mp * 1e6 / (w * h));
+    return Math.max(s, Math.min(dev, 1));
+  }
+  function setScale(L) {
+    const want = 1 / scaleOf(L);
+    if (Math.abs(engine.getHardwareScalingLevel() - want) > 1e-3) engine.setHardwareScalingLevel(want);
+  }
+  // textures vues de biais (le sol, les routes, les façades au loin) : filtrage anisotrope ; s'applique aussi aux textures
+  // chargées plus tard (quartiers, véhicules achetés…)
+  let anisoNow = 0;
+  function anisoOne(t, v) {
+    if (!t || t.isRenderTarget || t.isCube || t.is3D || t.is2DArray) return;
+    if (t.anisotropicFilteringLevel !== v) t.anisotropicFilteringLevel = v;
+  }
+  function setAniso(n) {
+    const caps = engine.getCaps ? engine.getCaps() : {};
+    const v = Math.max(1, Math.min(n, caps.maxAnisotropy || 1, PHONE ? 8 : 16));
+    if (v === anisoNow) return;
+    anisoNow = v;
+    for (const t of scene.textures) anisoOne(t, v);
+  }
   function apply(n) {
     n = Math.max(0, Math.min(TOP, n));
     if (n === level) return;
     const L = LEVELS[n];
-    // résolution : jusqu'à 1,5 pixel réel par pixel d'écran en très haute, moins d'un pixel par pixel en basse/économie
-    try { engine.setHardwareScalingLevel(L.dpr >= 1 ? 1 / Math.min(devicePixelRatio || 1, L.dpr) : 1 / L.dpr); } catch (e) { }
+    try { setScale(L); } catch (e) { }
+    try { setAniso(L.aniso); } catch (e) { }
     const ssao = pipe('ssao'), dp = pipe('pipeline');
     try {
       if (ssao) {
@@ -252,7 +289,15 @@
         }
       }
     } catch (e) { }
-    try { if (dp) { if (dp.samples !== L.msaa) dp.samples = L.msaa; if (dp.bloomEnabled !== L.bloom) dp.bloomEnabled = L.bloom; dp.fxaaEnabled = true; } } catch (e) { }
+    try {
+      if (dp) {
+        if (dp.samples !== L.msaa) dp.samples = L.msaa;
+        if (dp.bloomEnabled !== L.bloom) dp.bloomEnabled = L.bloom;
+        if (dp.fxaaEnabled !== L.fxaa) dp.fxaaEnabled = L.fxaa;          // avec 4 échantillons, le FXAA ne ferait qu'adoucir l'image
+        if (dp.sharpen) { dp.sharpen.edgeAmount = L.sharp; dp.sharpen.colorAmount = 1; }
+        if (dp.sharpenEnabled !== L.sharp > 0) dp.sharpenEnabled = L.sharp > 0;
+      }
+    } catch (e) { }
     const sg = B && B.shadow;
     try {
       if (sg) {
@@ -301,8 +346,14 @@
     B = window.__kitB; scene = B.scene; engine = scene.getEngine(); ready = true;
     if (AUTO) {
       const saved = parseInt(LS.get('fw-perf-level', ''), 10);
-      apply(Number.isFinite(saved) ? Math.max(0, Math.min(TOP, saved)) : (PHONE ? 3 : 1));
+      apply(Number.isFinite(saved) ? Math.max(0, Math.min(TOP, saved)) : (PHONE ? 2 : 1));
       levelAt = performance.now() + 4000;                      // le départ (chargement des quartiers) n'est pas représentatif
+    } else if (Q === 'high') apply(0);                          // « Haute » : tout au maximum, net, sans réglage automatique
+    if (level >= 0) {
+      // les textures chargées plus tard (quartiers, véhicules…) reçoivent le même filtrage ; la définition suit la taille de l'écran
+      scene.onNewTextureAddedObservable.add(t => { if (anisoNow > 1) setTimeout(() => { try { anisoOne(t, anisoNow); } catch (e) { } }, 0); });
+      // tout de suite, dans le même événement que le moteur : l'image suivante a déjà la bonne définition
+      addEventListener('resize', () => { try { if (level >= 0) setScale(LEVELS[level]); } catch (e) { } });
     }
     installSelector();
     if (!/[?&]shcull=off/.test(location.search)) { installShadowCull(); setInterval(() => { try { installShadowCull(); } catch (e) { } }, 3000); }
@@ -325,7 +376,7 @@
     get auto() { return AUTO; },
     get level() { return level; },
     label() { return AUTO && level >= 0 ? LEVELS[level].name : ''; },
-    stats() { return Object.assign({ quality: Q, auto: AUTO, level, levelName: level >= 0 ? LEVELS[level].name : '', fps: engine ? +engine.getFps().toFixed(1) : 0, scaling: engine ? engine.getHardwareScalingLevel() : 0, hist: fpsHist.slice(-6).map(Math.round), shadowLists: shStat.slice(), shadowCull: !!shadowMap && shadowOn, sizeCull: sizeOn }, st); },
+    stats() { const dp = scene && pipe('pipeline'); return Object.assign({ quality: Q, auto: AUTO, level, levelName: level >= 0 ? LEVELS[level].name : '', fps: engine ? +engine.getFps().toFixed(1) : 0, scaling: engine ? engine.getHardwareScalingLevel() : 0, pxPerCss: engine ? +(1 / engine.getHardwareScalingLevel()).toFixed(3) : 0, render: engine ? [engine.getRenderWidth(), engine.getRenderHeight()] : null, aniso: anisoNow, sharpen: dp ? !!dp.sharpenEnabled && +dp.sharpen.edgeAmount.toFixed(2) : null, fxaa: dp ? !!dp.fxaaEnabled : null, msaa: dp ? dp.samples : null, hist: fpsHist.slice(-6).map(Math.round), shadowLists: shStat.slice(), shadowCull: !!shadowMap && shadowOn, sizeCull: sizeOn }, st); },
     test: { meta: g => META.get(g), setLevel(n) { trial = null; apply(n); }, set hold(v) { hold = !!v; }, govern, scan: () => skinScan(scene.activeCamera.globalPosition), get skinned() { return skinned; }, get playerSet() { return playerSet; }, get playerNodes() { return playerNodes; }, set cull(v) { cullOn = !!v; }, set far(v) { farOn = !!v; skinScan(scene.activeCamera.globalPosition); }, set shadowCull(v) { shadowOn = !!v; }, set sizeCull(v) { sizeOn = !!v; } },
   };
 })();

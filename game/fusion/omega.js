@@ -928,10 +928,10 @@
 
   /* ------------------------------------------------ le temps : jour, nuit, météo ----------------- */
   const DAY_S = 48 * 60;                                   // 24 h de jeu = 48 minutes réelles
-  const K_DAY = { sun: [1, 0.96, 0.9], sunI: 3.2, fill: 0.35, fog: [0.72, 0.8, 0.9], fogD: 0.0032, env: 0.8, lum: 1, turb: 6, ray: 1.6, exp: 1.05 };
-  const K_GOLD = { sun: [1, 0.72, 0.45], sunI: 2.6, fill: 0.22, fog: [0.83, 0.66, 0.52], fogD: 0.0026, env: 0.55, lum: 0.6, turb: 8, ray: 2.6, exp: 1.15 };
-  const K_DUSK = { sun: [0.95, 0.52, 0.4], sunI: 1.2, fill: 0.15, fog: [0.5, 0.4, 0.45], fogD: 0.0027, env: 0.38, lum: 0.45, turb: 6, ray: 2.0, exp: 1.2 };
-  const K_NIGHT = { sun: [0.55, 0.65, 0.95], sunI: 0.35, fill: 0.08, fog: [0.07, 0.09, 0.14], fogD: 0.0028, env: 0.18, lum: 0.08, turb: 2, ray: 0.3, exp: 1.25 };
+  const K_DAY = { sun: [1, 0.96, 0.9], sunI: 3.2, fill: 0.35, fog: [0.72, 0.8, 0.9], fogD: 0.0022, env: 0.8, lum: 1, turb: 6, ray: 1.6, exp: 1.05 };
+  const K_GOLD = { sun: [1, 0.72, 0.45], sunI: 2.6, fill: 0.22, fog: [0.83, 0.66, 0.52], fogD: 0.0019, env: 0.55, lum: 0.6, turb: 8, ray: 2.6, exp: 1.15 };
+  const K_DUSK = { sun: [0.95, 0.52, 0.4], sunI: 1.2, fill: 0.15, fog: [0.5, 0.4, 0.45], fogD: 0.002, env: 0.38, lum: 0.45, turb: 6, ray: 2.0, exp: 1.2 };
+  const K_NIGHT = { sun: [0.55, 0.65, 0.95], sunI: 0.35, fill: 0.08, fog: [0.07, 0.09, 0.14], fogD: 0.0022, env: 0.18, lum: 0.08, turb: 2, ray: 0.3, exp: 1.25 };
   const WEATHER_K = { clear: 0, clouds: 0.5, rain: 1 };
   const WEATHER_NAME = { auto: 'Auto', clear: 'Soleil', clouds: 'Nuages', rain: 'Pluie' };
   let clock = parseFloat(store.get('fw-clock', ''));
@@ -1087,7 +1087,7 @@
       '#om-clock{position:absolute;right:158px;top:14px;padding:6px 11px;border-radius:10px;background:#000a;color:#fff;font:700 15px system-ui,sans-serif;letter-spacing:.3px;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}' +
       '#om-panel{position:absolute;right:12px;top:60px;max-width:min(320px,62vw);padding:9px 12px;border-radius:12px;background:#000b;color:#fff;font:600 13px/1.4 system-ui,sans-serif;pointer-events:none}' +
       '#om-panel b{color:#8ef0a1}#om-panel .t{font-weight:800;font-size:14px;margin-bottom:2px}#om-panel[hidden]{display:none}' +
-      '@media (max-width:640px){#om-clock{right:12px;top:58px;font-size:13px;padding:5px 9px}#om-panel{top:92px;font-size:12px}}';
+      '@media (max-width:640px){#om-clock{right:auto;left:50%;transform:translateX(-50%);top:58px;font-size:13px;padding:5px 9px}#om-panel{top:92px;font-size:12px}}';
     document.head.appendChild(st);
     clockEl = document.createElement('div'); clockEl.id = 'om-clock'; clockEl.setAttribute('aria-label', 'Heure du jeu');
     panelEl = document.createElement('div'); panelEl.id = 'om-panel'; panelEl.hidden = true;
