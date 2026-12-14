@@ -42,7 +42,7 @@
     // taxi : tes courses de taxi ou de VTC { n : nombre, earned : gagné, stars : total des étoiles, best : la plus chère }
     // permis : { pts : points (12), inval : invalidé, prob : probatoire, n : infractions, fines : amendes payées,
     //            day : jours de jeu passés, stage : le jour du dernier stage, today : une infraction aujourd'hui, last }
-    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, taxi: {}, permis: {}, t: Date.now() };
+    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, taxi: {}, permis: {}, home: {}, t: Date.now() };
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (d && typeof d === 'object') for (const k in s) if (d[k] != null && typeof d[k] === typeof s[k]) s[k] = d[k];
@@ -63,6 +63,14 @@
       const x = s.permis && typeof s.permis === 'object' && !Array.isArray(s.permis) ? s.permis : {};
       const pts = typeof x.pts === 'number' && isFinite(x.pts) ? clamp(Math.round(x.pts), 0, 12) : 12;
       s.permis = { pts, inval: pts <= 0, prob: !!x.prob, n: Math.max(0, x.n | 0), fines: Math.max(0, +x.fines || 0), day: Math.max(0, x.day | 0), stage: typeof x.stage === 'number' ? x.stage | 0 : -1, today: x.today ? 1 : 0, last: typeof x.last === 'string' ? x.last.slice(0, 160) : '' };
+    }
+    {
+      // home : ton logement à la Résidence Les Palmiers { st : '' (aucun), 'rent' (locataire) ou 'own' (propriétaire),
+      //        since : le jour d'entrée, unpaid : loyers impayés (au 3e, le bail est résilié), safe : l'argent du coffre-fort,
+      //        fridge : les repas du frigo, dep : le dépôt de garantie }
+      const x = s.home && typeof s.home === 'object' && !Array.isArray(s.home) ? s.home : {};
+      const st = x.st === 'rent' || x.st === 'own' ? x.st : '';
+      s.home = { st, since: Math.max(0, x.since | 0), unpaid: st === 'rent' ? clamp(x.unpaid | 0, 0, 2) : 0, safe: Math.max(0, Math.round(+x.safe || 0)), fridge: clamp(x.fridge | 0, 0, 12), dep: st === 'rent' ? Math.max(0, Math.round(+x.dep || 0)) : 0 };
     }
     if (!(s.cash >= 0)) s.cash = 0;
     if (!(s.bank >= 0)) s.bank = 0;
@@ -111,6 +119,7 @@
       else if (kind === 'cash') { tone(988, 0, 0.1); tone(1319, 0.07, 0.12); tone(1976, 0.14, 0.25); }
       else if (kind === 'no') tone(220, 0, 0.18, 'triangle');
       else if (kind === 'alarm') for (let i = 0; i < 6; i++) tone(i % 2 ? 660 : 880, i * 0.3, 0.26, 'square');
+      else if (kind === 'lock') { tone(1900, 0, 0.03, 'square'); tone(1250, 0.07, 0.045, 'square'); }
       else if (kind === 'flash') { tone(2400, 0, 0.035, 'square'); tone(1500, 0.05, 0.06, 'square'); }
     } catch (e) {}
   }
@@ -973,6 +982,9 @@
     { id: 'atelier-chrome', kind: 'tuning', name: 'Atelier CHROME', r: [86, -126, 106, -108], door: 's', edge: -133.5, h: 6.4, style: 'dark', cl: 'se' },
     // l'auto-école : l'avenue, côté ouest, au sud du grand carrefour (le permis et les stages de points)
     { id: 'auto-ecole', kind: 'school', name: 'Auto-école de l’Avenue', r: [-24, -114, -12, -102], door: 'e', edge: -9, h: 7.6, style: 'plaster', awning: ['#0d47a1', '#e3f2fd'], cl: 'sw' },
+    // la Résidence Les Palmiers : la grande route de l'ouest, côté sud (entrée au nord) ; ton loft au rez-de-chaussée
+    // (à louer ou à acheter), les voisins aux étages (leur hall B à droite), la place de parking privée à gauche
+    { id: 'residence', kind: 'home', name: 'Résidence Les Palmiers', r: [-146, -24, -128, -12], door: 'n', edge: -9, h: 16.4, style: 'white', cl: 'w' },
   ];
   // distributeurs de billets dans la rue (en plus de ceux des banques et des épiceries)
   // (sur le bord extérieur des trottoirs : avenue x = ±6..9, grande route z = 6..9)
@@ -982,7 +994,7 @@
     bank: { icon: '🏦', color: '#1565c0' }, cafe: { icon: '☕', color: '#6d4c41' }, grocery: { icon: '🛒', color: '#2e7d32' },
     guns: { icon: '🔫', color: '#6d4c41' }, hospital: { icon: '🏥', color: '#c62828' }, pharmacy: { icon: '💊', color: '#2e7d32' },
     hotel: { icon: '🛏️', color: '#6d4c41' }, fuel: { icon: '⛽', color: '#e65100' }, tuning: { icon: '🔧', color: '#37474f' },
-    school: { icon: '🚦', color: '#0d47a1' },
+    school: { icon: '🚦', color: '#0d47a1' }, home: { icon: '🏠', color: '#00897b' },
   };
   const FLOOR = 0.15, T = 0.3;
   function setupPlace(b) {
@@ -1068,16 +1080,18 @@
     const holes = [{ a: b.du0, b: b.du1, bottom: 0, top: b.doorH, glass: false }].concat(o.windows || []);
     wall(b, 'f', 0, U, b.F, H0, holes, ext, int);
     wall(b, 'b', 0, U, b.F, H0, o.backWin || [], ext, int);
-    wall(b, 'l', T, D - T, b.F, H0, o.sideWin || [], ext, int);
-    wall(b, 'r', T, D - T, b.F, H0, o.sideWin || [], ext, int);
+    wall(b, 'l', T, D - T, b.F, H0, o.sideWinL || o.sideWin || [], ext, int);
+    wall(b, 'r', T, D - T, b.F, H0, o.sideWinR || o.sideWin || [], ext, int);
     // encadrement de porte
     const fr = MAT.frame, dt = o.doorH || 2.9;
     lbox(b, fr, b.du0 - 0.12, b.F, -0.04, b.du0, b.F + dt + 0.12, T + 0.02, { t: 1 });
     lbox(b, fr, b.du1, b.F, -0.04, b.du1 + 0.12, b.F + dt + 0.12, T + 0.02, { t: 1 });
     lbox(b, fr, b.du0 - 0.12, b.F + dt, -0.04, b.du1 + 0.12, b.F + dt + 0.12, T + 0.02, { t: 1 });
     // portes vitrées ouvertes (coulissées sur les côtés)
-    lbox(b, MAT.glass, b.du0 + 0.02, b.F, T + 0.03, b.du0 + 0.02 + (b.du1 - b.du0) * 0.42, b.F + dt - 0.05, T + 0.07, { uv: [0, 0, 1, 1] });
-    lbox(b, MAT.glass, b.du1 - 0.02 - (b.du1 - b.du0) * 0.42, b.F, T + 0.03, b.du1 - 0.02, b.F + dt - 0.05, T + 0.07, { uv: [0, 0, 1, 1] });
+    if (!o.noSlide) {
+      lbox(b, MAT.glass, b.du0 + 0.02, b.F, T + 0.03, b.du0 + 0.02 + (b.du1 - b.du0) * 0.42, b.F + dt - 0.05, T + 0.07, { uv: [0, 0, 1, 1] });
+      lbox(b, MAT.glass, b.du1 - 0.02 - (b.du1 - b.du0) * 0.42, b.F, T + 0.03, b.du1 - 0.02, b.F + dt - 0.05, T + 0.07, { uv: [0, 0, 1, 1] });
+    }
     // plafond éclairé
     ceiling(b, H0 - 0.02, o.light);
     // les étages (façade à fenêtres) ou le toit seul
@@ -1575,6 +1589,182 @@
     staff(b, PAL('pnj_pull'), b.du1 + 1.4, -1.5, b.du1 + 1.4, -6, 1.78);
   }
 
+  /* --- la Résidence Les Palmiers : ton loft au rez-de-chaussée (u de 0 à 14,2), le hall B des voisins à droite,
+         les balcons des étages, la place de parking privée à gauche (u < 0) --- */
+  const LOFT_U = 14.2, BAYS = [[-5.05, 3.4], [-2.15, 3.4]];
+  function homeFront(b) {
+    const cur = CUR; CUR = null;
+    const F = b.F, H0 = b.H0, y1 = H0 + 0.25;
+    // les balcons des quatre étages : dalle, garde-corps vitré, main courante
+    for (let k = 0; k < 4; k++) {
+      const y = y1 + k * 3.4;
+      for (const [a0, a1] of [[0.6, 5.4], [6.6, 11.4], [12.6, 17.4]]) {
+        lbox(b, MAT.balcony, a0, y - 0.16, -1.3, a1, y, -0.12, { t: 2 });
+        lbox(b, MAT.glass, a0, y, -1.3, a1, y + 0.95, -1.27, { uv: [0, 0, 1, 1] });
+        for (const a of [a0, a1 - 0.03]) lbox(b, MAT.glass, a, y, -1.27, a + 0.03, y + 0.95, -0.12, { uv: [0, 0, 1, 1] });
+        lbox(b, MAT.metal, a0 - 0.02, y + 0.95, -1.33, a1 + 0.02, y + 1.0, -1.24, { t: 1 });
+      }
+    }
+    // l'entrée du loft : la marquise de verre, le numéro, l'interphone, le paillasson
+    lbox(b, MAT.glass, b.du0 - 0.7, F + 3.0, -1.0, b.du1 + 0.7, F + 3.04, 0, { uv: [0, 0, 1, 1] });
+    for (const u of [b.du0 - 0.6, b.du1 + 0.6]) lbox(b, MAT.frame, u - 0.02, F + 2.86, -0.96, u + 0.02, F + 3.0, 0, { t: 1 });
+    lbox(b, MAT.frame, b.du0 - 0.7, F + 2.96, -1.02, b.du1 + 0.7, F + 3.0, -0.96, { t: 1 });
+    lplane(b, sgn(HOME_UV.num), b.du1 + 0.55, F + 1.95, -0.012, 'f', 0.3, 0.22, HOME_UV.num);
+    lbox(b, MAT.steel, b.du0 - 0.72, F + 1.15, -0.035, b.du0 - 0.36, F + 1.75, 0, { t: 1 });
+    lplane(b, sgn(HOME_UV.intercom), b.du0 - 0.54, F + 1.45, -0.04, 'f', 0.3, 0.5, HOME_UV.intercom);
+    lbox(b, MAT.coir, b.du0 + 0.05, F, -0.85, b.du1 - 0.05, F + 0.012, -0.05, { t: 1 });
+    // des jardinières sous les fenêtres
+    for (const [a0, a1] of [[0.8, 4.4], [7.2, 13.4]]) {
+      lbox(b, MAT.concrete, a0, F, -0.75, a1, F + 0.5, -0.1, { t: 1, col: true });
+      lbox(b, MAT.leaf, a0 + 0.06, F + 0.5, -0.7, a1 - 0.06, F + 0.8, -0.15, { t: 1 });
+    }
+    // le hall B des voisins : porte vitrée fermée, interphone, boîtes aux lettres, enseigne
+    const h0 = 15.4, h1 = 16.9;
+    lbox(b, MAT.black, h0, F, -0.012, h1, F + 2.3, 0, { t: 1 });
+    lbox(b, MAT.glass, h0 + 0.06, F + 0.04, -0.06, h1 - 0.06, F + 2.24, -0.03, { uv: [0, 0, 1, 1] });
+    lbox(b, MAT.frame, h0 - 0.1, F, -0.09, h0, F + 2.4, 0, { t: 1 });
+    lbox(b, MAT.frame, h1, F, -0.09, h1 + 0.1, F + 2.4, 0, { t: 1 });
+    lbox(b, MAT.frame, h0 - 0.1, F + 2.3, -0.09, h1 + 0.1, F + 2.4, 0, { t: 1 });
+    lbox(b, MAT.frame, (h0 + h1) / 2 - 0.02, F, -0.07, (h0 + h1) / 2 + 0.02, F + 2.3, -0.02, { t: 1 });
+    lbox(b, MAT.chrome, (h0 + h1) / 2 - 0.12, F + 0.95, -0.11, (h0 + h1) / 2 - 0.08, F + 1.35, -0.07, { t: 1 });
+    lbox(b, MAT.chrome, (h0 + h1) / 2 + 0.08, F + 0.95, -0.11, (h0 + h1) / 2 + 0.12, F + 1.35, -0.07, { t: 1 });
+    lplane(b, sgn(HOME_UV.hallB), (h0 + h1) / 2, F + 2.66, -0.012, 'f', 2.2, 0.28, HOME_UV.hallB);
+    lbox(b, MAT.steel, h1 + 0.22, F + 1.15, -0.035, h1 + 0.52, F + 1.65, 0, { t: 1 });
+    lplane(b, sgn(HOME_UV.intercom), h1 + 0.37, F + 1.4, -0.04, 'f', 0.26, 0.44, HOME_UV.intercom);
+    lbox(b, MAT.steel, 13.85, F + 0.95, -0.14, 15.15, F + 1.82, 0, { t: 1 });
+    lplane(b, sgn(HOME_UV.mail), 14.5, F + 1.385, -0.145, 'f', 1.26, 0.84, HOME_UV.mail);
+    for (const u of [h0 - 0.45, h1 + 0.75]) lbox(b, MAT.lampOut, u - 0.12, 2.6, -0.16, u + 0.12, 2.95, 0, { uv: [0, 0, 1, 1] });
+    // le nom de la résidence, sous le premier balcon
+    mainSign(b, 'RÉSIDENCE LES PALMIERS', '#173a33', '#ecd9a6', { u: 10.3, y: F + 3.86, width: 6.2, height: 0.46, family: 'Georgia, serif', frame: '#b08d3a' });
+    // la place de parking privée : enrobé, deux places tracées, butées, haie, panneau
+    lbox(b, MAT.asphalt, -6.8, 0, -b.P, -0.6, FLOOR, 7.0, { t: 4, col: true, skip: 'b' });
+    for (const u of [-6.5, -3.6, -0.7]) lbox(b, MAT.paint, u - 0.05, FLOOR, 0.6, u + 0.05, FLOOR + 0.006, 6.2, { uv: [0, 0, 1, 1], skip: 'b' });
+    for (const [a0, a1] of [[-6.0, -4.1], [-3.1, -1.2]]) lbox(b, MAT.concrete, a0, FLOOR, 5.75, a1, FLOOR + 0.12, 5.95, { t: 1 });
+    lbox(b, MAT.leaf, -6.8, FLOOR, 6.4, -0.6, FLOOR + 1.15, 7.0, { t: 1, col: true });
+    lcyl(b, MAT.metal, -6.55, FLOOR, 0.25, FLOOR + 2.35, 0.04, 0.04, 8, { col: true, top: false });
+    lplane(b, sgn(HOME_UV.park), -6.55, FLOOR + 2.0, 0.2, 'f', 0.55, 0.55, HOME_UV.park);
+    CUR = cur;
+  }
+  function homeInside(b) {
+    const F = b.F, H0 = b.H0, D = b.D, B0 = D - T;
+    // le mur entre ton loft et le hall B des voisins
+    lbox(b, MAT.inHome, LOFT_U, F, T, LOFT_U + 0.3, H0 - 0.02, B0, { t: 2, col: true });
+    // le salon : tapis, meuble télé, grande télé, canapé d'angle face à la télé, table basse, lampadaire, plante
+    lbox(b, MAT.rug, 0.8, F, 1.5, 4.75, F + 0.012, 5.6, { uv: [0, 0, 1, 1], skip: 'b' });
+    lbox(b, MAT.lacquer, T, F, 1.7, 0.78, F + 0.48, 5.0, { t: 1, col: true });
+    lbox(b, MAT.woodDark, T, F + 0.48, 1.68, 0.8, F + 0.52, 5.02, { t: 1 });
+    lbox(b, MAT.black, T + 0.02, F + 0.95, 2.6, T + 0.08, F + 1.72, 4.1, { t: 1 });
+    lplane(b, sgn(HOME_UV.tv), T + 0.085, F + 1.335, 3.35, 'r', 1.42, 0.73, HOME_UV.tv);
+    lbox(b, MAT.black, 0.5, F + 0.52, 2.0, 0.7, F + 0.62, 2.5, { t: 1 });
+    lbox(b, MAT.fabric, 3.3, F, 1.8, 4.3, F + 0.42, 4.9, { t: 1, col: true });
+    lbox(b, MAT.fabric, 4.05, F + 0.42, 1.8, 4.3, F + 0.86, 5.7, { t: 1 });
+    lbox(b, MAT.fabric, 3.3, F + 0.42, 1.8, 4.05, F + 0.62, 2.0, { t: 1 });
+    lbox(b, MAT.fabric, 2.2, F, 4.9, 4.3, F + 0.42, 5.7, { t: 1, col: true });
+    lbox(b, MAT.fabric, 2.2, F + 0.42, 5.5, 4.05, F + 0.86, 5.7, { t: 1 });
+    for (const [w0, w1] of [[2.05, 3.3], [3.4, 4.65]]) lbox(b, MAT.cushion, 3.4, F + 0.42, w0, 4.0, F + 0.52, w1, { t: 1 });
+    lbox(b, MAT.cushion, 2.35, F + 0.42, 4.95, 3.95, F + 0.52, 5.45, { t: 1 });
+    lbox(b, MAT.throwRed, 3.85, F + 0.52, 2.15, 4.02, F + 0.78, 2.6, { t: 1 });
+    lbox(b, MAT.woodDark, 1.9, F + 0.36, 2.6, 2.8, F + 0.42, 4.1, { t: 1 });
+    lbox(b, MAT.black, 2.2, F, 3.0, 2.5, F + 0.36, 3.7, { t: 1 });
+    lbox(b, MAT.books, 2.3, F + 0.42, 3.5, 2.55, F + 0.47, 3.85, { uv: [0, 0, 0.1, 0.2] });
+    lcyl(b, MAT.black, 4.6, F, 1.15, F + 1.6, 0.025, 0.025, 8, { top: false });
+    lcyl(b, MAT.lampWarm, 4.6, F + 1.45, 1.15, F + 1.75, 0.22, 0.16, 16);
+    plant(b, 0.85, 0.9);
+    // une bibliothèque basse sépare le salon de la chambre
+    lbox(b, MAT.woodDark, T, F, 6.3, 3.4, F + 1.8, 6.7, { t: 1, col: true });
+    lplane(b, MAT.books, 1.85, F + 0.92, 6.28, 'f', 3.0, 1.66, [0, 0, 1, 1]);
+    lplane(b, MAT.books, 1.85, F + 0.92, 6.72, 'b', 3.0, 1.66, [0, 0, 1, 1]);
+    // la cuisine : plan de travail le long du mur, placards, évier, plaques, frigo, îlot et tabourets, suspensions
+    counter(b, 13.55, LOFT_U, 0.9, 5.0, 0.92, MAT.marbleTop, MAT.lacquer);
+    lbox(b, MAT.lacquer, 13.85, F + 1.5, 0.9, LOFT_U, F + 2.25, 5.0, { t: 1 });
+    lbox(b, MAT.tileWall, LOFT_U - 0.02, F + 0.92, 0.9, LOFT_U, F + 1.5, 5.0, { t: 0.8 });
+    lbox(b, MAT.steel, 13.65, F + 0.921, 2.0, 14.05, F + 0.93, 2.7, { t: 1 });
+    lcyl(b, MAT.chrome, 14.05, F + 0.92, 2.35, F + 1.24, 0.018, 0.018, 8, { top: false });
+    lbox(b, MAT.chrome, 13.82, F + 1.2, 2.33, 14.05, F + 1.24, 2.37, { t: 1 });
+    lbox(b, MAT.black, 13.65, F + 0.921, 3.6, 14.1, F + 0.93, 4.3, { t: 1 });
+    lbox(b, MAT.steel, 13.45, F, 5.1, LOFT_U, F + 2.0, 5.95, { t: 1, col: true });
+    lbox(b, MAT.black, 13.44, F + 1.25, 5.1, 13.45, F + 1.27, 5.95, { t: 1 });
+    for (const [y0, y1] of [[0.45, 1.15], [1.35, 1.9]]) lbox(b, MAT.chrome, 13.4, F + y0, 5.16, 13.44, F + y1, 5.2, { t: 1 });
+    counter(b, 10.0, 11.0, 1.6, 4.2, 0.92, MAT.marbleTop, MAT.lacquer);
+    for (const w of [2.0, 2.9, 3.8]) {
+      lcyl(b, MAT.chrome, 9.5, F, w, F + 0.68, 0.03, 0.03, 8, { top: false });
+      lcyl(b, MAT.leather, 9.5, F + 0.68, w, F + 0.75, 0.19, 0.19, 14);
+    }
+    lcyl(b, MAT.white, 10.5, F + 0.92, 3.2, F + 1.0, 0.16, 0.12, 14);
+    for (const w of [2.3, 3.5]) {
+      lcyl(b, MAT.black, 10.5, F + 2.4, w, H0 - 0.02, 0.008, 0.008, 4, { top: false });
+      lcyl(b, MAT.lampWarm, 10.5, F + 2.1, w, F + 2.4, 0.17, 0.06, 14);
+    }
+    // la chambre : grand lit contre le mur du fond, tables de nuit et lampes, dressing, tableau
+    lbox(b, MAT.woodDark, 1.6, F, 9.5, 3.8, F + 0.28, 11.6, { t: 1, col: true });
+    lbox(b, MAT.linen, 1.65, F + 0.28, 9.55, 3.75, F + 0.52, 11.55, { t: 1 });
+    lbox(b, MAT.duvet, 1.62, F + 0.5, 9.5, 3.78, F + 0.6, 10.95, { t: 1 });
+    lbox(b, MAT.throwRed, 1.6, F + 0.6, 9.55, 3.8, F + 0.63, 9.95, { t: 1 });
+    for (const [u0, u1] of [[1.8, 2.6], [2.8, 3.6]]) lbox(b, MAT.linen, u0, F + 0.52, 11.0, u1, F + 0.72, 11.45, { t: 1 });
+    lbox(b, MAT.fabric, 1.5, F, 11.6, 3.9, F + 1.25, B0, { t: 1 });
+    for (const u of [1.15, 4.25]) {
+      lbox(b, MAT.woodDark, u - 0.3, F, 11.15, u + 0.3, F + 0.5, 11.65, { t: 1 });
+      lcyl(b, MAT.lampWarm, u, F + 0.5, 11.4, F + 0.82, 0.13, 0.1, 12);
+    }
+    lplane(b, MAT.art, 2.7, F + 2.05, B0 - 0.012, 'f', 1.6, 1.0, [0, 0, 1, 1]);
+    lbox(b, MAT.frame, 1.88, F + 1.53, B0 - 0.01, 3.52, F + 1.55, B0, { t: 1 });
+    lbox(b, MAT.lacquer, T, F, 7.0, 0.95, F + 2.3, 9.4, { t: 1, col: true });
+    lbox(b, MAT.frame, 0.95, F + 0.05, 8.19, 0.96, F + 2.25, 8.21, { t: 1 });
+    for (const w of [8.05, 8.32]) lbox(b, MAT.chrome, 0.95, F + 1.0, w, 0.99, F + 1.5, w + 0.03, { t: 1 });
+    // le bureau : table, écran (ta banque en ligne), clavier, fauteuil ; le coffre-fort à côté
+    lbox(b, MAT.wood, 6.4, F + 0.73, 11.05, 8.7, F + 0.77, B0, { t: 1 });
+    for (const u of [6.45, 8.6]) lbox(b, MAT.black, u, F, 11.1, u + 0.05, F + 0.73, 11.6, { t: 1, col: true });
+    lbox(b, MAT.black, 7.1, F + 0.95, 11.45, 8.0, F + 1.48, 11.5, { t: 1 });
+    lplane(b, sgn(HOME_UV.pc), 7.55, F + 1.215, 11.445, 'f', 0.86, 0.5, HOME_UV.pc);
+    lbox(b, MAT.black, 7.5, F + 0.77, 11.47, 7.6, F + 0.95, 11.52, { t: 1 });
+    lbox(b, MAT.black, 7.25, F + 0.77, 11.15, 7.85, F + 0.79, 11.32, { t: 1 });
+    lcyl(b, MAT.black, 7.55, F, 10.45, F + 0.45, 0.04, 0.04, 8, { top: false });
+    lbox(b, MAT.leather, 7.3, F + 0.45, 10.2, 7.8, F + 0.53, 10.7, { t: 1 });
+    lbox(b, MAT.leather, 7.3, F + 0.53, 10.12, 7.8, F + 1.1, 10.2, { t: 1 });
+    lbox(b, MAT.safe, 8.95, F, 11.1, 9.7, F + 0.78, B0, { t: 1, col: true });
+    lbox(b, MAT.chrome, 9.2, F + 0.42, 11.06, 9.36, F + 0.58, 11.1, { t: 1 });
+    lbox(b, MAT.chrome, 9.45, F + 0.35, 11.07, 9.52, F + 0.62, 11.1, { t: 1 });
+    // la salle de bains (au fond à droite) : murs, carrelage, douche vitrée, vasque et miroir, toilettes
+    const s0 = 10.3, sw = 8.6;
+    lbox(b, MAT.inHome, s0, F, sw, s0 + 0.15, H0 - 0.02, B0, { t: 2, col: true });
+    lbox(b, MAT.inHome, s0, F, sw, 11.2, H0 - 0.02, sw + 0.15, { t: 2, col: true });
+    lbox(b, MAT.inHome, 12.1, F, sw, LOFT_U, H0 - 0.02, sw + 0.15, { t: 2, col: true });
+    lbox(b, MAT.inHome, 11.2, F + 2.2, sw, 12.1, H0 - 0.02, sw + 0.15, { t: 2 });
+    lbox(b, MAT.tile, s0 + 0.15, F, sw + 0.15, LOFT_U, F + 0.008, B0, { t: 1.2 });
+    lbox(b, MAT.tileWall, s0 + 0.15, F, B0 - 0.02, LOFT_U, F + 2.2, B0, { t: 0.8 });
+    lbox(b, MAT.tileWall, LOFT_U - 0.02, F, sw + 0.15, LOFT_U, F + 2.2, B0 - 0.02, { t: 0.8 });
+    lbox(b, MAT.white, 12.9, F, 10.3, LOFT_U - 0.02, F + 0.06, B0 - 0.02, { t: 1 });
+    lbox(b, MAT.glass, 12.88, F + 0.06, 10.3, 12.91, F + 2.0, B0 - 0.02, { uv: [0, 0, 1, 1] });
+    lbox(b, MAT.glass, 12.91, F + 0.06, 10.28, 13.5, F + 2.0, 10.31, { uv: [0, 0, 1, 1] });
+    lcyl(b, MAT.chrome, 13.55, F + 2.05, B0 - 0.32, F + 2.09, 0.12, 0.12, 14);
+    lbox(b, MAT.chrome, 13.53, F + 2.09, B0 - 0.34, 13.57, F + 2.13, B0, { t: 1 });
+    lbox(b, MAT.chrome, 13.5, F + 1.1, B0 - 0.06, 13.6, F + 1.2, B0 - 0.02, { t: 1 });
+    lbox(b, MAT.lacquer, s0 + 0.17, F, 9.2, 11.0, F + 0.8, 10.5, { t: 1, col: true });
+    lbox(b, MAT.white, s0 + 0.16, F + 0.8, 9.15, 11.02, F + 0.86, 10.55, { t: 1 });
+    lcyl(b, MAT.white, 10.75, F + 0.86, 9.85, F + 0.98, 0.2, 0.16, 16);
+    lbox(b, MAT.chrome, s0 + 0.17, F + 0.98, 9.82, 10.62, F + 1.02, 9.88, { t: 1 });
+    lbox(b, MAT.mirror, s0 + 0.15, F + 1.1, 9.25, s0 + 0.17, F + 1.9, 10.45, { uv: [0, 0, 1, 1] });
+    lbox(b, MAT.white, 11.6, F, 11.15, 12.15, F + 0.42, B0 - 0.02, { t: 1, col: true });
+    lbox(b, MAT.white, 11.65, F + 0.42, 11.5, 12.1, F + 0.85, B0 - 0.02, { t: 1 });
+    lbox(b, MAT.white, 11.62, F + 0.42, 11.1, 12.13, F + 0.46, 11.5, { t: 1 });
+    lbox(b, MAT.towel, 12.42, F + 1.05, B0 - 0.07, 12.8, F + 1.6, B0 - 0.03, { t: 1 });
+    lbox(b, MAT.lamp, 11.8, H0 - 0.08, 9.6, 12.6, H0 - 0.04, 10.4, { uv: [0, 0, 1, 1], skip: 't' });
+    // l'entrée : paillasson, porte-manteau
+    lbox(b, MAT.coir, b.du0 + 0.05, F, T + 0.05, b.du1 - 0.05, F + 0.012, T + 0.75, { t: 1 });
+    lcyl(b, MAT.woodDark, 6.95, F, 0.65, F + 1.8, 0.025, 0.025, 8, { top: false });
+    lcyl(b, MAT.woodDark, 6.95, F + 1.72, 0.65, F + 1.78, 0.2, 0.2, 10);
+    // ce que l'on peut faire chez soi (seulement si le loft est à toi)
+    spot(b, 'agence', b.du0 - 0.55, -0.9, '🏠 ' + b.name + ' : interphone et agence', () => openHome(b), 1.0);
+    spot(b, 'tv', 2.3, 1.15, '📺 Ta télé', homeOnly(b, openTV), 1.0);
+    spot(b, 'fridge', 12.85, 5.55, '🧊 Ton frigo : manger', homeOnly(b, openFridge), 1.0);
+    spot(b, 'wardrobe', 1.45, 8.2, '👔 Ton dressing : changer de tenue', homeOnly(b, openWardrobe), 1.0);
+    spot(b, 'bed', 2.7, 8.95, '🛏️ Ton lit : dormir', homeOnly(b, openBed), 1.1);
+    spot(b, 'pc', 7.55, 9.75, '💻 Ton ordinateur', homeOnly(b, openPC), 0.95);
+    spot(b, 'safe', 9.35, 10.35, '🔐 Ton coffre-fort', homeOnly(b, openSafe), 0.85);
+    spot(b, 'shower', 12.2, 9.6, '🚿 Prendre une douche', homeOnly(b, takeShower), 1.0);
+    spot(b, 'parking', -3.65, -0.9, '🅿️ Ta place de parking', homeOnly(b, openParking), 1.3);
+  }
+
   /* --- la station-service : parvis en béton, auvent sur poteaux, deux îlots de deux pompes, totem des prix --- */
   function stationFront(b) {
     const cur = CUR; CUR = null;
@@ -1641,10 +1831,12 @@
     const U = b.U;
     const dwid = b.kind === 'bank' ? (b.bank === 'centrale' ? 3.6 : 2.8) : b.kind === 'hospital' ? (b.small ? 3 : 4.4) : b.kind === 'hotel' ? 4.2 : 2.2;
     b.du0 = U / 2 - dwid / 2; b.du1 = U / 2 + dwid / 2;
+    if (b.kind === 'home') { b.du0 = 5.0; b.du1 = 6.3; }
     let windows = [], sideWin = [];
     if (b.kind === 'cafe' || b.kind === 'grocery' || b.kind === 'pharmacy' || b.kind === 'fuel' || b.kind === 'school') windows = [{ a: 0.8, b: b.du0 - 0.5, bottom: 0.5, top: 3.2 }, { a: b.du1 + 0.5, b: U - 0.8, bottom: 0.5, top: 3.2 }];
     else if (b.kind === 'guns') windows = [{ a: 1, b: b.du0 - 1, bottom: 1.1, top: 2.6 }, { a: b.du1 + 1, b: U - 1, bottom: 1.1, top: 2.6 }];
     else if (b.kind === 'hospital') windows = [{ a: 1, b: b.du0 - 0.8, bottom: 0.35, top: 3.5 }, { a: b.du1 + 0.8, b: U - 1, bottom: 0.35, top: 3.5 }];
+    else if (b.kind === 'home') windows = [{ a: 0.9, b: 4.3, bottom: 0.6, top: 3.4 }, { a: 7.0, b: 13.6, bottom: 0.6, top: 3.4 }];
     else if (b.kind === 'hotel') windows = [{ a: 1.4, b: b.du0 - 3.2, bottom: 0.45, top: 4.6 }, { a: b.du1 + 3.2, b: U - 1.4, bottom: 0.45, top: 4.6 }];
     else if (b.kind === 'bank') for (let a = 1.6; a + 1.6 < U - 1; a += 3.2) { if (a + 1.6 > b.du0 - 0.6 && a < b.du1 + 0.6) continue; windows.push({ a, b: a + 1.6, bottom: 1.0, top: 3.6 }); }
     windows = windows.filter(h => h.b - h.a > 0.6);
@@ -1660,6 +1852,7 @@
       hotel: { floor: MAT.marble, floorT: 3, int: MAT.inWarm, windows, doorH: 3.6 },
       fuel: { floor: MAT.tile, int: MAT.inWall, windows, sideWin, noApron: true },
       school: { floor: MAT.lino, floorT: 3, int: MAT.inWhite, windows, sideWin },
+      home: { floor: MAT.parquet, floorT: 2.4, int: MAT.inHome, windows, sideWinL: [{ a: 9.9, b: 11.3, bottom: 1.0, top: 2.5 }], sideWinR: [], backWin: [{ a: 6.3, b: 8.8, bottom: 1.35, top: 2.7 }], doorH: 2.3, noSlide: true },
     }[b.kind];
     shell(b, conf);
     lampsOut(b);
@@ -1696,7 +1889,7 @@
       awning(b, b.awning, 0.4, U - 0.4);
       mainSign(b, 'AUTO-ÉCOLE', '#ffffff', '#0d47a1', { y: 3.95, height: 0.75, width: Math.min(U - 2, 8), sub: 'Permis B · code · stages de points', frame: '#c62828' });
       schoolInside(b);
-    }
+    } else if (b.kind === 'home') { homeFront(b); homeInside(b); }
     placeTail(b);
   }
   // carte, bâtiments, trottoirs
@@ -1794,6 +1987,7 @@
   const KIT = n => 'kj/characters_' + n + '.json', PAL = n => 'fusion/life/' + n + '.json';
   let STY = null, ATM_UV, ATM_SIGN, MENU_UV, OPEN_UV, GUNPOSTER_UV, RECEPT_UV, URG_UV, CROSS_UV, VAULT_UV, GUICHET_UV;
   let PCROSS_UV, PBOARD_UV, HOTEL_UV, RECEPT2_UV, TARIF_UV, FASCIA_UV, FASCIA2_UV, TOTEM_UV, PUMP_UV = [], BOOTH_UV, TOOLS_UV, TUNEBOARD_UV;
+  const HOME_UV = {};
   function materials() {
     const tex = (n, d) => canvasTex(n, 256, 256, d);
     MAT.glass = pbr('glass', { color: '#8fb3c9', rough: 0.05, metal: 0.2, alpha: 0.3 });
@@ -1981,6 +2175,126 @@
       }
     });
     TUNEBOARD_UV = boardTex('TARIFS ATELIER', [['Peinture métallisée', 'dès 450 $'], ['Moteur niveau 1 · 2 · 3', 'dès 1 000 $'], ['Freins sport · course', 'dès 600 $'], ['Pneus sport · semi-slicks', 'dès 400 $'], ['Boîte rapide', 'dès 1 250 $'], ['Réparation', 'selon les dégâts']], '#15181b', '#ff7043', 420, 260);
+    // l'appartement : parquet de chêne clair, murs blanc cassé, tissus, linge, laque, faïence, miroir, tapis
+    MAT.parquet = pbr('parquet', { tex: woodTex('parquet', '#b48a5c'), rough: 0.5, emi: 0.06 });
+    MAT.inHome = pbr('inHome', { tex: tex('inHome', (c, W, H) => plaster(c, W, H, '#ece7de')), rough: 0.85, emi: 0.1 });
+    MAT.fabric = pbr('fabric', { tex: tex('fabric', (c, W, H) => { c.fillStyle = '#5d6b78'; c.fillRect(0, 0, W, H); speckle(c, W, H, ['#53606c', '#6a7886', '#4b5763'], 4000, 1, 2); }), rough: 0.95 });
+    MAT.cushion = pbr('cushion', { color: '#c9b79c', rough: 0.95 });
+    MAT.linen = pbr('linen', { color: '#f3f1ec', rough: 0.9, emi: 0.06 });
+    MAT.duvet = pbr('duvet', { tex: tex('duvet', (c, W, H) => { c.fillStyle = '#dfe6ec'; c.fillRect(0, 0, W, H); c.fillStyle = '#c5d0da'; for (let y = 0; y < H; y += 32) c.fillRect(0, y, W, 3); }), rough: 0.9, emi: 0.05 });
+    MAT.throwRed = pbr('throwRed', { color: '#b5563a', rough: 0.95 });
+    MAT.lacquer = pbr('lacquer', { color: '#f4f3ef', rough: 0.25, emi: 0.06 });
+    MAT.tileWall = pbr('tileWall', { tex: tiles('tileWall', '#e9eef0', null, 8, '#c4ccd0'), rough: 0.2, emi: 0.06 });
+    // le miroir : un métal poli refléterait le ciel (la carte d'environnement est celle du dehors) ; on peint
+    // plutôt un vrai reflet de salle de bains : verre argenté, le mur clair et le carrelage, deux reflets en biais
+    MAT.mirror = pbr('mirror', { tex: canvasTex('mirror', 256, 256, (c, W, H) => {
+      const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#e4ebef'); g.addColorStop(0.55, '#cdd7dd'); g.addColorStop(1, '#bcc6cc');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.fillStyle = 'rgba(236,228,216,0.6)'; c.fillRect(0, H * 0.64, W, H * 0.36);
+      c.strokeStyle = 'rgba(150,160,168,0.35)'; c.lineWidth = 2;
+      for (let x = 0; x <= W; x += W / 6) { c.beginPath(); c.moveTo(x, H * 0.64); c.lineTo(x, H); c.stroke(); }
+      for (let y = H * 0.64; y <= H; y += H / 9) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+      c.save(); c.globalAlpha = 0.32; c.fillStyle = '#ffffff'; c.translate(W * 0.28, 0); c.rotate(0.45);
+      c.fillRect(0, -H, W * 0.13, H * 3); c.translate(W * 0.21, 0); c.fillRect(0, -H, W * 0.05, H * 3); c.restore();
+    }), rough: 0.1, metal: 0 });
+    MAT.safe = pbr('safe', { color: '#3c4248', rough: 0.45, metal: 0.6 });
+    MAT.towel = pbr('towel', { color: '#3e8e8a', rough: 0.95 });
+    MAT.coir = pbr('coir', { tex: tex('coir', (c, W, H) => { c.fillStyle = '#9c7a4f'; c.fillRect(0, 0, W, H); speckle(c, W, H, ['#7d6040', '#b8956a'], 5000, 1, 2); }), rough: 1 });
+    MAT.rug = pbr('rug', { tex: canvasTex('rug', 512, 512, (c, W, H) => {
+      c.fillStyle = '#d9cbb4'; c.fillRect(0, 0, W, H);
+      speckle(c, W, H, ['#cfc0a8', '#e2d6c2'], 6000, 1, 2);
+      c.strokeStyle = '#7b5e45'; c.lineWidth = 14; c.strokeRect(26, 26, W - 52, H - 52);
+      c.lineWidth = 4; c.strokeRect(54, 54, W - 108, H - 108);
+      c.fillStyle = 'rgba(123,94,69,0.5)';
+      for (let i = 0; i < 6; i++) c.fillRect(110 + i * 58, 110, 18, H - 220);
+    }), rough: 0.98, emi: 0.04 });
+    MAT.books = pbr('books', { tex: canvasTex('books', 512, 256, (c, W, H) => {
+      c.fillStyle = '#3e2516'; c.fillRect(0, 0, W, H);
+      const cols = ['#8e2b2b', '#1f4e79', '#2e6b3a', '#c9a24a', '#5b3a6e', '#d8d2c4', '#2b2f33', '#a0522d', '#3d6f8e'];
+      for (let row = 0; row < 4; row++) {
+        const yb = (row + 1) * 64 - 6;
+        c.fillStyle = '#5d3a22'; c.fillRect(0, yb, W, 6);
+        let x = 4;
+        while (x < W - 10) {
+          if (rnd() < 0.08) { x += 18 + rnd() * 30; continue; }
+          const bw = 7 + Math.floor(rnd() * 12), bh = 34 + Math.floor(rnd() * 22);
+          c.fillStyle = cols[Math.floor(rnd() * cols.length)]; c.fillRect(x, yb - bh, bw, bh);
+          c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(x + 1, yb - bh + 6, bw - 2, 2);
+          x += bw + 1;
+        }
+      }
+    }), rough: 0.8 });
+    MAT.art = pbr('art', { tex: canvasTex('art', 256, 160, (c, W, H) => {
+      c.fillStyle = '#f2ede3'; c.fillRect(0, 0, W, H);
+      const blob = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+      blob(W * 0.3, H * 0.55, 46, '#d98c5f'); blob(W * 0.62, H * 0.42, 38, '#2f6f73'); blob(W * 0.8, H * 0.68, 22, '#e8c46a');
+      c.strokeStyle = '#1d1d1d'; c.lineWidth = 3; c.beginPath(); c.moveTo(W * 0.1, H * 0.8); c.bezierCurveTo(W * 0.4, H * 0.2, W * 0.6, H * 0.9, W * 0.92, H * 0.25); c.stroke();
+    }), rough: 0.7 });
+    MAT.asphalt = pbr('asphalt', { tex: tex('asphalt', (c, W, H) => { c.fillStyle = '#4a4c4e'; c.fillRect(0, 0, W, H); speckle(c, W, H, ['#3c3e40', '#5a5c5e', '#6a6c6a'], 5000, 1, 2.5); }), rough: 0.95 });
+    MAT.balcony = pbr('balcony', { color: '#e9e6df', rough: 0.8 });
+    MAT.asphalt.ecExt = MAT.balcony.ecExt = true;
+    // l'interphone, le numéro, le hall B, les boîtes aux lettres, le panneau du parking, la télé, l'écran du bureau
+    HOME_UV.num = signTex('12', '#1f3d36', '#f4efe2', { w: 120, h: 90, family: 'Georgia, serif' });
+    HOME_UV.hallB = signTex('HALL B · ÉTAGES 1 À 4', '#1f3d36', '#f4efe2', { w: 640, h: 80 });
+    HOME_UV.intercom = atlas(96, 160, (c, w, h) => {
+      c.fillStyle = '#c9ced3'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#1b1e21'; c.fillRect(14, 12, w - 28, 34);
+      c.fillStyle = '#3b82c4'; c.beginPath(); c.arc(w / 2, 29, 8, 0, 7); c.fill();
+      c.font = '700 11px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+      ['LOFT', 'B1', 'B2', 'B3', 'B4'].forEach((t, i) => {
+        c.fillStyle = '#eef1f3'; c.fillRect(12, 56 + i * 20, w - 24, 16);
+        c.fillStyle = '#24292e'; c.fillText(t, 17, 64 + i * 20);
+        c.fillStyle = '#5c6670'; c.fillRect(w - 26, 59 + i * 20, 10, 10);
+      });
+    });
+    HOME_UV.mail = atlas(192, 128, (c, w, h) => {
+      c.fillStyle = '#8d949b'; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+        const x = 6 + i * 62, y = 6 + j * 61;
+        c.fillStyle = '#b9c0c6'; c.fillRect(x, y, 56, 55);
+        c.fillStyle = '#2b2f33'; c.fillRect(x + 8, y + 10, 40, 5);
+        c.fillStyle = '#f4f1e8'; c.fillRect(x + 12, y + 28, 32, 12);
+        c.fillStyle = '#545b62'; c.fillRect(x + 44, y + 44, 6, 6);
+      }
+    });
+    HOME_UV.park = atlas(200, 200, (c, w, h) => {
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#1565c0'; c.fillRect(8, 8, w - 16, h * 0.56);
+      c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '900 92px system-ui, sans-serif'; c.fillText('P', w / 2, 8 + h * 0.28);
+      c.fillStyle = '#1b1e21'; c.font = '800 26px system-ui, sans-serif'; c.fillText('PRIVÉ', w / 2, h * 0.72);
+      c.font = '600 15px system-ui, sans-serif'; c.fillText('Résidence Les Palmiers', w / 2, h * 0.87);
+    });
+    HOME_UV.tv = atlas(384, 216, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#0b2f5e'); g.addColorStop(1, '#1c5aa6');
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(255,255,255,0.07)'; for (let i = 0; i < 8; i++) c.fillRect(i * 52, 0, 24, h * 0.7);
+      c.fillStyle = '#2b2522'; c.beginPath(); c.ellipse(w * 0.3, h * 0.86, 60, 76, 0, Math.PI, 0); c.fill();
+      c.fillStyle = '#e0b48f'; c.beginPath(); c.arc(w * 0.3, h * 0.38, 25, 0, 7); c.fill();
+      c.fillStyle = '#3b2416'; c.beginPath(); c.arc(w * 0.3, h * 0.33, 27, Math.PI, 0); c.fill();
+      c.fillStyle = '#ffffff'; c.fillRect(w * 0.55, h * 0.16, w * 0.38, h * 0.38);
+      c.fillStyle = '#4fc3f7'; c.fillRect(w * 0.57, h * 0.2, w * 0.34, h * 0.3);
+      c.fillStyle = '#ffd54f'; c.beginPath(); c.arc(w * 0.66, h * 0.3, 12, 0, 7); c.fill();
+      c.fillStyle = '#c62828'; c.fillRect(0, h * 0.72, w, h * 0.13);
+      c.fillStyle = '#ffffff'; c.font = '800 19px system-ui, sans-serif'; c.textBaseline = 'middle'; c.fillText('INFO · la ville en direct', 10, h * 0.785);
+      c.fillStyle = '#10161d'; c.fillRect(0, h * 0.85, w, h * 0.15);
+      c.fillStyle = '#ffd54f'; c.font = '700 14px system-ui, sans-serif'; c.fillText('VILLE-INFO  ·  Météo  ·  Trafic  ·  Sports  ·  Bourse', 8, h * 0.925);
+    });
+    HOME_UV.pc = atlas(320, 192, (c, w, h) => {
+      c.fillStyle = '#0f3a52'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#e8edf1'; c.fillRect(14, 14, w * 0.62, h * 0.72);
+      c.fillStyle = '#1565c0'; c.fillRect(14, 14, w * 0.62, 18);
+      c.fillStyle = '#ffffff'; c.font = '700 11px system-ui, sans-serif'; c.textBaseline = 'middle'; c.fillText('Ta banque · comptes', 20, 23);
+      c.font = '600 12px system-ui, sans-serif';
+      ['Compte courant', 'Épargne', 'Loyer', 'Courses'].forEach((t, i) => {
+        c.fillStyle = '#263238'; c.fillText(t, 22, 50 + i * 22);
+        c.fillStyle = i === 2 ? '#c62828' : '#2e7d32'; c.fillRect(w * 0.48, 44 + i * 22, 40, 10);
+      });
+      c.fillStyle = 'rgba(255,255,255,0.9)'; c.fillRect(w * 0.7, 14, w * 0.26, h * 0.45);
+      c.fillStyle = '#43a047'; c.beginPath(); c.moveTo(w * 0.72, h * 0.4); c.lineTo(w * 0.78, h * 0.3); c.lineTo(w * 0.84, h * 0.34); c.lineTo(w * 0.94, h * 0.16); c.lineTo(w * 0.94, h * 0.4); c.fill();
+      c.fillStyle = '#0b2533'; c.fillRect(0, h - 18, w, 18);
+      ['#ef5350', '#42a5f5', '#66bb6a', '#ffca28', '#ab47bc', '#26c6da'].forEach((col, i) => { c.fillStyle = col; c.fillRect(10 + i * 22, h - 14, 12, 10); });
+    });
   }
 
   /* ------------------------------------------------ les menus des lieux ------------------------ */
@@ -2053,6 +2367,7 @@
       name: it.n, desc: it.d, price: it.p,
       act: () => { if (!pay(it.p, it.n)) return true; heal(it.hp, it.bleed); toast((b.kind === 'cafe' ? '☕ ' : '🛒 ') + it.n + ' : −' + money(it.p)); return true; },
     }));
+    if (b.kind === 'grocery' && S.home.st) items.unshift(fridgeItem(HOME.shop, 'shop'));
     const k = b.kind === 'cafe' ? 350 + Math.round(rnd() * 550) : 600 + Math.round(rnd() * 1200);
     const job = deliveryItem(b);
     if (job) items.push(job);
@@ -2129,7 +2444,7 @@
     sleeping = true;
     let el = document.getElementById('eco-sleep');
     if (!el) { el = document.createElement('div'); el.id = 'eco-sleep'; document.body.appendChild(el); }
-    el.textContent = suite ? '🛏️ La suite avec vue… bonne nuit' : '🛏️ Bonne nuit…';
+    el.textContent = suite === 'home' ? '🛏️ Bonne nuit chez toi…' : suite ? '🛏️ La suite avec vue… bonne nuit' : '🛏️ Bonne nuit…';
     requestAnimationFrame(() => el.classList.add('on'));
     sound('pay');
     setTimeout(() => {
@@ -2141,8 +2456,278 @@
     }, 1300);
     setTimeout(() => {
       el.classList.remove('on'); sleeping = false;
-      toast('🛏️ Bien dormi au ' + b.name + ' · il est 07:00 · partie sauvegardée');
+      toast(suite === 'home' ? '🛏️ Bien dormi chez toi · il est 07:00 · partie sauvegardée' : '🛏️ Bien dormi au ' + b.name + ' · il est 07:00 · partie sauvegardée');
     }, 3200);
+  }
+  /* ------------------------------------------------ ton appartement : louer, acheter, y vivre ------------------- */
+  // le loft de la Résidence Les Palmiers : 110 $ par jour de jeu (prélevés à minuit), dépôt de garantie 220 $,
+  // ou 385 000 $ à l'achat ; dormir, manger, se doucher, la télé, le dressing, le coffre-fort et la place de parking
+  const HOME = { rent: 110, dep: 220, buy: 385000, back: 0.9, meals: 6, shop: 46, web: 52, max: 12 };
+  const HD = { door: null, banner: null, visit: 0, err: 0 };
+  const homeB = () => PLACES.find(b => b.kind === 'home');
+  function homeChanged() { dirty = true; if (HD.banner) HD.banner.setEnabled(!S.home.st); }
+  const homeDay = d => 'le jour ' + (d + 1);
+  function homeStatus() {
+    const H = S.home;
+    if (H.st === 'own') return 'Tu es propriétaire depuis ' + homeDay(H.since);
+    if (H.st === 'rent') return 'Locataire depuis ' + homeDay(H.since) + ' · ' + money(HOME.rent) + ' par jour, prélevés à minuit' + (H.unpaid ? ' · ⚠️ ' + H.unpaid + ' loyer' + (H.unpaid > 1 ? 's' : '') + ' impayé' + (H.unpaid > 1 ? 's' : '') : '');
+    return 'Le loft est libre : à louer ou à vendre';
+  }
+  function homeOnly(b, fn) {
+    return () => {
+      if (!S.home.st) { toast('🏠 Ce loft n’est pas à toi : loue-le ou achète-le à l’interphone, devant la porte'); sound('no'); return; }
+      fn(b);
+    };
+  }
+  // l'interphone : l'agence (louer, acheter, visiter), ou ton bail et ton titre de propriété
+  function openHome(b) {
+    const H = S.home, items = [];
+    const no = wanted() > 0 ? 'La police te recherche : l’agence ne signe rien avec toi' : false;
+    if (!H.st) {
+      items.push({ name: '🔑 Louer le loft', desc: no || money(HOME.rent) + ' par jour, prélevés à minuit sur ton compte · dépôt de garantie ' + money(HOME.dep) + ', rendu à la fin du bail', price: HOME.rent + HOME.dep, off: no, act: () => {
+        if (!pay(HOME.rent + HOME.dep, 'le premier loyer et le dépôt')) return true;
+        Object.assign(H, { st: 'rent', since: S.permis.day, unpaid: 0, dep: HOME.dep });
+        if (!H.fridge) H.fridge = 3;
+        homeChanged(); sound('cash');
+        toast('🔑 Bail signé : le loft de la ' + b.name + ' est à toi (−' + money(HOME.rent + HOME.dep) + ', dont ' + money(HOME.dep) + ' de dépôt de garantie)');
+        return 'close';
+      } });
+      items.push({ name: '🏡 Acheter le loft', desc: no || '170 m², parking privé · frais de notaire compris · plus jamais de loyer', price: HOME.buy, off: no, act: () => homeBuy(b) });
+      items.push({ name: '👀 Visiter', desc: 'La porte s’ouvre pendant une minute et demie', priceText: 'gratuit', act: () => { HD.visit = performance.now() + 90000; toast('👀 Visite libre du loft : la porte est ouverte'); return 'close'; } });
+    } else {
+      items.push({ name: H.st === 'own' ? '🏡 Ton titre de propriété' : '🔑 Ton bail', desc: homeStatus(), priceText: '', act: () => true });
+      if (H.st === 'rent' && H.unpaid > 0) items.push({ name: '💸 Payer les loyers en retard', desc: H.unpaid + ' × ' + money(HOME.rent), price: H.unpaid * HOME.rent, act: () => {
+        const p = H.unpaid * HOME.rent;
+        if (!pay(p, 'les loyers en retard')) return true;
+        H.unpaid = 0; homeChanged(); toast('🏠 Loyers en retard payés : −' + money(p));
+        return 'close';
+      } });
+      if (H.st === 'rent') {
+        items.push({ name: '🏡 Acheter le loft', desc: no || 'Ton dépôt de garantie (' + money(H.dep) + ') est déduit du prix', price: HOME.buy - H.dep, off: no, act: () => homeBuy(b) });
+        items.push({ name: '📝 Résilier le bail', desc: 'Le dépôt de garantie t’est rendu · le coffre est vidé pour toi', priceText: '›', act: () => { setTimeout(() => homeConfirm(b, 'end'), 30); return 'close'; } });
+      } else items.push({ name: '💰 Revendre le loft', desc: 'Au prix du marché : ' + money(HOME.buy * HOME.back) + ' sur ton compte', priceText: '›', act: () => { setTimeout(() => homeConfirm(b, 'sell'), 30); return 'close'; } });
+      items.push({ name: '🔐 Ton coffre-fort', desc: money(H.safe) + ' à l’abri · ' + H.fridge + ' repas dans le frigo', priceText: '', act: () => true });
+    }
+    PANEL.open({ title: '🏠 ' + b.name, sub: 'Agence Palmiers Immobilier · loft de 170 m² au rez-de-chaussée, parking privé', color: KIND.home.color, items, stay: true, note: homeStatus() });
+  }
+  function homeBuy(b) {
+    const H = S.home, dep = H.st === 'rent' ? H.dep : 0, p = HOME.buy - dep;
+    if (!pay(p, 'le loft')) return true;
+    Object.assign(H, { st: 'own', since: S.permis.day, unpaid: 0, dep: 0 });
+    if (!H.fridge) H.fridge = 3;
+    homeChanged(); sound('cash');
+    toast('🏡 Félicitations, tu es propriétaire du loft de la ' + b.name + ' : −' + money(p) + (dep ? ' (' + money(HOME.buy) + ' moins ton dépôt de garantie)' : ', frais de notaire compris'));
+    return 'close';
+  }
+  function homeConfirm(b, what) {
+    const H = S.home, sell = what === 'sell', gain = sell ? Math.round(HOME.buy * HOME.back) : H.dep;
+    PANEL.open({
+      title: sell ? '💰 Revendre le loft ?' : '📝 Résilier le bail ?', sub: b.name, color: '#c62828', stay: true,
+      note: (sell ? 'Tu touches ' + money(gain) + ' sur ton compte.' : 'Ton dépôt de garantie (' + money(gain) + ') t’est rendu.') + (H.safe ? ' Les ' + money(H.safe) + ' du coffre reviennent dans ta poche.' : '') + ' Ensuite, la porte ne s’ouvrira plus pour toi.',
+      items: [
+        { name: sell ? 'Oui, revendre le loft' : 'Oui, résilier le bail', desc: sell ? 'Vente immédiate à l’agence' : 'Fin du bail aujourd’hui', priceText: '+' + money(gain), act: () => { homeLeave(b, sell ? 'sell' : 'end'); return 'close'; } },
+        { name: 'Non, je garde le loft', desc: '', priceText: '‹', act: () => { setTimeout(() => openHome(b), 30); return 'close'; } },
+      ],
+    });
+  }
+  // la fin du loft : revendu, bail résilié, ou expulsé (trois loyers impayés : le dépôt couvre la dette)
+  function homeLeave(b, why) {
+    const H = S.home, safe = Math.round(H.safe), gain = why === 'sell' ? Math.round(HOME.buy * HOME.back) : why === 'end' ? Math.round(H.dep) : 0;
+    S.bank += gain; S.cash += safe;
+    Object.assign(H, { st: '', unpaid: 0, safe: 0, fridge: 0, dep: 0 });
+    changed(gain + safe); homeChanged(); sound(why === 'evict' ? 'no' : 'cash');
+    const box = safe ? ' · coffre vidé : +' + money(safe) + ' en liquide' : '';
+    toast(why === 'sell' ? '🏡 Loft revendu : +' + money(gain) + ' sur ton compte' + box
+      : why === 'end' ? '📝 Bail résilié : dépôt de garantie rendu (+' + money(gain) + ')' + box
+        : '🏠 Bail résilié pour loyers impayés : le dépôt de garantie couvre la dette' + box);
+  }
+  // chaque nuit à minuit : le loyer
+  function homeNewDay() {
+    const H = S.home; if (H.st !== 'rent') return;
+    const b = homeB();
+    // (un prélèvement automatique : il sort du compte en banque, pas du liquide que tu as sur toi)
+    if (S.bank >= HOME.rent) {
+      S.bank -= HOME.rent; changed(-HOME.rent); H.unpaid = 0; dirty = true;
+      later(1400, '🏠 Loyer du jour prélevé : −' + money(HOME.rent) + ' (' + b.name + ')');
+    } else if (++H.unpaid >= 3) { dirty = true; homeLeave(b, 'evict'); }
+    else { dirty = true; later(1400, '🏠 Loyer impayé (' + H.unpaid + ' sur 3) : approvisionne ton compte, sinon le bail sera résilié'); }
+  }
+  // le temps qui passe (sieste, film, douche) : écran noir, l'heure avance, la santé remonte
+  function passHours(h) {
+    try {
+      const O = window.__fwOmega, st = O && O.state;
+      if (O && O.sleepTo && st && typeof st.clock === 'number') { const c1 = (st.clock + h) % 24; O.sleepTo(c1); if (c1 < st.clock) permisNewDay(); RD.clk = c1; }
+    } catch (e) {}
+  }
+  function rest(hours, hp, veilTxt, msg) {
+    if (sleeping) return;
+    sleeping = true;
+    let el = document.getElementById('eco-sleep');
+    if (!el) { el = document.createElement('div'); el.id = 'eco-sleep'; document.body.appendChild(el); }
+    el.textContent = veilTxt;
+    requestAnimationFrame(() => el.classList.add('on'));
+    setTimeout(() => { passHours(hours); heal(hp); save(); el.textContent = '🕐 ' + clockNow(); }, 1100);
+    setTimeout(() => { el.classList.remove('on'); sleeping = false; toast(msg); }, 2600);
+  }
+  const homeBusy = () => wanted() > 0 ? 'Impossible : la police te recherche' : JOB.kind ? 'Termine d’abord ce que tu es en train de faire' : DELIV.on ? 'Termine d’abord ta livraison' : TX.on ? 'Termine d’abord ton service de taxi' : false;
+  function openBed(b) {
+    const busy = homeBusy();
+    PANEL.open({ title: '🛏️ Ton lit', sub: b.name + ' · ton loft', color: KIND.home.color, stay: true, note: 'Il est ' + clockNow() + '. Chez toi, dormir est gratuit et la partie est sauvegardée.', items: [
+      { name: 'Dormir jusqu’à 7 h', desc: busy || 'Santé au maximum · partie sauvegardée', priceText: 'gratuit', off: busy, act: () => { sleep(b, 'home'); return 'close'; } },
+      { name: 'Faire une sieste', desc: busy || 'Deux heures · +20 santé', priceText: 'gratuit', off: busy, act: () => { rest(2, 20, '😴 Petite sieste…', '😴 Petite sieste de deux heures : +20 santé'); return 'close'; } },
+    ] });
+  }
+  function openTV(b) {
+    let news = [];
+    try { const P = window.__fwPhone; news = P && P.news ? P.news(3) : []; } catch (e) { news = []; }
+    const busy = homeBusy();
+    const items = news.map(n => ({ name: n.av + ' ' + (n.ch || n.u), desc: n.text, priceText: n.h || '', act: () => true }));
+    items.push({ name: '🎬 Regarder un film', desc: busy || 'Deux heures passent · +10 santé', priceText: '2 h', off: busy, act: () => { rest(2, 10, '🎬 Le film commence…', '🎬 Bon film ! Deux heures ont passé : +10 santé'); return 'close'; } });
+    items.push({ name: '⚽ Regarder le match', desc: busy || 'Une heure et demie · +5 santé', priceText: '1 h 30', off: busy, act: () => { rest(1.5, 5, '⚽ Coup d’envoi…', '⚽ Quel match ! Une heure et demie a passé : +5 santé'); return 'close'; } });
+    PANEL.open({ title: '📺 Ta télé', sub: 'Ville-Info · films · sport', color: '#263238', items, stay: true, note: news.length ? 'Les dernières nouvelles de la ville, sur Ville-Info' : 'Films et sport à la demande' });
+  }
+  function openFridge(b) {
+    const H = S.home, empty = H.fridge ? false : 'Le frigo est vide';
+    PANEL.open({ title: '🧊 Ton frigo', sub: H.fridge + ' repas · ' + b.name, color: '#0277bd', stay: true,
+      note: H.fridge ? 'Les courses de l’épicerie remplissent le frigo (6 repas).' : 'Ton frigo est vide : fais des courses à l’épicerie, ou commande-les sur ton ordinateur.',
+      items: [
+        { name: '🍽️ Manger un repas', desc: empty || '+25 santé · il en restera ' + (H.fridge - 1), priceText: '', off: empty, act: () => {
+          if (!H.fridge) return true;
+          H.fridge--; dirty = true; heal(25);
+          toast('🍽️ Un bon repas fait maison : +25 santé (' + H.fridge + ' repas dans le frigo)');
+          setTimeout(() => openFridge(b), 30); return 'close';
+        } },
+        { name: '🥤 Un verre d’eau fraîche', desc: '+2 santé', priceText: '', act: () => { heal(2); toast('🥤 Un verre d’eau fraîche : +2 santé'); return true; } },
+      ] });
+  }
+  function fridgeItem(price, how) {
+    const H = S.home, full = H.fridge >= HOME.max ? 'Ton frigo est plein' : false;
+    return { name: how === 'web' ? '🛒 Commander des courses' : '🧊 Courses pour ton frigo', desc: full || HOME.meals + ' repas ' + (how === 'web' ? 'livrés dans ton frigo' : 'à ranger chez toi') + ' · tu en as ' + H.fridge, price, off: full, act: () => {
+      if (!pay(price, 'les courses')) return true;
+      H.fridge = Math.min(HOME.max, H.fridge + HOME.meals); dirty = true;
+      toast((how === 'web' ? '📦 Courses livrées dans ton frigo : −' : '🛒 Courses pour le frigo : −') + money(price) + ' (' + H.fridge + ' repas à la maison)');
+      return 'close';
+    } };
+  }
+  function openPC(b) {
+    const H = S.home;
+    PANEL.open({ title: '💻 Ton ordinateur', sub: 'Banque en ligne · courses · logement', color: '#37474f', stay: true, note: 'Compte : ' + money(S.bank) + ' · liquide : ' + money(S.cash) + ' · coffre : ' + money(H.safe), items: [
+      fridgeItem(HOME.web, 'web'),
+      { name: '🏠 Ton logement', desc: homeStatus(), priceText: '', act: () => true },
+      { name: '🏦 Ta banque', desc: 'Compte : ' + money(S.bank) + ' · liquide sur toi : ' + money(S.cash), priceText: '', act: () => true },
+      { name: '🪪 Ton permis', desc: permisText(), priceText: '', act: () => true },
+    ] });
+  }
+  function openSafe(b) {
+    const H = S.home, back = () => openSafe(b);
+    const items = [
+      { name: 'Déposer du liquide', desc: 'De ta poche vers le coffre', priceText: '›', off: S.cash < 1 ? 'Tu n’as pas de liquide sur toi' : false, act: () => {
+        setTimeout(() => amountPanel('🔐 Ton coffre-fort', 'Déposer du liquide', '#455a64', 'Somme à mettre au coffre', Math.floor(S.cash), 'Déposer', v => {
+          v = Math.min(Math.round(v), Math.floor(S.cash)); if (v <= 0) return true;
+          S.cash -= v; H.safe += v; changed(-v); sound('pay'); toast('🔐 Mis au coffre : ' + money(v) + ' (' + money(H.safe) + ' à l’abri)'); setTimeout(back, 40); return true;
+        }), 30);
+        return 'close';
+      } },
+      { name: 'Prendre du liquide', desc: 'Du coffre vers ta poche', priceText: '›', off: H.safe < 1 ? 'Le coffre est vide' : false, act: () => {
+        setTimeout(() => amountPanel('🔐 Ton coffre-fort', 'Prendre du liquide', '#455a64', 'Somme à prendre', H.safe, 'Prendre', v => {
+          v = Math.min(Math.round(v), H.safe); if (v <= 0) return true;
+          H.safe -= v; S.cash += v; changed(v); sound('cash'); toast('🔐 Pris dans le coffre : ' + money(v) + ' (il reste ' + money(H.safe) + ')'); setTimeout(back, 40); return true;
+        }), 30);
+        return 'close';
+      } },
+    ];
+    if (S.bag > 0) items.unshift({ name: '💰 Cacher le butin au coffre', desc: 'Le sac (' + money(S.bag) + ') est à l’abri, même si la police te cherche', priceText: '', act: () => {
+      const v = Math.round(S.bag); S.bag = 0; S.bagFrom = ''; H.safe += v; changed(0); sound('cash');
+      toast('💰 Butin caché au coffre : ' + money(v) + ' à l’abri (' + money(H.safe) + ' en tout)');
+      return 'close';
+    } });
+    PANEL.open({ title: '🔐 Ton coffre-fort', sub: money(H.safe) + ' à l’abri · ' + b.name, color: '#455a64', items, stay: true, note: 'L’argent du coffre ne peut pas être saisi par la police, et tu ne le perds pas si tu es blessé.' });
+  }
+  function openWardrobe(b) {
+    const M = game() && game().menus;
+    PANEL.open({ title: '👔 Ton dressing', sub: b.name, color: '#6d4c41', stay: true, items: [
+      { name: '👕 Changer de tenue', desc: 'Les vêtements de ton personnage', priceText: '›', off: M && M.openDressing ? false : 'Indisponible', act: () => { setTimeout(() => { try { M.openDressing(); } catch (e) {} }, 60); return 'close'; } },
+      { name: '🧍 Changer de personnage', desc: 'Choisis qui tu es', priceText: '›', off: M && M.openCharsel ? false : 'Indisponible', act: () => { setTimeout(() => { try { M.openCharsel(); } catch (e) {} }, 60); return 'close'; } },
+    ] });
+  }
+  function takeShower() { rest(0.25, 5, '🚿 …', '🚿 Une bonne douche chaude : +5 santé'); }
+  // la place de parking : tes véhicules y sont garés gratuitement (deux places)
+  function bayAt(b, i) { const p = L(b, BAYS[i][0], BAYS[i][1]); return { x: p[0], z: p[1], yaw: Math.atan2(b.wx, b.wz) }; }
+  function bayOf(b, v) { for (let i = 0; i < BAYS.length; i++) { const p = bayAt(b, i); if (Math.hypot(v.position.x - p.x, v.position.z - p.z) < 2.2) return i; } return -1; }
+  function bayFree(b, i, except) {
+    const p = bayAt(b, i);
+    for (const v of VEH.all) if (v !== except && v.position && Math.hypot(v.position.x - p.x, v.position.z - p.z) < 2.4) return false;
+    return true;
+  }
+  function openParking(b) {
+    const D = window.__kitDbg, items = [];
+    for (const v of VEH.all.filter(q => owns(q) && isRoad(q) && !q.wrecked)) {
+      const at = bayOf(b, v), off = at >= 0 ? 'Déjà garé sur ta place n°' + (at + 1) : D && D.car === v ? 'Descends d’abord du véhicule' : false;
+      items.push({ name: vIcon(v) + nameOf(v), desc: off || 'Le garer sur ta place (gratuit pour les résidents)', priceText: at >= 0 ? '🅿️' : '›', off, act: () => { parkHome(b, v); return 'close'; } });
+    }
+    if (!items.length) items.push({ name: 'Aucun véhicule à toi', desc: 'Achète une voiture ou une moto à la concession', priceText: '', act: () => true });
+    PANEL.open({ title: '🅿️ Ta place de parking', sub: '2 places privées · ' + b.name, color: '#1565c0', items, stay: true, note: 'Tes véhicules sont amenés ici gratuitement, devant chez toi.' });
+  }
+  // l'icône d'un véhicule : voiture, moto, vélo (à pédales) ou trottinette
+  function vIcon(v) {
+    const Dr = window.__fwDrive, sp = (v && v._fw && v._fw.spec) || (Dr && Dr.R && Dr.R[keyOf(v)]) || {};
+    return keyOf(v) === 'scooter' ? '🛴 ' : sp.human ? '🚲 ' : v.def && v.def.bike ? '🏍️ ' : '🚗 ';
+  }
+  function parkHome(b, v) {
+    const i = [0, 1].find(k => bayFree(b, k, v));
+    if (i == null) { toast('🅿️ Tes deux places sont prises : déplace d’abord un véhicule'); sound('no'); return false; }
+    const p = bayAt(b, i);
+    try { v.teleport(p.x, p.z, p.yaw); } catch (e) { console.warn('fusion eco: parking', e); return false; }
+    toast('🅿️ ' + nameOf(v) + ' garé' + (/e$/.test(nameOf(v)) ? 'e' : '') + ' sur ta place n°' + (i + 1));
+    return true;
+  }
+  // la porte du loft (elle s'ouvre devant toi si le loft est à toi), et la banderole « À LOUER »
+  function homeExtras(b) {
+    const W = b.du1 - b.du0, H = b.doorH, base = Math.atan2(-b.uz, b.ux), hinge = L(b, b.du0, T / 2);
+    const piv = new B.Li('ec_homeDoorPivot', scene);
+    piv.position.set(hinge[0], b.F, hinge[1]); piv.rotation.y = base;
+    const slab = B.yi.CreateBox('ec_homeDoor', { width: W - 0.03, height: H - 0.02, depth: 0.06 }, scene);
+    slab.material = MAT.woodDark; slab.parent = piv; slab.position.set(W / 2, H / 2, 0);
+    const knob = B.yi.CreateBox('ec_homeKnob', { width: 0.04, height: 0.22, depth: 0.16 }, scene);
+    knob.material = MAT.chrome; knob.parent = piv; knob.position.set(W - 0.12, 1.02, 0);
+    for (const m of [slab, knob]) { m.isPickable = false; m.receiveShadows = true; if (B.shadow) B.shadow.addShadowCaster(m, false); }
+    const c = L(b, (b.du0 + b.du1) / 2, T / 2);
+    const box = B.yi.CreateBox('ec_homeDoorCol', { width: W, height: H, depth: 0.3 }, scene);
+    box.position.set(c[0], b.F + H / 2, c[1]); box.rotation.y = base; box.isVisible = false; box.isPickable = false;
+    HD.door = { piv, base, open: 0, x: c[0], z: c[1], colMesh: box, col: new B.ha(box, B.Fa.BOX, { mass: 0 }, scene) };
+    // la banderole, sur le garde-corps du premier balcon au-dessus du loft
+    const tx = new B.zo('ec_homeBannerT', { width: 512, height: 128 }, scene, true), cx = tx.getContext();
+    cx.fillStyle = '#c62828'; cx.fillRect(0, 0, 512, 128); cx.fillStyle = '#ffffff'; cx.fillRect(7, 7, 498, 114); cx.fillStyle = '#c62828'; cx.fillRect(13, 13, 486, 102);
+    cx.fillStyle = '#ffffff'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.font = '900 52px system-ui, sans-serif'; cx.fillText('À LOUER · À VENDRE', 256, 50);
+    cx.font = '700 23px system-ui, sans-serif'; cx.fillText('Loft 170 m² · 110 $ par jour · interphone', 256, 96);
+    tx.update();
+    const bm = new B.ms('ec_homeBanner', scene);
+    bm.emissiveTexture = tx; bm.diffuseColor = B.Ie.Black(); bm.specularColor = B.Ie.Black(); bm.disableLighting = true;
+    const ban = B.yi.CreatePlane('ec_homeBannerM', { width: 3.6, height: 0.85 }, scene);
+    const n = ldir(b, 'f'), p = L(b, 3.0, -1.36);
+    ban.material = bm; ban.isPickable = false;
+    ban.position.set(p[0], b.H0 + 0.25 + 0.47, p[1]);
+    ban.rotation.y = Math.atan2(-n[0], -n[2]);
+    HD.banner = ban; homeChanged();
+  }
+  function setHomeCol(on) {
+    const d = HD.door; if (!d) return;
+    if (on && !d.col) d.col = new B.ha(d.colMesh, B.Fa.BOX, { mass: 0 }, scene);
+    else if (!on && d.col) { try { d.col.dispose(); } catch (e) {} d.col = null; }
+  }
+  function homeTick(dt, pos, now) {
+    const d = HD.door; if (!d) return;
+    const b = homeB(), near = Math.hypot(pos.x - d.x, pos.z - d.z);
+    const inside = inRect(b.r, pos.x, pos.z), drive = !!(window.__kitDbg && window.__kitDbg.car);
+    const want = (S.home.st || now < HD.visit || inside) && !drive && near < 2.4 ? 1 : 0;
+    if (d.open === want) return;
+    // elle ne se referme pas sur toi
+    if (!want && near < 1.0) return;
+    if (want && d.open === 0) sound('lock');
+    d.open = clamp(d.open + Math.sign(want - d.open) * dt * 1.8, 0, 1);
+    d.piv.rotation.y = d.base - d.open * 1.5;
+    setHomeCol(d.open < 0.2);
   }
   function amountPanel(title, sub, color, label, max, ok, onOk, presets, red) {
     PANEL.open({ title, sub, color, amount: { label, max, value: Math.min(max, presets && presets[2] || 100), ok, onOk, presets: presets || [20, 50, 100, 500, 1000, 5000], red } });
@@ -3689,6 +4274,7 @@
     P.day++;
     if (!P.today && !P.inval && P.pts < 12) { P.pts++; later(600, '🪪 Une journée sans infraction : +1 point sur ton permis (' + P.pts + '/12)'); }
     P.today = 0; dirty = true;
+    try { homeNewDay(); } catch (e) { console.warn('fusion eco: loyer', e); }
   }
   function permisText() {
     const P = S.permis;
@@ -3814,6 +4400,7 @@
         setVaultCol(b, d.open < 0.35);
       }
     }
+    try { homeTick(dt, pos, now); } catch (e) { if (HD.err++ < 3) console.warn('fusion eco: appartement', e); }
     // armes prêtées par la base
     tAcc += dt;
     if (tAcc > 1) { tAcc = 0; returnLoans(pos); refill(1); }
@@ -3882,6 +4469,7 @@
       const made = finalize();
       nightInit();
       for (const b of PLACES) if (b.vdoor) { try { vaultDoor(b); } catch (e) { console.warn('fusion eco: coffre', e); } }
+      { const hb = homeB(); if (hb) { try { homeExtras(hb); } catch (e) { console.warn('fusion eco: appartement', e); } } }
       // centres des quartiers (pour cacher ceux qui sont loin)
       const all = [1e9, 1e9, -1e9, -1e9];
       for (const b of PLACES) {
@@ -3936,6 +4524,7 @@
       return { id: v._fwId, name: nameOf(v), at: [Math.round(v.position.x * 10) / 10, Math.round(v.position.z * 10) / 10], fuel: t && !v.wrecked ? Math.round(fuelOf(v) * 10) / 10 : null, cap: t ? t[0] : null, wrecked: !!v.wrecked };
     }),
     assist: { info: assistInfo, fuel: assistFuel, repair: assistRepair },
+    get home() { const H = S.home; return { st: H.st, since: H.since, unpaid: H.unpaid, safe: Math.round(H.safe), fridge: H.fridge, dep: H.dep, rent: HOME.rent, buy: HOME.buy, status: homeStatus() }; },
     get state() { return { cars: S.cars.length, cash: Math.round(S.cash), bank: Math.round(S.bank), bag: Math.round(S.bag), vault: Object.fromEntries(Object.entries(S.vault).map(([k, v]) => [k, Math.round(v)])), job: JOB.kind, loan: S.loan.slice(), wanted: wanted(), panel: PANEL.state, heists: PLACES.filter(b => b.heist).map(b => ({ id: b.id, phase: b.heist.phase, drill: Math.round((b.heist.drill || 0) * 10) / 10, door: b.vdoor ? Math.round(b.vdoor.open * 100) / 100 : null })) }; },
     get places() { return ALL.map(b => ({ id: b.id, kind: b.kind, name: b.name, r: b.r, door: b.door, P: b.P, spots: b.spots.map(s => ({ key: s.key, at: [Math.round(s.x * 100) / 100, Math.round(s.z * 100) / 100], label: s.label })) })); },
     test: {
@@ -4038,6 +4627,13 @@
       limitHud: () => Object.assign({ shown: !!(RD.el && RD.el.isConnected && !RD.el.hidden) }, RD.hud || {}),
       flashHold(i, on) { const m = i < 0 ? MAT.redFlash : RADARS[i] && RADARS[i].flashMat; if (!m) return false; m.emissiveColor.set(on ? 1.6 : 0, on ? 1.6 : 0, on ? 1.5 : 0); return true; },
       school() { const b = PLACES.find(q => q.kind === 'school'); if (!b) return null; openSchool(b); return PANEL.state; },
+      // l'appartement
+      home: () => Object.assign({}, S.home, { door: HD.door ? { open: Math.round(HD.door.open * 100) / 100, col: !!HD.door.col, at: [HD.door.x, HD.door.z] } : null, banner: HD.banner ? HD.banner.isEnabled() : null, visit: HD.visit > performance.now() }),
+      setHome(o) { Object.assign(S.home, o || {}); homeChanged(); return Object.assign({}, S.home); },
+      bag(v) { S.bag = v; S.bagFrom = v > 0 ? 'test' : ''; changed(0); return S.bag; },
+      bays() { const b = homeB(); return b ? [0, 1].map(i => bayAt(b, i)) : null; },
+      park(id) { const b = homeB(), v = VEH.all.find(q => q._fwId === id); return b && v ? parkHome(b, v) : false; },
+      homeLocal(u, w) { const b = homeB(); return b ? L(b, u, w) : null; },
     },
   };
 })();

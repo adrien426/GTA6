@@ -108,7 +108,7 @@
     { k: 'fuel', i: '⛽', n: 'Essence' }, { k: 'atm', i: '🏧', n: 'Distributeurs' }, { k: 'bank', i: '🏦', n: 'Banques' },
     { k: 'cafe', i: '☕', n: 'Cafés' }, { k: 'grocery', i: '🛒', n: 'Épiceries' }, { k: 'pharmacy', i: '💊', n: 'Pharmacies' },
     { k: 'hospital', i: '🏥', n: 'Hôpitaux' }, { k: 'garage', i: '🔧', n: 'Garages' }, { k: 'lot', i: '🔑', n: 'Concessions' },
-    { k: 'hotel', i: '🛏️', n: 'Hôtel' }, { k: 'school', i: '🚦', n: 'Auto-école' }, { k: 'taxi', i: '🚕', n: 'Taxis' },
+    { k: 'home', i: '🏠', n: 'Logement' }, { k: 'hotel', i: '🛏️', n: 'Hôtel' }, { k: 'school', i: '🚦', n: 'Auto-école' }, { k: 'taxi', i: '🚕', n: 'Taxis' },
     { k: 'guns', i: '🔫', n: 'Armureries' }, { k: 'world', i: '🌍', n: 'Quartiers et jeux' },
   ];
   const ICON = Object.fromEntries(CATS.map(c => [c.k, c.i]));
@@ -163,7 +163,7 @@
     amendes: { n: 'Agence des amendes', av: '🏛️', c: '#455a64' }, banque: { n: 'Ta banque', av: '🏦', c: '#1565c0' },
     meteo: { n: 'Météo-Ville', av: '🌦️', c: '#0277bd' }, taxi: { n: 'Taxis de l’Avenue', av: '🚕', c: '#f9a825' },
     depannage: { n: 'Dépannage 24/7', av: '🛠️', c: '#ef6c00' }, police: { n: 'Police', av: '👮', c: '#283593' },
-    autoecole: { n: 'Auto-école de l’Avenue', av: '🚦', c: '#0d47a1' },
+    autoecole: { n: 'Auto-école de l’Avenue', av: '🚦', c: '#0d47a1' }, residence: { n: 'Résidence Les Palmiers', av: '🏠', c: '#00897b' },
     lea: { n: 'Léa', av: '👩', c: '#ad1457' }, sam: { n: 'Sam', av: '🧑', c: '#2e7d32' }, noah: { n: 'Noah', av: '👦', c: '#6a1b9a' }, ines: { n: 'Inès', av: '👧', c: '#00838f' },
   };
   const FRIENDS = ['lea', 'sam', 'noah', 'ines'];
@@ -290,8 +290,24 @@
       if (rnd() < 0.4) post(pick(USERS), pick(['Super chauffeur de taxi ce soir, 5 étoiles ⭐⭐⭐⭐⭐', 'Taxi impeccable, à l’heure et poli 👍', 'Le taxi a pris le pont de Palm Key, vue magnifique 🌉']));
     } else if (/^📦/.test(s) && /\+/.test(s)) {
       if (rnd() < 0.4) post(['@chef.burger', '🍔'], 'Merci au livreur, commande arrivée chaude 🍔🔥');
+    } else if (/^🔑 Bail signé/.test(s)) {
+      msg('residence', 'Bienvenue chez toi ! Ton bail est signé : le loft du rez-de-chaussée est à toi. Le loyer (110 $) est prélevé chaque nuit à minuit sur ton compte. La porte s’ouvre toute seule quand tu arrives, et ta place de parking t’attend à gauche de l’entrée 🅿️', atPlace('residence'), false);
+      post(pick(USERS), pick(['Nouveau voisin à la Résidence Les Palmiers, bienvenue 👋🏠', 'Quelqu’un a enfin loué le loft des Palmiers 🌴', 'Pendaison de crémaillère aux Palmiers bientôt ? 🎉']));
     } else if (/^🔑 /.test(s) && /achet|à toi|Félicitations/i.test(s)) {
       post(['@max.drive', '🏎️'], 'Belle nouvelle voiture aperçue en ville 😍');
+    } else if (/^🏡 Félicitations, tu es propriétaire/.test(s)) {
+      msg('residence', 'Félicitations, tu es propriétaire du loft ! Plus de loyer à payer. Le titre de propriété est dans l’appli Papiers 🪪', atPlace('residence'), false);
+      post(pick(USERS), 'Le loft des Palmiers est vendu ! Nouveau propriétaire dans le quartier 🏡🎉');
+    } else if (/^🏠 Loyer du jour prélevé/.test(s)) {
+      msg('residence', 'Loyer du jour prélevé : 110 $. Merci et bonne journée !', null, true);
+    } else if ((m = s.match(/^🏠 Loyer impayé \((\d) sur 3\)/))) {
+      msg('residence', 'Ton loyer n’a pas pu être prélevé (' + m[1] + ' impayé' + (+m[1] > 1 ? 's' : '') + ' sur 3). Approvisionne ton compte, sinon le bail sera résilié au troisième.', atPlace('residence'), false);
+    } else if (/^🏠 Bail résilié pour loyers impayés/.test(s)) {
+      msg('residence', 'Ton bail est résilié : trois loyers impayés. Le dépôt de garantie couvre la dette, et le contenu de ton coffre t’a été rendu.', null, false);
+    } else if (/^📝 Bail résilié/.test(s)) {
+      msg('residence', 'Ton bail est résilié. Ton dépôt de garantie t’a été rendu. Au revoir et merci !', null, true);
+    } else if (/^🏡 Loft revendu/.test(s)) {
+      msg('residence', 'La vente du loft est faite : l’argent est sur ton compte. Merci de ta confiance !', null, true);
     } else if (/^👮 Amende/.test(s)) {
       msg('police', 'Tu as été arrêté. ' + s.replace(/^👮 /, '') + '. Le butin éventuel a été saisi.', null, true);
     }
@@ -760,6 +776,14 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
           '<div class="pts ' + cls + '">' + Array.from({ length: 12 }, (_, k) => '<i class="' + (k < P.pts ? 'on' : '') + '"></i>').join('') + '</div><p>Infractions : ' + (P.n || 0) + ' · amendes : ' + money(P.fines || 0) + '</p>' + (P.last ? '<p style="opacity:.75">Dernière : ' + esc(P.last) + '</p>' : '') +
           '<button type="button" class="go alt" data-gpsid="auto-ecole">🚦 Auto-école</button></div>';
       }
+      let H = null; try { H = E && E.home; } catch (e) { }
+      if (H) {
+        h += '<div class="card"><h3>🏠 Logement</h3>' + (H.st === 'own' ? '<p><b>Titre de propriété</b> · loft de la Résidence Les Palmiers</p><p>Propriétaire depuis le jour ' + (H.since + 1) + '</p>'
+          : H.st === 'rent' ? '<p><b>Bail de location</b> · loft de la Résidence Les Palmiers</p><p>Locataire depuis le jour ' + (H.since + 1) + ' · loyer ' + money(H.rent) + ' par jour, prélevé à minuit</p>' + (H.unpaid ? '<p>⚠️ <b>' + H.unpaid + ' loyer' + (H.unpaid > 1 ? 's' : '') + ' impayé' + (H.unpaid > 1 ? 's' : '') + '</b> : au troisième, le bail est résilié</p>' : '')
+            : '<p>Pas encore de logement. Le loft de la Résidence Les Palmiers est à louer (' + money(H.rent) + ' par jour) ou à vendre (' + money(H.buy) + ').</p>') +
+          (H.st ? '<p>🔐 Coffre : ' + money(H.safe) + ' · 🧊 ' + H.fridge + ' repas dans le frigo</p>' : '') +
+          '<button type="button" class="go alt" data-gpsid="residence">🏠 ' + (H.st ? 'Rentrer chez toi' : 'Voir le loft') + '</button></div>';
+      }
       let cars = []; try { cars = E && E.myVehicles ? E.myVehicles() : []; } catch (e) { }
       h += '<div class="card"><h3>🚗 Cartes grises</h3>' + (cars.length ? cars.map(v => '<p>' + esc(v.name) + (v.wrecked ? ' · épave' : v.fuel != null ? ' · ⛽ ' + Math.round(v.fuel) + ' L' : '') + (v.at ? ' <button type="button" class="go alt" style="padding:3px 8px;margin:0 0 0 6px" data-carwp="' + v.at[0] + ',' + v.at[1] + '" data-carn="' + esc(v.name) + '">📍</button>' : '') + '</p>').join('') : '<p>Aucun véhicule à ton nom. Le showroom 🔑 est sur la carte.</p>') + '</div>';
       h += '<div class="card"><h3>⭐ Police</h3><p>' + (st.wanted > 0 ? '🚨 Tu es recherché : ' + '★'.repeat(st.wanted) : 'Tu n’es pas recherché') + '</p></div></div>';
@@ -891,6 +915,10 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
   window.__fwPhone = {
     open, close, toggle,
     get isOpen() { return isOpen; }, get app() { return app; },
+    // les dernières nouvelles de la ville (comptes d'info, météo, trafic), pour la télé de ton loft
+    // (pour la télé du loft : les nouvelles, la météo et le trafic, sans les messages sur l'appli elle-même)
+    news: n => S.posts.filter(p => (p.u === NEWS[0] || p.u === METEO[0] || p.u === TRAFIC[0]) && !/Échos/.test(p.text)).slice(-(n || 3)).reverse()
+      .map(p => ({ u: p.u, ch: p.u === NEWS[0] ? 'Ville-Info' : p.u === METEO[0] ? 'Météo' : 'Info trafic', av: p.av, text: p.text, h: hm(p.h) })),
     get state() { return { open: isOpen, app, sub, day: S.day, unread: unread(), msgs: S.msgs.length, posts: S.posts.length, ops: S.ops.length, photos: photos.length, photo: photoOn, busy, assist: ASSIST.job ? { kind: ASSIST.job.kind, left: Math.ceil(ASSIST.job.left) } : null, rides: RIDE.n, lastRide: RIDE.last, btn: !btn.hidden }; },
     test: {
       root: () => root, render, openApp, click: sel => { const el = root.querySelector(sel); if (!el) return false; el.click(); return true; },
