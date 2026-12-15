@@ -1299,7 +1299,7 @@
     lplane(b, MAT.gunWall, U / 2, b.F + 2.0, D - T - 0.02, 'f', U - 1.2, 2.2, [0, 0, (U - 1.2) / 4, 1]);
     lbox(b, MAT.ammo, T, b.F, 2, 0.9, b.F + 2.1, D - 5, { t: [2, 2], col: true, skip: 'b' });
     lplane(b, sgn(GUNPOSTER_UV), U - T - 0.02, b.F + 2.1, D * 0.4, 'l', 2.6, 1.3, GUNPOSTER_UV);
-    staff(b, KIT('vest'), U / 2, D - 2.3, U / 2, 1, 1.78);
+    staff(b, KIT('pnj_soldat'), U / 2, D - 2.3, U / 2, 1, 1.8);          // (l'armurier : un ancien militaire)
     spot(b, 'counter', U / 2, cw0 - 0.75, '🔫 ' + b.name + ' : comptoir', () => openGuns(b));
     // barreaux aux fenêtres
     const cur = CUR; CUR = null;
@@ -2013,7 +2013,7 @@
     lbox(b, MAT.totem, 8.75, F, 1.5, 11.0, F + 1.0, 2.15, { t: 1, col: true });
     lbox(b, MAT.steel, 8.7, F + 1.0, 1.45, 11.05, F + 1.06, 2.2, { t: 1 });
     lbox(b, MAT.hose, 9.9, F + 1.06, 1.95, 10.4, F + 1.4, 2.0, { t: 1 });
-    staff(b, KIT('cap'), 9.9, 2.6, 9.9, 0, 1.78);
+    staff(b, PAL('pnj_pull'), 9.9, 2.6, 9.9, 0, 1.76);
     spot(b, 'desk', 9.9, 0.95, '🔧 Atelier CHROME : préparer un véhicule', () => openTuning(b), 1.0);
     // le fond : établi, panneau à outils, servantes rouges, pneus empilés le long du mur de gauche
     lbox(b, MAT.steel, 0.9, F, D - 1.05, 7.9, F + 0.92, D - 0.32, { t: 1, col: true });
@@ -5760,7 +5760,7 @@
     b.spots.push({ b, key: 'stop', x: spotAt[0], z: spotAt[1], r: 1.7, label: '🚏 Arrêt ' + st.name + ' : horaires, ticket, pass', go: () => openBusStop(st) });
     st.place = b;
     // des gens qui attendent le bus (sous l'abribus)
-    const who = [KIT('pnj_femme'), PAL('pnj_pull'), KIT('james'), PAL('pnj_blond'), KIT('vest'), KIT('lucia'), PAL('pnj_pilote'), KIT('adam')];
+    const who = [KIT('pnj_femme'), PAL('pnj_pull'), KIT('james'), PAL('pnj_blond'), KIT('pnj_agent'), KIT('lucia'), PAL('pnj_pilote'), KIT('adam')];
     const s1 = F.W2(3.85, -2.0), s2 = F.W2(4.0, -3.4), lk = F.W2(1.0, -1.5), c0 = F.W2(3, -2);
     st.pop = { id: 'eco-bus-' + st.id, c: c0, act: 110, r: 5, standers: [
       { url: who[k % who.length], x: s1[0], z: s1[1], y: y0, h: 1.74, look: lk },
