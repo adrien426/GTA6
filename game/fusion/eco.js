@@ -43,7 +43,7 @@
     // permis : { pts : points (12), inval : invalidé, prob : probatoire, n : infractions, fines : amendes payées,
     //            day : jours de jeu passés, stage : le jour du dernier stage, today : une infraction aujourd'hui, last }
     // needs : la faim et la fatigue { food : 0 à 100 (100 = rassasié), energy : 0 à 100 (100 = reposé) }
-    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, taxi: {}, permis: {}, home: {}, needs: {}, t: Date.now() };
+    const s = { cash: 5000, bank: 25000, bag: 0, bagFrom: '', vault: {}, till: {}, sup: [], loan: [], cars: [], garage: 0, fuel: {}, can: '', tune: {}, taxi: {}, permis: {}, home: {}, needs: {}, bus: {}, t: Date.now() };
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (d && typeof d === 'object') for (const k in s) if (d[k] != null && typeof d[k] === typeof s[k]) s[k] = d[k];
@@ -78,6 +78,11 @@
       const num = (v, d) => (typeof v === 'number' && isFinite(v) ? clamp(v, 0, 100) : d);
       s.needs = { food: num(x.food, 80), energy: num(x.energy, 85) };
     }
+    {
+      // bus : tes trajets { n : nombre, pass : le jour (de jeu) du pass journée, spent : dépensé }
+      const x = s.bus && typeof s.bus === 'object' && !Array.isArray(s.bus) ? s.bus : {};
+      s.bus = { n: Math.max(0, x.n | 0), pass: typeof x.pass === 'number' && isFinite(x.pass) ? x.pass | 0 : -1, spent: Math.max(0, +x.spent || 0) };
+    }
     if (!(s.cash >= 0)) s.cash = 0;
     if (!(s.bank >= 0)) s.bank = 0;
     return s;
@@ -108,13 +113,13 @@
 
   /* ------------------------------------------------ petits sons (courts, pas de bruit de fond) -- */
   let AC = null;
-  function sound(kind) {
+  function sound(kind, vol) {
     try { if (localStorage.getItem('kit-sound') === 'off') return; } catch (e) {}
     try {
       if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
       if (AC.state === 'suspended') AC.resume();
       const t0 = AC.currentTime, out = AC.createGain();
-      out.gain.value = kind === 'alarm' ? 0.05 : 0.06; out.connect(AC.destination);
+      out.gain.value = (kind === 'alarm' ? 0.05 : 0.06) * (vol == null ? 1 : clamp(vol, 0, 1)); out.connect(AC.destination);
       const tone = (f, a, d, type) => {
         const o = AC.createOscillator(), g = AC.createGain();
         o.type = type || 'sine'; o.frequency.value = f; o.connect(g); g.connect(out);
@@ -129,6 +134,16 @@
       else if (kind === 'flash') { tone(2400, 0, 0.035, 'square'); tone(1500, 0.05, 0.06, 'square'); }
       else if (kind === 'drop') { tone(170, 0, 0.08, 'square'); tone(115, 0.06, 0.12, 'triangle'); }
       else if (kind === 'shake') { tone(95, 0, 0.1, 'square'); tone(75, 0.09, 0.12, 'square'); tone(88, 0.2, 0.1, 'square'); }
+      // le bus : la sonnette d'arrêt, les portes (un court souffle d'air), le klaxon, le bip de fermeture
+      else if (kind === 'ding') { tone(1046.5, 0, 0.35); tone(784, 0.22, 0.5); }
+      else if (kind === 'horn') { tone(311, 0, 0.32, 'sawtooth'); tone(392, 0, 0.32, 'sawtooth'); tone(311, 0.42, 0.22, 'sawtooth'); tone(392, 0.42, 0.22, 'sawtooth'); }
+      else if (kind === 'beep') { for (let i = 0; i < 3; i++) tone(1250, i * 0.16, 0.09, 'square'); }
+      else if (kind === 'busdoor') {
+        const n = Math.floor(AC.sampleRate * 0.42), buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) { const k = i / n; d[i] = (Math.random() * 2 - 1) * (k < 0.06 ? k / 0.06 : Math.pow(1 - k, 2.2)) * 0.5; }
+        const src = AC.createBufferSource(), f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.7;
+        src.buffer = buf; src.connect(f); f.connect(out); src.start(t0); src.stop(t0 + 0.45);
+      }
     } catch (e) {}
   }
 
@@ -184,7 +199,12 @@
   if (S.bag > 0) { S.cash += S.bag; S.bag = 0; setTimeout(() => toast('💰 Le butin caché est récupéré : ' + money(S.cash)), 9000); }
 
   /* ------------------------------------------------ l'affichage de l'argent ---------------------- */
-  const CSS = '#eco-money{position:absolute;right:14px;top:58px;text-align:right;pointer-events:none;line-height:1.15;text-shadow:0 1px 2px #000,0 0 8px #000b}' +
+  const CSS = '#eco-bus{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;border-radius:12px;background:#0b0f12e8;color:#ffb300;box-shadow:0 4px 16px #0008;pointer-events:none;white-space:nowrap;max-width:92vw;z-index:4}' +
+    '#eco-bus[hidden]{display:none}#eco-bus b{flex:none;width:30px;height:30px;border-radius:8px;background:#00897b;color:#fff;font:900 18px system-ui,sans-serif;display:flex;align-items:center;justify-content:center}' +
+    '#eco-bus div{min-width:0}#eco-bus span{display:block;font:800 14px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.6px;overflow:hidden;text-overflow:ellipsis}' +
+    '#eco-bus small{display:block;font:600 12.5px system-ui,sans-serif;color:#e6edf1;margin-top:2px;overflow:hidden;text-overflow:ellipsis}#eco-bus i{font:800 12.5px system-ui,sans-serif;font-style:normal;color:#ff8a65}#eco-bus i[hidden]{display:none}' +
+    '@media (max-width:640px){#eco-bus{top:92px;left:136px;right:88px;transform:none;max-width:none;padding:5px 10px 5px 6px}#eco-bus b{width:26px;height:26px;font-size:15px}#eco-bus span{font-size:12px;letter-spacing:.3px}#eco-bus small{font-size:11.5px}}' +
+    '#eco-money{position:absolute;right:14px;top:58px;text-align:right;pointer-events:none;line-height:1.15;text-shadow:0 1px 2px #000,0 0 8px #000b}' +
     '#eco-money b{display:block;font:900 22px system-ui,sans-serif;color:#8fe39a;letter-spacing:.2px}' +
     '#eco-money span{display:block;font:700 12px system-ui,sans-serif;color:#eef3ef}' +
     '#eco-money span.bag{color:#ffcf5c;font-size:13px}' +
@@ -4017,7 +4037,7 @@
     };
     for (const b of PLACES) if (b.du0 != null) { const p = doorPt(b); add(b.name, p[0], p[1]); }
     for (const Lt of LOTS) if (Lt.b) add(Lt.name.split(' · ')[0], (Lt.b.r[0] + Lt.b.r[2]) / 2, (Lt.b.r[1] + Lt.b.r[3]) / 2);
-    for (const ic of (B.ar && B.ar.icons) || []) if (ic.name && !/Épave|Station de taxis/.test(ic.name)) add(ic.name, ic.x, ic.z);
+    for (const ic of (B.ar && B.ar.icons) || []) if (ic.name && !/Épave|Station de taxis|Arrêt de bus/.test(ic.name)) add(ic.name, ic.x, ic.z);
     return (TX_SPOTS = out);
   }
   // les arrêts dessinés à la main, là où il n'y a pas de trottoir : l'aéroport (son icône est au milieu de la piste)
@@ -4717,6 +4737,1192 @@
     }
   }
 
+  /* ------------------------------------------------ les bus de la ville ------------------------ */
+  // La ligne 1 « Aéroport ⇄ Néo Cité », comme dans la vraie vie : deux bus de 12 m font la navette jour et nuit.
+  // Ils descendent l'avenue en se rangeant le long du trottoir à chaque arrêt (abribus, poteau, zigzag jaune),
+  // s'arrêtent au feu rouge du grand carrefour, cèdent le passage aux carrefours sans feux, attendent derrière
+  // une voiture ou un piéton (et klaxonnent si on leur barre la route), contournent une voiture garée sur leur
+  // chemin, mettent le clignotant, et font demi-tour par une boucle à chaque terminus : sur le tarmac de
+  // l'aéroport et devant Néo Cité (une petite gare routière). On monte quand les portes sont ouvertes (F près
+  // d'une porte) : ticket 2 $ ou pass journée 5 $ ; assis dedans, la caméra suit le bus, F demande l'arrêt
+  // (🔔), et l'on descend quand les portes s'ouvrent. Le bus n'est pas une voiture du jeu : il suit son trajet
+  // (une courbe lissée, essieu avant et essieu arrière dessus) et pousse ce qu'il touche (corps physique animé).
+  const BUS = {
+    W: 2.55, LEN: 12, FO: 2.7, WB: 6.0, H: 3.05, WR: 0.5,          // gabarit : largeur, longueur, porte-à-faux avant, empattement, hauteur, rayon des roues
+    cruise: 11.5, acc: 1.0, dec: 1.5, hard: 5.5, lat: 1.4,          // m/s et m/s² : en douceur, il y a des passagers debout
+    dwell: 8, term: 20, ticket: 2, pass: 5, n: 2,
+    LANE: 1.9, PULL: 4.5, COL: '#00897b',
+  };
+  // les arrêts, dans le sens de la marche : e [x, z] le nez du bus arrêté (terminus, le bus roule vers l'est),
+  // s / n la position (z) du nez à un arrêt de l'avenue, vers le sud / vers le nord (le bus se range à droite)
+  // (les abribus évitent les lampadaires : côté ouest tous les 30 m, côté est décalés de 15 m)
+  const BUS_STOPS = [
+    { id: 'aeroport', name: 'Aéroport', term: true, e: [-190, 230] },
+    { id: 'hopital-s', name: 'Hôpital Central', s: 214 },
+    { id: 'banque-s', name: 'Banque Centrale', s: 126 },
+    { id: 'carrefour-s', name: 'Grand Carrefour', s: -40 },
+    { id: 'autoecole-s', name: 'Auto-école', s: -100 },
+    { id: 'stade-s', name: 'Stade', s: -186 },
+    { id: 'neocite', name: 'Néo Cité', term: true, e: [-8, -329] },
+    { id: 'stade-n', name: 'Stade', n: -168 },
+    { id: 'autoecole-n', name: 'Auto-école', n: -62 },
+    { id: 'carrefour-n', name: 'Grand Carrefour', n: 40 },
+    { id: 'banque-n', name: 'Banque Centrale', n: 150 },
+    { id: 'hopital-n', name: 'Hôpital Central', n: 192 },
+  ];
+  const BUS_DEST = ['Néo Cité', 'Aéroport'];
+  // la direction après un arrêt (0 : vers Néo Cité, 1 : vers l'Aéroport)
+  const stopDir = k => (k < 6 ? 0 : 1);
+  const BP = { X: null, Z: null, HX: null, HZ: null, V: null, T: null, N: 0, L: 0, ds: 0.5, gates: [] };
+  const BUSES = [];
+  const RIDE = { bus: null, req: false, from: -1, el: null, txt: '', t: 0, n: 0, last: null };
+  let busOk = false, busErr = 0, busSeq = 0;
+
+  // le trajet : une boucle de points [x, z, r] (r : le rayon du virage en ce point), dans le sens de la marche
+  function busCorners() {
+    const P = [], p = (x, z, r) => P.push([x, z, r || 0]), A = BUS.LANE, U = BUS.PULL;
+    p(-176, 230, 10);                                     // le tarmac : à gauche, vers la route de la piste
+    p(-176, 268.1, 8);                                    // à droite : la voie vers l'est
+    p(-58, 268.1, 60); p(-40, 268.5, 60);                 // la rue se rétrécit avant l'avenue
+    p(-A, 268.5, 7);                                      // à droite dans l'avenue, vers le sud
+    for (const st of BUS_STOPS.filter(q => q.s != null).sort((a, b) => b.s - a.s)) { const z = st.s; p(-A, z + 26, 30); p(-U, z + 13, 30); p(-U, z - 1, 30); p(-A, z - 14, 30); }
+    p(-A, -276, 80); p(-3.5, -294, 80);                   // la route s'élargit vers Néo Cité
+    p(-3.5, -310, 8);                                     // à droite : la boucle de la gare routière
+    p(-38, -310, 9); p(-38, -329, 9);
+    p(3.5, -329, 9);                                      // à gauche dans l'avenue, vers le nord
+    p(3.5, -294, 80); p(A, -276, 80);
+    for (const st of BUS_STOPS.filter(q => q.n != null).sort((a, b) => a.n - b.n)) { const z = st.n; p(A, z - 26, 30); p(U, z - 13, 30); p(U, z + 1, 30); p(A, z + 14, 30); }
+    p(A, 271.5, 9);                                       // à gauche : la route de la piste, vers l'ouest
+    p(-40, 271.5, 60); p(-58, 271.9, 60);
+    p(-222, 271.9, 10);                                   // à gauche sur le tarmac
+    p(-222, 230, 10);                                     // à gauche : le quai du terminus, vers l'est
+    return P;
+  }
+  // les virages arrondis (un arc de cercle à chaque coin), puis un point tous les 0,5 m
+  function busPath() {
+    const C = busCorners(), n = C.length, pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = C[(i + n - 1) % n], b = C[i], c = C[(i + 1) % n];
+      let ux = b[0] - a[0], uz = b[1] - a[1]; const la = Math.hypot(ux, uz); ux /= la; uz /= la;
+      let vx = c[0] - b[0], vz = c[1] - b[1]; const lb = Math.hypot(vx, vz); vx /= lb; vz /= lb;
+      const th = Math.acos(clamp(ux * vx + uz * vz, -1, 1)), cr = ux * vz - uz * vx;
+      if (!b[2] || th < 0.002) { pts.push([b[0], b[1]]); continue; }
+      const d = Math.min(b[2] * Math.tan(th / 2), la * 0.48, lb * 0.48), r = d / Math.tan(th / 2), sg = cr > 0 ? 1 : -1;
+      const tx = b[0] - ux * d, tz = b[1] - uz * d, ox = tx - uz * r * sg, oz = tz + ux * r * sg;
+      const a0 = Math.atan2(tz - oz, tx - ox), steps = Math.max(2, Math.ceil(th * r / 0.4));
+      for (let k = 0; k <= steps; k++) { const an = a0 + sg * th * k / steps; pts.push([ox + Math.cos(an) * r, oz + Math.sin(an) * r]); }
+    }
+    const m = pts.length, cum = [0];
+    for (let i = 1; i <= m; i++) { const p0 = pts[i - 1], p1 = pts[i % m]; cum.push(cum[i - 1] + Math.hypot(p1[0] - p0[0], p1[1] - p0[1])); }
+    const L = cum[m], N = Math.round(L / 0.5), ds = L / N;
+    const X = new Float32Array(N), Z = new Float32Array(N);
+    for (let k = 0, j = 0; k < N; k++) {
+      const s = k * ds;
+      while (j < m - 1 && cum[j + 1] < s) j++;
+      const p0 = pts[j], p1 = pts[(j + 1) % m], t = clamp((s - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j]), 0, 1);
+      X[k] = p0[0] + (p1[0] - p0[0]) * t; Z[k] = p0[1] + (p1[1] - p0[1]) * t;
+    }
+    const HX = new Float32Array(N), HZ = new Float32Array(N), V = new Float32Array(N), T = new Int8Array(N);
+    for (let k = 0; k < N; k++) {
+      const a = (k + N - 1) % N, b = (k + 1) % N, dx = X[b] - X[a], dz = Z[b] - Z[a], l = Math.hypot(dx, dz) || 1;
+      HX[k] = dx / l; HZ[k] = dz / l;
+    }
+    // la vitesse permise : les virages (accélération latérale douce), le tarmac, la boucle et la petite rue
+    const cap = (x, z) => (x < -168 && z > 205 && z < 264 ? 6.5 : z < -302 ? 7 : x < -8 && x > -64 && z > 262 && z < 278 ? 9 : BUS.cruise);
+    for (let k = 0; k < N; k++) {
+      const a = (k + N - 4) % N, b = (k + 4) % N;
+      const t0 = Math.atan2(HX[a], HZ[a]), t1 = Math.atan2(HX[b], HZ[b]);
+      const dth = Math.abs(Math.atan2(Math.sin(t1 - t0), Math.cos(t1 - t0))), kap = dth / (8 * ds);
+      V[k] = Math.min(cap(X[k], Z[k]), Math.sqrt(BUS.lat / Math.max(kap, 1e-5)));
+    }
+    for (let pass = 0; pass < 2; pass++) for (let k = N - 1; k >= 0; k--) { const nx = V[(k + 1) % N]; V[k] = Math.min(V[k], Math.sqrt(nx * nx + 2 * BUS.dec * ds)); }
+    // le clignotant : un vrai virage (plus de 35°) dans les 22 m qui viennent, et de quel côté
+    for (let k = 0; k < N; k++) {
+      const b = (k + Math.round(22 / ds)) % N, t0 = Math.atan2(HX[k], HZ[k]), t1 = Math.atan2(HX[b], HZ[b]);
+      const d = Math.atan2(Math.sin(t1 - t0), Math.cos(t1 - t0));
+      T[k] = Math.abs(d) > 0.6 ? (d > 0 ? 1 : -1) : 0;               // atan2(x, z) croît vers la droite
+    }
+    Object.assign(BP, { X, Z, HX, HZ, V, T, N, L, ds });
+  }
+  const bIdx = s => { const N = BP.N; let i = Math.floor(s / BP.ds) % N; if (i < 0) i += N; return i; };
+  // un point du trajet (avec le décalage latéral d'un contournement) : [x, z]
+  function busAt(s, b) {
+    const N = BP.N, ds = BP.ds; s = ((s % BP.L) + BP.L) % BP.L;
+    const i = Math.floor(s / ds) % N, j = (i + 1) % N, t = s / ds - Math.floor(s / ds);
+    let x = BP.X[i] + (BP.X[j] - BP.X[i]) * t, z = BP.Z[i] + (BP.Z[j] - BP.Z[i]) * t;
+    const o = b ? busOff(b, s) : 0;
+    if (o) { x += -BP.HZ[i] * o; z += BP.HX[i] * o; }            // o > 0 : vers la gauche
+    return [x, z];
+  }
+  // la distance le long de la boucle jusqu'à un point devant (0 … L)
+  const bAhead = (from, to) => { const L = BP.L; return (((to - from) % L) + L) % L; };
+  // …ou signée (négative : déjà dépassé, dans la demi-boucle derrière)
+  const bSigned = (from, to) => { const d = bAhead(from, to); return d > BP.L / 2 ? d - BP.L : d; };
+  // le décalage latéral du contournement d'un obstacle, à la position s du trajet (rampe r1, len à fond, retour r2)
+  function busOff(b, s) {
+    const A = b.avoid; if (!A) return 0;
+    const u = bSigned(A.a, s);
+    if (u <= 0) return 0;
+    let k;
+    if (u < A.r1) k = u / A.r1;
+    else if (u < A.r1 + A.len) k = 1;
+    else if (u < A.r1 + A.len + A.r2) k = 1 - (u - A.r1 - A.len) / A.r2;
+    else return 0;
+    return A.o * k * k * (3 - 2 * k);
+  }
+  function busNearest(x, z) {
+    let best = 0, bd = 1e18;
+    for (let k = 0; k < BP.N; k++) { const d = (BP.X[k] - x) ** 2 + (BP.Z[k] - z) ** 2; if (d < bd) { bd = d; best = k; } }
+    return best * BP.ds;
+  }
+  // les feux, les carrefours sans feux et les endroits où le bus coupe une voie (céder le passage)
+  function busGates() {
+    const T = window.__fwTraffic, G = [];
+    const sig = T && T.nodeNear ? T.nodeNear(0, 0, 4) : -1;
+    if (sig >= 0) {
+      G.push({ kind: 'sig', node: sig, grp: 0, s: busNearest(-BUS.LANE, 11.4) - BUS.FO - 0.4 });
+      G.push({ kind: 'sig', node: sig, grp: 0, s: busNearest(BUS.LANE, -11.4) - BUS.FO - 0.4 });
+    }
+    for (const [nx, nz] of [[0, 270], [0, -143]]) {
+      const id = T && T.nodeNear ? T.nodeNear(nx, nz, 4) : -1;
+      if (id < 0) continue;
+      // les passages du trajet à moins de 13 m du centre du carrefour
+      let run = null;
+      for (let k = 0; k <= BP.N; k++) {
+        const i = k % BP.N, inside = Math.hypot(BP.X[i] - nx, BP.Z[i] - nz) < 13;
+        if (inside && !run) run = { a: i * BP.ds };
+        if (!inside && run) { const b = i * BP.ds; G.push({ kind: 'resv', node: id, s: run.a - BUS.FO - 0.6, len: bAhead(run.a, b) }); run = null; }
+      }
+    }
+    // céder le passage : la boucle de Néo Cité rejoint l'avenue en coupant la voie vers le sud ; le tarmac
+    // rejoint la route de la piste (voie vers l'est) ; et le bus tourne à gauche sur le tarmac en la coupant
+    G.push({ kind: 'yield', s: busNearest(-10.2, -329), at: [-1, -326], box: [-8.6, -352, 8.6, -286] });
+    G.push({ kind: 'yield', s: busNearest(-176, 255), at: [-174, 267], box: [-252, 263, -150, 270.3] });
+    G.push({ kind: 'yield', s: busNearest(-207, 271.9), at: [-221, 268], box: [-252, 263, -212, 270.3] });
+    BP.gates = G;
+  }
+
+  /* --- le bus : la carrosserie (une texture pour tout le bus), les roues, les portes, les feux ---------- */
+  // la texture du bus (2048 x 1024) : flanc droit (portes) en haut, flanc gauche dessous, puis l'avant,
+  // l'arrière, le toit, un vantail de porte, l'enjoliveur et quelques aplats de couleur
+  const BT = {
+    R: [0, 0, 2048, 320], Lf: [0, 352, 2048, 320], F: [0, 704, 512, 320], Bk: [512, 704, 512, 320],
+    Roof: [1024, 704, 640, 160], Door: [1680, 704, 96, 320], Hub: [1792, 704, 128, 128],
+    white: [1936, 704, 48, 48], black: [1992, 704, 48, 48], grey: [1936, 760, 48, 48], teal: [1992, 760, 48, 48], dark: [1936, 816, 48, 48],
+    y0: 0.3, ys: 2.86, yr: 3.02,
+  };
+  const BUS_Z = { fa: 6 - 2.7, ra: 6 - 2.7 - 6, fd: [4.1, 5.4], md: [-0.6, 0.7] };      // essieux, porte avant, porte du milieu (z local)
+  // la position dans le dessin d'un flanc : z local (−6 … 6) et hauteur y → pixels (x, y) de la région
+  const sidePx = (right, z, y) => [(right ? z + 6 : 6 - z) / 12 * 2048, (BT.ys - y) / (BT.ys - BT.y0) * 320];
+  function busPaint(c, W, H) {
+    const tealC = '#00897b', lime = '#c0ca33', white = '#f4f6f6';
+    c.fillStyle = '#9aa0a4'; c.fillRect(0, 0, W, H);
+    const glassGrad = (x0, y0, x1, y1) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#2c3d47'); g.addColorStop(0.45, '#1a262e'); g.addColorStop(1, '#121b21'); return g; };
+    function side(right) {
+      const oy = right ? 0 : 352, P = (z, y) => { const p = sidePx(right, z, y); return [p[0], p[1] + oy]; };
+      const rect = (z0, y0, z1, y1, col) => { const a = P(z0, y1), b = P(z1, y0); c.fillStyle = col; c.fillRect(Math.min(a[0], b[0]), a[1], Math.abs(b[0] - a[0]), b[1] - a[1]); };
+      rect(-6, BT.y0, 6, BT.ys, white);
+      // la livrée : bandeau bas turquoise, filet vert anis, bandeau haut blanc avec le nom du réseau
+      rect(-6, BT.y0, 6, 0.98, tealC);
+      rect(-6, 0.98, 6, 1.05, lime);
+      // les vitres (teintées, avec des reflets) et les montants
+      const y0 = 1.13, y1 = 2.56;
+      const glass = (z0, z1) => { const a = P(z0, y1), b = P(z1, y0); const x = Math.min(a[0], b[0]), w = Math.abs(b[0] - a[0]); c.fillStyle = glassGrad(0, a[1], 0, b[1]); c.fillRect(x, a[1], w, b[1] - a[1]);
+        c.fillStyle = 'rgba(255,255,255,0.07)'; c.beginPath(); c.moveTo(x + w * 0.15, a[1]); c.lineTo(x + w * 0.45, a[1]); c.lineTo(x + w * 0.25, b[1]); c.lineTo(x, b[1]); c.lineTo(x, a[1] + (b[1] - a[1]) * 0.6); c.closePath(); c.fill(); };
+      const stops = right ? [-5.85, -4.35, -2.95, -1.55, -0.62, 0.72, 1.72, 2.9, 4.08] : [-5.85, -4.35, -2.95, -1.55, -0.15, 1.25, 2.65, 4.05, 5.85];
+      for (let i = 0; i < stops.length - 1; i++) {
+        const z0 = stops[i] + 0.06, z1 = stops[i + 1] - 0.06;
+        if (right && z0 > -0.7 && z1 < 0.8) continue;               // la porte du milieu
+        glass(z0, z1);
+      }
+      if (right) glass(5.48, 5.9);                                  // la petite vitre devant la porte avant
+      // des passagers assis (silhouettes derrière les vitres)
+      c.fillStyle = 'rgba(8,12,15,0.55)';
+      const seats = right ? [-5.2, -3.6, -2.2, 1.2, 2.3, 3.4] : [-5.3, -3.9, -2.4, -0.9, 0.6, 2.0, 3.3];
+      seats.forEach((z, i) => {
+        if ((i * 7 + (right ? 3 : 1)) % 3 === 0) return;
+        const p = P(z, 1.62), hr = 9;
+        c.beginPath(); c.arc(p[0], p[1] - 14, hr, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.ellipse(p[0], p[1] + 10, 20, 15, 0, Math.PI, 0); c.fill(); c.fillRect(p[0] - 20, p[1] + 10, 40, 26);
+      });
+      // les portes (côté droit) : l'intérieur sombre, la barre jaune et la marche
+      if (right) for (const [d0, d1] of [BUS_Z.fd, BUS_Z.md]) {
+        rect(d0, 0.32, d1, 2.62, '#14191d');
+        rect(d0 + 0.02, 0.32, d1 - 0.02, 0.42, '#596168');
+        const m = (d0 + d1) / 2; rect(m - 0.02, 0.45, m + 0.02, 2.5, '#f2c200');
+        rect(d0, 2.62, d1, 2.68, '#222a2f');
+      }
+      // le poste de conduite (côté gauche, à l'avant) : une vitre plus grande
+      if (!right) glass(4.12, 5.9);
+      // les passages de roues (sombres) : le trou est dans la carrosserie, on assombrit juste le pourtour
+      for (const za of [BUS_Z.fa, BUS_Z.ra]) {
+        const p = P(za, 0.5), r = 0.66 / 12 * 2048;
+        c.fillStyle = '#0c0f11'; c.beginPath(); c.ellipse(p[0], p[1], r, 0.68 / 2.56 * 320, 0, Math.PI, 0); c.fill();
+      }
+      // la grille du moteur (à l'arrière, en bas)
+      for (let k = 0; k < 6; k++) rect(-5.85, 0.42 + k * 0.08, -4.75, 0.46 + k * 0.08, '#24292d');
+      // le nom du réseau et la ligne
+      { const p = P(right ? 2.2 : -2.2, 2.71); c.fillStyle = tealC; c.font = '900 34px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('PALM BUS', p[0], p[1]); }
+      { const p = P(right ? -3.6 : 3.6, 0.66); c.fillStyle = '#ffffff'; c.font = '800 30px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(right ? 'Ligne 1 · Aéroport ⇄ Néo Cité' : 'Ligne 1 · Aéroport ⇄ Néo Cité', p[0], p[1]); }
+      // une publicité sur le flanc gauche (entre les essieux)
+      if (!right) {
+        const a = P(1.9, 0.96), b = P(-1.9, 0.34), x = a[0], y = a[1], w = b[0] - a[0], h = b[1] - a[1];
+        c.fillStyle = '#3e2723'; c.fillRect(x, y, w, h);
+        c.fillStyle = '#ffcc80'; c.font = '900 40px Georgia, serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('Café du Parc', x + 110, y + h * 0.38);
+        c.fillStyle = '#ffffff'; c.font = '600 22px system-ui, sans-serif'; c.fillText('l’espresso à 2 $ · avenue Nord', x + 110, y + h * 0.75);
+        c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(x + 55, y + h * 0.58, 30, 20, 0, 0, Math.PI); c.fill(); c.fillRect(x + 25, y + h * 0.36, 60, h * 0.22);
+        c.strokeStyle = '#ffffff'; c.lineWidth = 5; c.beginPath(); c.arc(x + 88, y + h * 0.5, 10, -1.2, 1.2); c.stroke();
+      }
+      // une ligne de séparation entre la jupe et la caisse
+      c.fillStyle = 'rgba(0,0,0,0.25)'; const a = P(-6, 0.42), b = P(6, 0.42); c.fillRect(Math.min(a[0], b[0]), a[1], Math.abs(b[0] - a[0]), 3);
+    }
+    side(true); side(false);
+    // l'avant (vu de face : le flanc droit du bus est à gauche de l'image)
+    {
+      const [ox, oy, w, h] = BT.F, X = x => ox + (1.275 - x) / 2.55 * w, Y = y => oy + (BT.yr - y) / (BT.yr - BT.y0) * h;
+      c.fillStyle = white; c.fillRect(ox, oy, w, h);
+      c.fillStyle = tealC; c.fillRect(ox, Y(0.98), w, Y(BT.y0) - Y(0.98));
+      c.fillStyle = lime; c.fillRect(ox, Y(1.05), w, Y(0.98) - Y(1.05));
+      // le pare-brise (un grand vitrage) et le bandeau de la girouette au-dessus
+      c.fillStyle = glassGrad(0, Y(2.58), 0, Y(1.12)); c.fillRect(X(1.18), Y(2.58), X(-1.18) - X(1.18), Y(1.12) - Y(2.58));
+      c.fillStyle = 'rgba(255,255,255,0.08)'; c.beginPath(); c.moveTo(X(0.9), Y(2.58)); c.lineTo(X(0.2), Y(2.58)); c.lineTo(X(0.75), Y(1.12)); c.lineTo(X(1.15), Y(1.12)); c.closePath(); c.fill();
+      c.fillStyle = '#0b0d0f'; c.fillRect(X(1.0), Y(2.92), X(-1.0) - X(1.0), Y(2.6) - Y(2.92));
+      c.fillStyle = '#20262a'; c.fillRect(X(0.02), Y(2.58), 4, Y(1.12) - Y(2.58));
+      // les essuie-glaces
+      c.strokeStyle = '#111'; c.lineWidth = 4; c.beginPath(); c.moveTo(X(0.75), Y(1.16)); c.lineTo(X(0.1), Y(1.62)); c.moveTo(X(-0.35), Y(1.16)); c.lineTo(X(-0.95), Y(1.6)); c.stroke();
+      // les phares, la calandre, le nom et la plaque
+      for (const s of [1, -1]) { c.fillStyle = '#dfe6ea'; c.fillRect(X(s * 1.18), Y(0.78), X(s * 0.78) - X(s * 1.18), Y(0.58) - Y(0.78)); c.fillStyle = '#ffffff'; c.beginPath(); c.arc((X(s * 1.08) + X(s * 0.88)) / 2, (Y(0.78) + Y(0.58)) / 2, 9, 0, 7); c.fill(); }
+      c.fillStyle = '#1c2226'; c.fillRect(X(0.5), Y(0.86), X(-0.5) - X(0.5), Y(0.62) - Y(0.86));
+      c.fillStyle = '#ffffff'; c.font = '900 28px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('PALM BUS', ox + w / 2, Y(0.92) + 2);
+      c.fillStyle = '#f5f5f5'; c.fillRect(X(0.3), Y(0.52), X(-0.3) - X(0.3), Y(0.4) - Y(0.52)); c.fillStyle = '#1a237e'; c.fillRect(X(0.3), Y(0.52), 10, Y(0.4) - Y(0.52));
+      c.fillStyle = '#111'; c.font = '700 18px monospace'; c.fillText('BU-101-PC', ox + w / 2 + 4, (Y(0.52) + Y(0.4)) / 2);
+    }
+    // l'arrière : la lunette, le numéro de ligne, les feux, la grille du moteur
+    {
+      const [ox, oy, w, h] = BT.Bk, X = x => ox + (x + 1.275) / 2.55 * w, Y = y => oy + (BT.yr - y) / (BT.yr - BT.y0) * h;
+      c.fillStyle = white; c.fillRect(ox, oy, w, h);
+      c.fillStyle = tealC; c.fillRect(ox, Y(0.98), w, Y(BT.y0) - Y(0.98));
+      c.fillStyle = lime; c.fillRect(ox, Y(1.05), w, Y(0.98) - Y(1.05));
+      c.fillStyle = glassGrad(0, Y(2.5), 0, Y(1.75)); c.fillRect(X(-1.05), Y(2.5), X(1.05) - X(-1.05), Y(1.75) - Y(2.5));
+      c.fillStyle = '#0b0d0f'; c.fillRect(X(-0.35), Y(2.88), X(0.35) - X(-0.35), Y(2.6) - Y(2.88));
+      c.fillStyle = '#ffb300'; c.font = '900 30px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('1', ox + w / 2, (Y(2.88) + Y(2.6)) / 2 + 2);
+      for (const s of [-1, 1]) { c.fillStyle = '#7a0d0d'; c.fillRect(X(s * 1.2), Y(1.55), X(s * 0.95) - X(s * 1.2), Y(0.95) - Y(1.55)); }
+      for (let k = 0; k < 7; k++) { c.fillStyle = '#263036'; c.fillRect(X(-0.8), Y(1.5) + k * 9, X(0.8) - X(-0.8), 5); }
+      c.fillStyle = '#f5f5f5'; c.fillRect(X(-0.3), Y(0.56), X(0.3) - X(-0.3), Y(0.44) - Y(0.56));
+      c.fillStyle = '#111'; c.font = '700 18px monospace'; c.fillText('BU-101-PC', ox + w / 2, (Y(0.56) + Y(0.44)) / 2);
+    }
+    // le toit (gris clair, des panneaux) et la clim
+    { const [ox, oy, w, h] = BT.Roof; c.fillStyle = '#c9cdd0'; c.fillRect(ox, oy, w, h); c.fillStyle = 'rgba(0,0,0,0.12)'; for (let i = 1; i < 8; i++) c.fillRect(ox + i * w / 8, oy, 2, h); }
+    // un vantail de porte : deux vitres dans un cadre noir
+    { const [ox, oy, w, h] = BT.Door; c.fillStyle = '#15191c'; c.fillRect(ox, oy, w, h); c.fillStyle = glassGrad(0, oy, 0, oy + h); c.fillRect(ox + 8, oy + 10, w - 16, h * 0.46); c.fillRect(ox + 8, oy + h * 0.52, w - 16, h * 0.4); c.fillStyle = '#cfd6da'; c.fillRect(ox + w - 10, oy + h * 0.45, 6, 26); }
+    // l'enjoliveur de roue (gris argent, cinq trous)
+    { const [ox, oy, w, h] = BT.Hub, cx = ox + w / 2, cy = oy + h / 2; c.fillStyle = '#111'; c.fillRect(ox, oy, w, h); c.fillStyle = '#9ea4a8'; c.beginPath(); c.arc(cx, cy, w * 0.36, 0, 7); c.fill(); c.fillStyle = '#5d6367'; for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; c.beginPath(); c.arc(cx + Math.cos(a) * w * 0.2, cy + Math.sin(a) * w * 0.2, w * 0.05, 0, 7); c.fill(); } c.fillStyle = '#c3c8cb'; c.beginPath(); c.arc(cx, cy, w * 0.09, 0, 7); c.fill(); }
+    for (const [k, col] of [['white', white], ['black', '#101214'], ['grey', '#8e959a'], ['teal', tealC], ['dark', '#1b2024']]) { const r = BT[k]; c.fillStyle = col; c.fillRect(r[0], r[1], r[2], r[3]); }
+  }
+  // la nuit : les vitres éclairées de l'intérieur, les phares et les feux arrière (même disposition, deux fois plus petite)
+  function busNight(c, W, H) {
+    c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    const k = W / 2048;
+    for (const right of [true, false]) {
+      const oy = right ? 0 : 352;
+      const a = sidePx(right, -5.8, 2.5), b = sidePx(right, 5.85, 1.16);
+      c.fillStyle = '#4a3c22'; c.fillRect(Math.min(a[0], b[0]) * k, (a[1] + oy) * k, Math.abs(b[0] - a[0]) * k, (b[1] - a[1]) * k);
+    }
+    { const [ox, oy, w, h] = BT.F, X = x => ox + (1.275 - x) / 2.55 * w, Y = y => oy + (BT.yr - y) / (BT.yr - BT.y0) * h;
+      for (const s of [1, -1]) { c.fillStyle = '#ffffff'; c.fillRect(X(s * 1.18) * k, Y(0.78) * k, (X(s * 0.78) - X(s * 1.18)) * k, (Y(0.58) - Y(0.78)) * k); }
+      c.fillStyle = '#2a2418'; c.fillRect(X(1.18) * k, Y(2.58) * k, (X(-1.18) - X(1.18)) * k, (Y(1.12) - Y(2.58)) * k); }
+    { const [ox, oy, w, h] = BT.Bk, X = x => ox + (x + 1.275) / 2.55 * w, Y = y => oy + (BT.yr - y) / (BT.yr - BT.y0) * h;
+      for (const s of [-1, 1]) { c.fillStyle = '#b01010'; c.fillRect(X(s * 1.2) * k, Y(1.55) * k, (X(s * 0.95) - X(s * 1.2)) * k, (Y(0.95) - Y(1.55)) * k); }
+      c.fillStyle = '#ffb300'; c.fillRect(X(-0.35) * k, Y(2.88) * k, (X(0.35) - X(-0.35)) * k, (Y(2.6) - Y(2.88)) * k); }
+  }
+  // un constructeur de maillage (positions, normales, coordonnées de texture, et couleurs au besoin)
+  function meshBuilder() {
+    const M = { P: [], N: [], U: [], I: [], C: null };
+    const uvOf = (r, fx, fy) => [(r[0] + fx * r[2]) / 2048, 1 - (r[1] + fy * r[3]) / 1024];
+    // un polygone convexe (ou en éventail depuis son premier point), n : sa normale vers l'extérieur ; l'ordre des
+    // points est remis dans le sens des faces du jeu (comme quad() : produit vectoriel opposé à la normale)
+    M.poly = (pts, n, uv, col) => {
+      let nx = 0, ny = 0, nz = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], c = pts[(i + 1) % pts.length];
+        nx += (a[1] - c[1]) * (a[2] + c[2]); ny += (a[2] - c[2]) * (a[0] + c[0]); nz += (a[0] - c[0]) * (a[1] + c[1]);
+      }
+      if (nx * n[0] + ny * n[1] + nz * n[2] > 0) pts = [pts[0]].concat(pts.slice(1).reverse());
+      const b = M.P.length / 3;
+      for (const p of pts) { M.P.push(p[0], p[1], p[2]); M.N.push(n[0], n[1], n[2]); const t = uv(p); M.U.push(t[0], t[1]); if (M.C) M.C.push(col[0], col[1], col[2], 1); }
+      for (let i = 1; i < pts.length - 1; i++) M.I.push(b, b + i, b + i + 1);
+    };
+    // une boîte posée dans une région de couleur unie
+    M.box = (x0, y0, z0, x1, y1, z1, r, skip) => {
+      const uv = () => uvOf(r, 0.5, 0.5), sk = skip || '';
+      if (sk.indexOf('x') < 0) M.poly([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], [1, 0, 0], uv);
+      if (sk.indexOf('X') < 0) M.poly([[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]], [-1, 0, 0], uv);
+      if (sk.indexOf('z') < 0) M.poly([[x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]], [0, 0, 1], uv);
+      if (sk.indexOf('Z') < 0) M.poly([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], [0, 0, -1], uv);
+      if (sk.indexOf('t') < 0) M.poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0], uv);
+      if (sk.indexOf('b') < 0) M.poly([[x1, y0, z0], [x0, y0, z0], [x0, y0, z1], [x1, y0, z1]], [0, -1, 0], uv);
+    };
+    M.uvOf = uvOf;
+    M.make = (name, mat) => {
+      const m = new B.Re(name, scene);
+      m.setVerticesData('position', M.P, !!M.dyn); m.setVerticesData('normal', M.N); m.setVerticesData('uv', M.U);
+      if (M.C) m.setVerticesData('color', M.C, true);
+      m.setIndices(M.I); m.material = mat; m.isPickable = false;
+      return m;
+    };
+    return M;
+  }
+  // la caisse : les deux flancs (troués aux passages de roues), l'avant, l'arrière, le toit et ses chanfreins,
+  // le dessous, la clim sur le toit, les rétroviseurs et les pare-chocs
+  function busBodyMesh(name, mat) {
+    const M = meshBuilder(), hw = 1.275, hr = 1.1, { y0, ys, yr } = BT, ya = 1.12, ra = 0.62, yc = 0.5;
+    for (const s of [1, -1]) {
+      const right = s > 0, x = s * hw, R = right ? BT.R : BT.Lf, n = [s, 0, 0];
+      const uv = p => { const q = sidePx(right, p[2], p[1]); return [(R[0] + q[0]) / 2048, 1 - (R[1] + q[1]) / 1024]; };
+      // (vu de l'extérieur : à droite, l'avant du bus est à droite de l'image ; à gauche, il est à gauche)
+      const quad = (z0, y_0, z1, y_1) => { const a = right ? z0 : z1, b = right ? z1 : z0; M.poly([[x, y_0, a], [x, y_0, b], [x, y_1, b], [x, y_1, a]], n, uv); };
+      quad(-6, ya, 6, ys);
+      // le bas de caisse entre les passages de roues
+      const arches = [BUS_Z.ra, BUS_Z.fa];
+      quad(-6, y0, arches[0] - ra, ya); quad(arches[0] + ra, y0, arches[1] - ra, ya); quad(arches[1] + ra, y0, 6, ya);
+      for (const zc of arches) {
+        const K = 10;
+        for (let k = 0; k < K; k++) {
+          const t0 = Math.PI - Math.PI * k / K, t1 = Math.PI - Math.PI * (k + 1) / K;
+          const za = zc + Math.cos(t0) * ra, ya0 = yc + Math.sin(t0) * ra, zb = zc + Math.cos(t1) * ra, yb0 = yc + Math.sin(t1) * ra;
+          // la bande au-dessus de l'arc
+          if (right) M.poly([[x, ya0, za], [x, yb0, zb], [x, ya, zb], [x, ya, za]], n, uv); else M.poly([[x, yb0, zb], [x, ya0, za], [x, ya, za], [x, ya, zb]], n, uv);
+          // le passage de roue (une demi-coquille sombre vers l'intérieur)
+          const xi = s * 0.86, dk = M.uvOf(BT.dark, 0.5, 0.5), nn = [0, -Math.sin((t0 + t1) / 2), -Math.cos((t0 + t1) / 2)];
+          if (right) M.poly([[x, ya0, za], [xi, ya0, za], [xi, yb0, zb], [x, yb0, zb]], nn, () => dk); else M.poly([[xi, ya0, za], [x, ya0, za], [x, yb0, zb], [xi, yb0, zb]], nn, () => dk);
+        }
+        // les côtés verticaux du passage (sous le centre de l'arc) et le fond
+        const dk = M.uvOf(BT.dark, 0.5, 0.5), xi = s * 0.86;
+        for (const [zz, nz] of [[zc - ra, 1], [zc + ra, -1]]) {
+          const pts = [[x, y0, zz], [xi, y0, zz], [xi, yc, zz], [x, yc, zz]];
+          if ((nz > 0) !== right) pts.reverse();
+          M.poly(pts, [0, 0, nz], () => dk);
+        }
+        // le fond du passage (vu de dehors) : un demi-disque en éventail et un rectangle dessous
+        const fan = [[xi, yc, zc]];
+        for (let k = 0; k <= 10; k++) { const t = Math.PI * k / 10; fan.push([xi, yc + Math.sin(t) * ra, zc + Math.cos(t) * ra]); }
+        M.poly(fan, [s, 0, 0], () => dk);
+        M.poly([[xi, y0, zc - ra], [xi, y0, zc + ra], [xi, yc, zc + ra], [xi, yc, zc - ra]], [s, 0, 0], () => dk);
+      }
+      // le chanfrein du toit
+      const cn = [s * 0.675, 0.738, 0], wv = M.uvOf(BT.white, 0.5, 0.5);
+      if (right) M.poly([[hw, ys, -6], [hw, ys, 6], [hr, yr, 6], [hr, yr, -6]], cn, () => wv);
+      else M.poly([[-hw, ys, 6], [-hw, ys, -6], [-hr, yr, -6], [-hr, yr, 6]], cn, () => wv);
+    }
+    // l'avant et l'arrière (des pentagones : le haut suit les chanfreins)
+    const fuv = (R, front) => p => [(R[0] + (front ? (hw - p[0]) : (p[0] + hw)) / (2 * hw) * R[2]) / 2048, 1 - (R[1] + (yr - p[1]) / (yr - y0) * R[3]) / 1024];
+    M.poly([[hw, y0, 6], [-hw, y0, 6], [-hw, ys, 6], [-hr, yr, 6], [hr, yr, 6], [hw, ys, 6]], [0, 0, 1], fuv(BT.F, true));
+    M.poly([[-hw, y0, -6], [hw, y0, -6], [hw, ys, -6], [hr, yr, -6], [-hr, yr, -6], [-hw, ys, -6]], [0, 0, -1], fuv(BT.Bk, false));
+    // le toit
+    const ruv = p => [(BT.Roof[0] + (p[2] + 6) / 12 * BT.Roof[2]) / 2048, 1 - (BT.Roof[1] + (p[0] + hr) / (2 * hr) * BT.Roof[3]) / 1024];
+    M.poly([[-hr, yr, -6], [hr, yr, -6], [hr, yr, 6], [-hr, yr, 6]], [0, 1, 0], ruv);
+    // le dessous (sombre)
+    M.box(-hw, y0, -6, hw, y0 + 0.001, 6, BT.black, 'xXzZt');
+    // la clim, les rétroviseurs (bras et miroir), les pare-chocs
+    M.box(-0.85, yr, -1.6, 0.85, yr + 0.26, 0.9, BT.grey, 'b');
+    for (const s of [1, -1]) {
+      M.box(Math.min(s * 1.27, s * 1.48), 2.38, 5.9, Math.max(s * 1.27, s * 1.48), 2.42, 5.96, BT.black);
+      M.box(Math.min(s * 1.44, s * 1.56), 1.86, 5.92, Math.max(s * 1.44, s * 1.56), 2.42, 6.06, BT.black);
+    }
+    M.box(-1.26, y0, 6, 1.26, 0.6, 6.07, BT.black, 'b');
+    M.box(-1.26, y0, -6.07, 1.26, 0.58, -6, BT.black, 'b');
+    return M.make(name, mat);
+  }
+  // des roues autour de l'axe x : sides [[côté, x intérieur, x extérieur], …] (l'origine au centre de la roue
+  // ou de l'essieu) ; l'enjoliveur est sur la face extérieure
+  function busAxleMesh(name, mat, sides) {
+    const M = meshBuilder(), K = 16, r = BUS.WR, tire = M.uvOf(BT.black, 0.5, 0.5);
+    for (const [s, x0, x1] of sides) {
+      const xo = x1, xi = x0;
+      for (let k = 0; k < K; k++) {
+        const a0 = k / K * Math.PI * 2, a1 = (k + 1) / K * Math.PI * 2;
+        const p = (x, a) => [x, Math.cos(a) * r, Math.sin(a) * r];
+        const nm = (a0 + a1) / 2, n = [0, Math.cos(nm), Math.sin(nm)];
+        if (s > 0) M.poly([p(xi, a0), p(xi, a1), p(xo, a1), p(xo, a0)], n, () => tire); else M.poly([p(xo, a0), p(xo, a1), p(xi, a1), p(xi, a0)], n, () => tire);
+      }
+      // le flanc extérieur avec l'enjoliveur
+      const cap = [];
+      for (let k = 0; k < K; k++) { const a = (s > 0 ? -1 : 1) * k / K * Math.PI * 2; cap.push([xo, Math.cos(a) * r, Math.sin(a) * r]); }
+      M.poly(cap, [s, 0, 0], q => M.uvOf(BT.Hub, 0.5 + q[2] / (2 * r) * s, 0.5 - q[1] / (2 * r)));
+      // le flanc intérieur (noir)
+      M.poly(cap.map(q => [xi, q[1], q[2]]), [-s, 0, 0], () => tire);
+    }
+    return M.make(name, mat);
+  }
+  // les vantaux des portes (quatre rectangles) : on recalcule leurs sommets quand elles s'ouvrent
+  function busDoorPos(k) {
+    const P = [], x = 1.283 + 0.1 * Math.min(1, k * 3), y0 = 0.36, y1 = 2.6;
+    for (const [d0, d1] of [BUS_Z.fd, BUS_Z.md]) {
+      const m = (d0 + d1) / 2, w = (d1 - d0) / 2, sl = 0.6 * k;
+      for (const [a, b] of [[d0 - sl, m - sl], [m + sl, d1 + sl]]) P.push(x, y0, a, x, y0, b, x, y1, b, x, y1, a);
+    }
+    return P;
+  }
+  function busDoorMesh(name, mat) {
+    const M = meshBuilder(), uv = BT.Door;
+    // (quatre rectangles : leurs sommets sont posés par busDoorPos, dans l'ordre bas-gauche, bas-droite, haut-droite, haut-gauche)
+    for (let i = 0; i < 4; i++) { const b = M.P.length / 3; M.P.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); for (let v = 0; v < 4; v++) M.N.push(1, 0, 0); M.I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+    for (let i = 0; i < 4; i++) { const a = M.uvOf(uv, 0, 1), b = M.uvOf(uv, 1, 0); M.U.push(a[0], a[1], b[0], a[1], b[0], b[1], a[0], b[1]); }
+    M.dyn = true;
+    const m = M.make(name, mat);
+    m.updateVerticesData('position', busDoorPos(0), true);
+    return m;
+  }
+  // les feux qui changent : stop (rouges, à l'arrière) et clignotants (orange, aux quatre coins), en couleurs de sommets
+  const LAMP_COL = { brakeOff: [0.3, 0.03, 0.03], tailNight: [0.62, 0.05, 0.04], brakeOn: [1, 0.1, 0.06], indOff: [0.3, 0.16, 0.03], indOn: [1, 0.62, 0.08] };
+  function busLampMesh(name, mat) {
+    const M = meshBuilder(); M.C = [];
+    const q = (pts, n, col) => M.poly(pts, n, () => [0, 0], col);
+    // 0-1 : stop gauche/droit ; 2-3 : clignotants arrière gauche/droit ; 4-5 : clignotants avant gauche/droit
+    for (const s of [-1, 1]) { const a = Math.min(s * 0.96, s * 1.2), b = Math.max(s * 0.96, s * 1.2); q([[a, 0.96, -6.012], [b, 0.96, -6.012], [b, 1.3, -6.012], [a, 1.3, -6.012]], [0, 0, -1], LAMP_COL.brakeOff); }
+    for (const s of [-1, 1]) { const a = Math.min(s * 0.96, s * 1.2), b = Math.max(s * 0.96, s * 1.2); q([[a, 1.33, -6.012], [b, 1.33, -6.012], [b, 1.5, -6.012], [a, 1.5, -6.012]], [0, 0, -1], LAMP_COL.indOff); }
+    for (const s of [-1, 1]) { const a = Math.min(s * 0.95, s * 1.2), b = Math.max(s * 0.95, s * 1.2); q([[b, 0.8, 6.012], [a, 0.8, 6.012], [a, 0.94, 6.012], [b, 0.94, 6.012]], [0, 0, 1], LAMP_COL.indOff); }
+    return M.make(name, mat);
+  }
+  // la girouette : le numéro et la destination en lettres orange (une texture par bus, redessinée au terminus)
+  function busSignDraw(t, dest) {
+    const c = t.getContext(), W = 512, H = 64;
+    c.fillStyle = '#0a0b0c'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#ffb300'; c.textBaseline = 'middle';
+    c.font = '900 46px monospace'; c.textAlign = 'center'; c.fillText('1', 34, H / 2 + 2);
+    c.fillRect(64, 8, 3, H - 16);
+    let f = 40; do { c.font = '800 ' + f + 'px system-ui, sans-serif'; f -= 2; } while (c.measureText(dest.toUpperCase()).width > W - 96 && f > 18);
+    c.textAlign = 'center'; c.fillText(dest.toUpperCase(), 64 + (W - 64) / 2, H / 2 + 2);
+    // une trame de points (comme les diodes)
+    c.fillStyle = 'rgba(0,0,0,0.35)'; for (let y = 0; y < H; y += 4) c.fillRect(0, y, W, 1); for (let x = 0; x < W; x += 4) c.fillRect(x, 0, 1, H);
+    t.update();
+  }
+  function busSignMesh(name, mat) {
+    const M = meshBuilder();
+    M.poly([[0.95, 2.62, 6.008], [-0.95, 2.62, 6.008], [-0.95, 2.9, 6.008], [0.95, 2.9, 6.008]], [0, 0, 1], p => [(0.95 - p[0]) / 1.9, (p[1] - 2.62) / 0.28]);
+    M.poly([[1.281, 2.64, 4.15], [1.281, 2.64, 5.4], [1.281, 2.82, 5.4], [1.281, 2.82, 4.15]], [1, 0, 0], p => [(p[2] - 4.15) / 1.25, (p[1] - 2.64) / 0.18]);
+    return M.make(name, mat);
+  }
+  // un bus complet : la racine (posée sur le trajet), ses morceaux, son corps physique (animé), sa girouette
+  function busMake(i, s0, next) {
+    if (!MAT.busBody) {
+      const tex = canvasTex('busBody', 2048, 1024, busPaint), nt = canvasTex('busNight', 1024, 512, busNight);
+      tex.wrapU = tex.wrapV = 0; nt.wrapU = nt.wrapV = 0;
+      MAT.busBody = pbr('busBody', { tex, rough: 0.42, metal: 0.08 });
+      MAT.busBody.emissiveTexture = nt; MAT.busBody.emissiveColor = new B.Ie(0, 0, 0); MAT.busBody.ecExt = true; MAT.busBody.ecNight = [1, 1, 1];
+      // les feux : la couleur des sommets telle quelle (pas d'éclairage)
+      MAT.busLamp = new B.ms('ec_busLamp', scene); MAT.busLamp.disableLighting = true; MAT.busLamp.diffuseColor = B.Ie.Black(); MAT.busLamp.specularColor = B.Ie.Black(); MAT.busLamp.emissiveColor = new B.Ie(1, 1, 1);
+    }
+    const b = { i, s: s0, v: 0, next: next || 0, phase: 'drive', t: 0, doors: 0, want: 0, blkT: 0, blk: null, honkT: 0, recT: 0, ind: 0, brake: true, acc: 0, avoid: null, held: new Set(), tok: { isBus: true, bus: i + 1 }, wheel: 0, steer: null, why: 'free', lampKey: -1, doorK: -1, dwell: 0, x: 0, z: 0, ux: 0, uz: 1, yaw: 0, fx: 0, fz: 0, gy: null, gyF: 0, gyR: 0, gT: 0, scan: null, scanT: 0, scanS: 0, pax: null, leaveS: null, far: false, wantStop: false };
+    b.root = new B.Re('busRoot' + i, scene);
+    b.body = busBodyMesh('busBody' + i, MAT.busBody); b.body.parent = b.root; b.body.receiveShadows = true;
+    if (B.shadow) B.shadow.addShadowCaster(b.body, false);
+    // les roues avant (elles braquent, chacune autour de son moyeu) et l'essieu arrière (roues jumelées)
+    b.wfs = [1, -1].map(s => { const w = busAxleMesh('busWheelF' + i, MAT.busBody, [[s, -s * 0.15, s * 0.15]]); w.parent = b.root; w.position.set(s * 1.1, BUS.WR, BUS_Z.fa); return w; });
+    b.wr = busAxleMesh('busWheelR' + i, MAT.busBody, [[1, 0.74, 1.25], [-1, -0.74, -1.25]]); b.wr.parent = b.root; b.wr.position.set(0, BUS.WR, BUS_Z.ra);
+    b.doorM = busDoorMesh('busDoors' + i, MAT.busBody); b.doorM.parent = b.root;
+    b.lamps = busLampMesh('busLamps' + i, MAT.busLamp); b.lamps.parent = b.root;
+    b.signT = new B.zo('ec_busSign' + i + 'T', { width: 512, height: 64 }, scene, true);
+    b.signMat = new B.ms('ec_busSign' + i, scene); b.signMat.emissiveTexture = b.signT; b.signMat.diffuseColor = B.Ie.Black(); b.signMat.specularColor = B.Ie.Black(); b.signMat.disableLighting = true;
+    b.sign = busSignMesh('busSign' + i, b.signMat); b.sign.parent = b.root;
+    b.signDest = '';
+    b.parts = [b.body, b.wfs[0], b.wfs[1], b.wr, b.doorM, b.lamps, b.sign];
+    for (const m of b.parts) m.isPickable = false;
+    // le corps physique : une boîte animée (le bus pousse ce qu'il touche ; le joueur ne le traverse pas)
+    try {
+      const col = B.yi.CreateBox('busCol' + i, { width: 2.5, height: 2.7, depth: 11.8 }, scene);
+      col.isVisible = false; col.isPickable = false;
+      const Q = new B.S(0, 0, 0).toQuaternion().constructor;
+      col.rotationQuaternion = Q.RotationYawPitchRoll(0, 0, 0);
+      const agg = new B.ha(col, B.Fa.BOX, { mass: 0, friction: 0.5, restitution: 0.05 }, scene);
+      const body = agg.body;
+      if (body.setMotionType) body.setMotionType(1);                            // animé
+      if (typeof body.setPrestepType === 'function') body.setPrestepType(2); else body.disablePreStep = false;
+      b.col = col; b.phys = body; b.Q = Q;
+    } catch (e) { console.warn('fusion eco: bus (collision)', e); }
+    // ce que la circulation voit du bus : trois points (arrière, milieu, avant)
+    const tag = (len) => ({ isBus: true, bus: i + 1, size: [BUS.W, 3.1, len], speed: 0, vx: 0, vz: 0, why: 'free' });
+    b.tags = [tag(21), tag(12), tag(3)];
+    busPose(b, 0);
+    return b;
+  }
+
+  /* --- la conduite ------------------------------------------------------------------------------------ */
+  // les arrêts sur le trajet : la position de l'essieu avant quand le bus est arrêté, et le temps de parcours
+  function busStopsInit() {
+    BUS_STOPS.forEach((st, k) => {
+      const nose = st.e ? st.e : st.s != null ? [-BUS.PULL, st.s] : [BUS.PULL, st.n];
+      st.k = k; st.nose = nose;
+      st.sA = ((busNearest(nose[0], nose[1]) - BUS.FO) % BP.L + BP.L) % BP.L;
+      const i = bIdx(st.sA); st.hx = BP.HX[i]; st.hz = BP.HZ[i];
+      st.dir = stopDir(k);
+    });
+    // le temps de parcours (sans les arrêts) : la vitesse permise, un peu moins dans la vraie circulation
+    const N = BP.N, TT = new Float32Array(N + 1);
+    for (let k = 0; k < N; k++) TT[k + 1] = TT[k] + BP.ds / Math.max(2, BP.V[k] * 0.82);
+    BP.TT = TT;
+  }
+  const busTT = s => { const k = bIdx(s); return BP.TT[k]; };
+  // le temps (s) qu'il faut au bus b pour arriver à l'arrêt k (avec les arrêts du chemin)
+  function busEta(b, k) {
+    const st = BUS_STOPS[k], tot = BP.TT[BP.N];
+    if (b.phase !== 'drive' && b.next === k) return 0;
+    let t = busTT(st.sA) - busTT(b.s); if (t < 0) t += tot;
+    let j = b.next;
+    if (b.phase !== 'drive') { t += Math.max(0, b.dwell - b.t) + 2; j = (j + 1) % BUS_STOPS.length; }
+    for (let n = 0; n < BUS_STOPS.length && j !== k; n++, j = (j + 1) % BUS_STOPS.length) t += BUS_STOPS[j].term ? BUS.term + 6 : 9;
+    return t;
+  }
+  // la direction affichée sur la girouette
+  const busDir = b => (b.phase !== 'drive' && BUS_STOPS[b.next].term ? (b.next === 0 ? 0 : 1) : b.next >= 1 && b.next <= 6 ? 0 : 1);
+
+  // le sol sous le trajet : la route est à plat (y = 0), sauf là où l'on mesure autre chose de plausible
+  function busGround(x, z) {
+    const pe = scene.getPhysicsEngine && scene.getPhysicsEngine();
+    if (!pe || !pe.raycast) return 0;
+    try {
+      const r = pe.raycast(new V(x, 1.2, z), new V(x, -2, z));
+      if (r && r.hasHit && r.hitPointWorld.y > -0.3 && r.hitPointWorld.y < 0.35) return r.hitPointWorld.y;
+    } catch (e) {}
+    return 0;
+  }
+  // la pose : l'essieu avant sur le trajet, l'essieu arrière six mètres derrière (sur le trajet lui aussi)
+  function busPose(b, dt) {
+    const F = busAt(b.s, b);
+    let sr = b.s - BUS.WB, R = busAt(sr, b);
+    for (let it = 0; it < 3; it++) { const c = Math.hypot(F[0] - R[0], F[1] - R[1]); if (Math.abs(c - BUS.WB) < 0.005) break; sr -= BUS.WB - c; R = busAt(sr, b); }
+    let ux = F[0] - R[0], uz = F[1] - R[1]; const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l;
+    b.ux = ux; b.uz = uz; b.yaw = Math.atan2(ux, uz);
+    b.x = R[0] - ux * BUS_Z.ra; b.z = R[1] - uz * BUS_Z.ra;
+    b.fx = F[0]; b.fz = F[1];
+    // le sol (mesuré de temps en temps aux deux essieux) : la hauteur et l'inclinaison
+    b.gT -= dt;
+    if (b.gT <= 0 || b.gy == null) { b.gT = 0.35; b.gyF = busGround(F[0], F[1]); b.gyR = busGround(R[0], R[1]); }
+    const gy = (b.gyF + b.gyR) / 2, pitch = Math.atan2(b.gyR - b.gyF, BUS.WB);
+    b.gy = b.gy == null ? gy : b.gy + (gy - b.gy) * Math.min(1, dt * 6);
+    b.root.position.set(b.x, b.gy, b.z);
+    b.root.rotation.set(pitch, b.yaw, 0);
+    if (b.col) { b.col.position.set(b.x, b.gy + 1.65, b.z); b.Q.RotationYawPitchRollToRef(b.yaw, pitch, 0, b.col.rotationQuaternion); }
+    // les roues : elles tournent, et celles de devant braquent
+    b.wheel = (b.wheel + b.v * dt / BUS.WR) % (Math.PI * 2);
+    const i = bIdx(b.s), steer = clamp(Math.atan2(Math.sin(Math.atan2(BP.HX[i], BP.HZ[i]) - b.yaw), Math.cos(Math.atan2(BP.HX[i], BP.HZ[i]) - b.yaw)), -0.7, 0.7);
+    b.steer = b.steer == null ? steer : b.steer + (steer - b.steer) * Math.min(1, dt * 8);
+    for (const w of b.wfs) { w.rotation.x = b.wheel; w.rotation.y = b.steer; }
+    b.wr.rotation.x = b.wheel;
+  }
+  // les portes ouvertes ou fermées (1,1 s), redessinées seulement quand elles bougent
+  function busDoorsTick(b, dt) {
+    const k = clamp(b.doors + Math.sign(b.want - b.doors) * dt / 1.1, 0, 1);
+    if (k === b.doors && b.doorK === k) return;
+    b.doors = k;
+    if (b.doorK !== k) { b.doorK = k; b.doorM.updateVerticesData('position', busDoorPos(k), true); }
+  }
+  // les feux : stop, clignotants (1,5 Hz), feux de position la nuit
+  function busLamps(b, night) {
+    const blink = (performance.now() % 666) < 333;
+    const Lft = b.ind < 0 && blink, Rgt = b.ind > 0 && blink;
+    const key = (b.brake ? 1 : 0) + (Lft ? 2 : 0) + (Rgt ? 4 : 0) + (night ? 8 : 0);
+    if (key === b.lampKey) return;
+    b.lampKey = key;
+    const C = b.lampC || (b.lampC = new Float32Array(24 * 4));
+    const set = (q, c) => { for (let v = 0; v < 4; v++) { const o = (q * 4 + v) * 4; C[o] = c[0]; C[o + 1] = c[1]; C[o + 2] = c[2]; C[o + 3] = 1; } };
+    const br = b.brake ? LAMP_COL.brakeOn : night ? LAMP_COL.tailNight : LAMP_COL.brakeOff;
+    set(0, br); set(1, br);
+    set(2, Lft ? LAMP_COL.indOn : LAMP_COL.indOff); set(3, Rgt ? LAMP_COL.indOn : LAMP_COL.indOff);
+    set(4, Lft ? LAMP_COL.indOn : LAMP_COL.indOff); set(5, Rgt ? LAMP_COL.indOn : LAMP_COL.indOff);
+    b.lamps.updateVerticesData('color', C);
+  }
+
+  // ce qu'il y a devant le bus, sur sa largeur (et le contournement en cours) : la distance libre le long du
+  // trajet avant l'obstacle le plus proche (de l'essieu avant), et ce que c'est
+  function busScan(b, people) {
+    const D = window.__kitDbg, N = BP.N, ds = BP.ds, k0 = bIdx(b.s), frac = b.s - Math.floor(b.s / ds) * ds, LOOK = 48, nK = Math.round(LOOK / ds);
+    let best = 1e9, who = null;
+    const test = (x, z, hl, hw, yaw, kind, obj, sp) => {
+      const dx = x - b.fx, dz = z - b.fz;
+      if (dx * dx + dz * dz > (LOOK + 10) * (LOOK + 10)) return;
+      if (dx * b.ux + dz * b.uz < -4) return;                                  // derrière l'essieu avant
+      let bj = 0, bd = 1e18;
+      for (let j = 0; j <= nK; j += 3) { const i = (k0 + j) % N, ex = BP.X[i] - x, ez = BP.Z[i] - z, d = ex * ex + ez * ez; if (d < bd) { bd = d; bj = j; } }
+      for (let j = Math.max(0, bj - 2); j <= Math.min(nK, bj + 2); j++) { const i = (k0 + j) % N, ex = BP.X[i] - x, ez = BP.Z[i] - z, d = ex * ex + ez * ez; if (d < bd) { bd = d; bj = j; } }
+      if (bd > 81) return;                                                      // à plus de 9 m du trajet
+      const i = (k0 + bj) % N, tx = BP.HX[i], tz = BP.HZ[i], nx = -tz, nz = tx;
+      const rx = x - BP.X[i], rz = z - BP.Z[i], lat = rx * nx + rz * nz, lon = rx * tx + rz * tz;
+      let eN = hw, eT = hl;
+      if (yaw != null) { const fx = Math.sin(yaw), fz = Math.cos(yaw), fn = Math.abs(fx * nx + fz * nz), ft = Math.abs(fx * tx + fz * tz); eN = fn * hl + ft * hw; eT = ft * hl + fn * hw; }
+      const o = busOff(b, (k0 + bj) * ds);
+      if (Math.abs(lat - o) > BUS.W / 2 + 0.35 + eN) return;
+      const near = bj * ds - frac + lon - eT;                                   // de l'essieu avant au bord de l'obstacle
+      if (near + 2 * eT < BUS.FO - 0.4) return;                                 // à côté du bus, pas devant
+      const gap = kind === 'person' || kind === 'player' ? 2.4 : kind === 'bus' ? 3 : (Math.abs(sp || 0) < 0.4 ? 3.6 : 2.2);
+      const lim = Math.max(0, near - BUS.FO) - gap;
+      if (lim < best) { best = lim; who = { kind, obj, x, z, lat, eN, eT, near, sp: sp || 0, yaw }; }
+    };
+    if (D && D.vehicles) for (const v of D.vehicles) {
+      const p = v.position; if (!p || p.y > (b.gy || 0) + 3.5 || v === b.col) continue;
+      const sz = v.size || [1.9, 1.5, 4.4];
+      test(p.x, p.z, sz[2] / 2, sz[0] / 2, typeof v.yaw === 'number' ? v.yaw : null, 'car', v, typeof v.speed === 'number' ? v.speed : 0);
+    }
+    const g = player();
+    if (g && g.alive && D && !D.car && !RIDE.bus) test(g.position.x, g.position.z, 0.35, 0.35, null, 'player', g, 0);
+    for (let i = 0; i < people.length; i += 2) test(people[i], people[i + 1], 0.3, 0.3, null, 'person', null, 0);
+    // l'autre bus : la distance le long du trajet (12 m de bus, plus l'écart)
+    for (const o of BUSES) {
+      if (o === b) continue;
+      const d = bAhead(b.s, o.s);
+      if (d < 70 && !(o.avoid && Math.abs(busOff(o, o.s)) > 2)) { const lim = d - BUS.LEN - 3.5; if (lim < best) { best = lim; who = { kind: 'bus', obj: o, near: d - BUS.LEN + BUS.FO, sp: o.v }; } }
+    }
+    return { lim: best, who };
+  }
+  // céder le passage : une voiture qui arrive vers le point de conflit (moins de 6,5 s) ou qui y est arrêtée
+  function busYieldBusy(gt) {
+    const D = window.__kitDbg; if (!D || !D.vehicles) return false;
+    const [ax, az] = gt.at, [x0, z0, x1, z1] = gt.box;
+    for (const v of D.vehicles) {
+      const p = v.position; if (!p || p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 || p.y > 3.5) continue;
+      const d = Math.hypot(ax - p.x, az - p.z);
+      if (d < 8) return true;
+      const sp = typeof v.speed === 'number' ? v.speed : 0; if (Math.abs(sp) < 1 || typeof v.yaw !== 'number') continue;
+      const s = sp < 0 ? -1 : 1, fx = Math.sin(v.yaw) * s, fz = Math.cos(v.yaw) * s;
+      if (((ax - p.x) * fx + (az - p.z) * fz) / d < 0.5) continue;
+      if (d / Math.abs(sp) < 6.5) return true;
+    }
+    return false;
+  }
+  // le contournement : décalage vers la gauche (o > 0), une rampe de r1 mètres, len mètres à fond, puis le retour.
+  // Une voiture garée qui dépasse sur la voie : dès qu'on la voit ; une voiture arrêtée de la circulation : après 4,5 s
+  function busAvoidStart(b, who) {
+    if (!who || who.kind !== 'car' || Math.abs(who.sp) > 0.4) return false;
+    const v = who.obj, c2 = v && v._fwC;
+    if (c2 && !c2.parked && c2.why && c2.why !== 'free') return false;          // il attend au feu, dans la file : on attend aussi
+    // seulement sur l'avenue
+    if (Math.abs(b.fx) > 6.5 || b.fz > 255 || b.fz < -296) return false;
+    const pS = who.near, pE = who.near + 2 * who.eT;                            // l'obstacle (de l'essieu avant)
+    const full0 = pS - BUS.FO - 1;                                              // décalé à fond avant que l'avant n'y arrive
+    let r1 = 8, a = full0 - r1;
+    if (a < 0) { a = 0; r1 = Math.max(3.5, full0); }                            // arrêté tout près : un coup de volant plus franc
+    const len = Math.max(0, pE + BUS.WB + 1.5 - (a + r1)), r2 = 12, span = a + r1 + len + r2;
+    // pas dans un carrefour à feux, ni juste avant l'arrêt où l'on va s'arrêter
+    for (const gt of BP.gates) if (gt.kind === 'sig') { const dd = bSigned(b.s, gt.s); if (dd > -20 && dd < span + 6) return false; }
+    const dS = bSigned(b.s, BUS_STOPS[b.next].sA);
+    if (b.wantStop && dS > 0 && dS < span + 4) return false;
+    const need = who.lat + who.eN + BUS.W / 2 + 0.5;
+    if (need > 4.6) return false;
+    const o = Math.max(0.6, need + 0.15), left = o + BUS.W / 2 + 0.25;              // (même s'il ne dépasse qu'un peu)
+    // le temps de faire le tour (on part peut-être à l'arrêt)
+    const T = b.v > 4 ? span / b.v : Math.sqrt(2 * span / BUS.acc) + 1;
+    // l'avenue est droite : on compte par rapport au milieu de notre voie (à gauche > 0) et le long de l'avenue
+    const dir = b.uz < 0 ? -1 : 1, laneX = dir * BUS.LANE, D = window.__kitDbg;
+    for (const q of D.vehicles) {
+      if (q === v || q === b.col) continue;
+      const p = q.position; if (!p || p.y > (b.gy || 0) + 3.5) continue;
+      const f = (p.z - b.fz) * dir, l = (p.x - laneX) * -dir;
+      if (f < -10 || f > 220 || Math.abs(l) > 9) continue;
+      const sz = q.size || [1.9, 1.5, 4.4], yw = typeof q.yaw === 'number' ? q.yaw : 0;
+      const sa = Math.abs(Math.sin(yw)), ca = Math.abs(Math.cos(yw));
+      const eN = sa * sz[2] / 2 + ca * sz[0] / 2, eT = ca * sz[2] / 2 + sa * sz[0] / 2;
+      const sp = typeof q.speed === 'number' ? q.speed : 0;
+      const towards = Math.abs(sp) > 0.5 && Math.cos(yw) * dir * Math.sign(sp) < -0.3;
+      // là où l'on passe, à gauche de notre voie : rien d'arrêté, personne qui arrive avant qu'on ait fini
+      if (l - eN < left && l + eN > BUS.W / 2 - 0.2 && f + eT > a - 1) {
+        if (towards) { if (f - eT < span + 12 + Math.abs(sp) * T) return false; }
+        else if (f - eT < span + 6) return false;
+      }
+      // là où l'on revient dans la voie, juste après l'obstacle : de la place
+      if (Math.abs(l) < eN + BUS.W / 2 + 0.2 && f - eT > pE && f - eT < pE + BUS.WB + 10 && Math.abs(sp) < 0.5) return false;
+    }
+    b.avoid = { a: b.s + a, r1, len, r2, o, obj: v };
+    b.blkT = 0; b.scanT = 0;
+    return true;
+  }
+  function busOffEnd(b) { const A = b.avoid; return A ? A.a + A.r1 + A.len + A.r2 : 0; }
+
+  // un pas de simulation pour un bus
+  function busStep(b, dt, people, now) {
+    const T = window.__fwTraffic, st = BUS_STOPS[b.next];
+    let lim = 1e9, why = 'free';
+    // l'arrêt : y aller (ou le passer s'il n'y a personne)
+    const dS = bSigned(b.s, st.sA);
+    if (b.phase === 'drive') {
+      const g = player(), D = window.__kitDbg;
+      if (dS > 80) b.pax = null;
+      else if (b.pax == null) b.pax = st.term || rnd() < 0.72;              // des gens attendent, ou veulent descendre
+      let wantStop = st.term || b.pax || (RIDE.bus === b && RIDE.req);
+      if (!wantStop && g && g.alive && D && !D.car && !RIDE.bus) {
+        const [nx, nz] = st.nose; if (Math.hypot(g.position.x - nx, g.position.z - nz) < 22) wantStop = true;   // tu attends à l'arrêt
+      }
+      b.wantStop = !!wantStop;
+      if (wantStop && dS > -1.5 && (dS > b.v * b.v / (2 * BUS.hard) - 0.5 || b.v < 2)) { if (dS < lim) { lim = Math.max(0, dS); why = 'stop'; } }
+      else if (dS < -0.3 || (!wantStop && dS < 0)) { b.next = (b.next + 1) % BUS_STOPS.length; b.pax = null; }
+      b.ind = wantStop && dS < 32 && dS > 1 && !st.term ? 1 : b.ind;
+      // arrivé (ou bloqué près de l'arrêt : une voiture garée sur la baie, une longue attente : on ouvre là,
+      // comme un vrai chauffeur ; les gens marchent jusqu'au bus)
+      const bk = b.blk, bkPark = bk && bk.kind === 'car' && Math.abs(bk.sp || 0) < 0.4 && !(bk.obj && bk.obj._fwC && !bk.obj._fwC.parked);
+      if (wantStop && b.v < 0.35 && (dS < 0.4 || (b.blkT > 2.5 && bk && bk.kind !== 'bus' && (dS < 16 || (dS < 60 && (bkPark || b.blkT > 8)))))) {
+        b.phase = 'stop'; b.t = 0; b.want = 1; b.ind = 0; b.v = 0;
+        b.dwell = st.term ? BUS.term : BUS.dwell;
+        busSound(b, 'busdoor');
+        if (st.term) busSignSet(b);
+      }
+    }
+    if (b.phase === 'stop') {
+      lim = 0; why = 'stop';
+      b.t += dt;
+      // quelqu'un qui arrive en courant : le chauffeur attend un peu (25 s au plus)
+      const g = player(), D = window.__kitDbg;
+      if (g && g.alive && D && !D.car && !RIDE.bus && b.want === 1 && b.t > b.dwell - 2.5 && b.t < 25) {
+        for (const d of busDoorsWorld(b)) if (Math.hypot(g.position.x - d[0], g.position.z - d[1]) < 7) { b.t = b.dwell - 2.5; break; }
+      }
+      if (b.want === 1 && b.doors >= 1 && b.t >= b.dwell) { b.want = 0; busSound(b, 'beep'); }
+      if (b.want === 0 && b.doors <= 0) { b.phase = 'go'; b.t = 0; }
+    } else if (b.phase === 'go') {
+      // portes fermées : clignotant à gauche, on regarde, on repart
+      lim = 0; why = 'stop'; b.t += dt; b.ind = -1;
+      if (b.t > 1.6) { b.phase = 'drive'; b.next = (b.next + 1) % BUS_STOPS.length; b.pax = null; b.leaveS = b.s; if (BUS_STOPS[b.next].term) busSignSet(b); }
+    }
+    // les obstacles (10 fois par seconde)
+    b.scanT -= dt;
+    if (b.scanT <= 0 || !b.scan) { b.scanT = 0.1; b.scan = busScan(b, people); b.scanS = b.s; }
+    const obs = b.scan.lim - (b.s - b.scanS);
+    // une voiture garée qui dépasse sur la voie, devant : on la contourne sans attendre d'être arrêté derrière
+    const sw = b.scan.who;
+    if (b.phase === 'drive' && !b.avoid && sw && sw.kind === 'car' && sw.near < 40 && now - (b.avT || 0) > 500) {
+      const D = window.__kitDbg, c2 = sw.obj && sw.obj._fwC;
+      if (Math.abs(sw.sp) < 0.4 && sw.obj !== (D && D.car) && (!c2 || c2.parked)) { b.avT = now; busAvoidStart(b, sw); }
+    }
+    if (b.scan.who && obs < lim) { lim = obs; why = b.scan.who.kind !== 'bus' ? 'blocked' : 'queue'; }
+    // les feux, les carrefours sans feux, céder le passage
+    if (b.phase === 'drive') for (const gt of BP.gates) {
+      const dd = bSigned(b.s, gt.s);
+      if (gt.kind === 'sig') {
+        if (dd < -0.5 || dd > 70 || !T || !T.phase) continue;
+        const ph = T.phase(gt.node, gt.grp);
+        if (ph === 'R' || (ph === 'A' && (b.v < 1.5 || dd > b.v * b.v / 6 + 1))) { if (dd < lim) { lim = Math.max(0, dd); why = 'sig'; } }
+      } else if (gt.kind === 'resv') {
+        if (!T || !T.reserve) continue;
+        if (b.held.has(gt)) {
+          if (dd < -(gt.len + 12.5)) { T.release(gt.node, b.tok); b.held.delete(gt); }
+          else if (dd > 0.8 && obs < dd + gt.len + 2) { T.release(gt.node, b.tok); b.held.delete(gt); if (dd < lim) { lim = dd; why = 'junction'; } }
+          else T.reserve(gt.node, b.tok);
+        } else if (dd > -1 && dd < 26) {
+          if (obs > dd + gt.len + 2 && T.reserve(gt.node, b.tok)) b.held.add(gt);
+          else if (dd < lim) { lim = Math.max(0, dd); why = 'junction'; }
+        }
+      } else if (gt.kind === 'yield') {
+        if (dd < -0.5 || dd > 32) continue;
+        if (busYieldBusy(gt)) { if (dd < lim) { lim = Math.max(0, dd); why = 'yield'; } }
+      }
+    }
+    // la vitesse : celle du trajet (virages), et de quoi s'arrêter en douceur avant la limite
+    const k = bIdx(b.s);
+    let vt = Math.min(BP.V[k], Math.sqrt(2 * BUS.dec * Math.max(0, lim - 0.3)));
+    if (lim < 0.15) vt = 0;
+    const v0 = b.v;
+    if (b.v < vt) b.v = Math.min(vt, b.v + BUS.acc * (b.v < 3 ? 1.15 : 1) * dt);
+    else {
+      const need = lim < 70 ? b.v * b.v / (2 * Math.max(0.25, lim - 0.15)) : 0;
+      b.v = Math.max(vt, b.v - clamp(Math.max(BUS.dec, need), 0, BUS.hard) * dt);
+    }
+    if (lim <= 0.02 && b.v < 0.6) b.v = 0;
+    b.s = (b.s + b.v * dt) % BP.L;
+    b.acc = (b.v - v0) / Math.max(dt, 1e-3);
+    b.brake = b.v < 0.05 || b.acc < -0.35;
+    b.why = why;
+    // bloqué : klaxon, contournement, ou la voiture de la circulation s'en va
+    const blocked = b.phase === 'drive' && b.v < 0.3 && (why === 'blocked' || why === 'queue');
+    b.blk = blocked ? b.scan.who : null;
+    b.blkT = blocked ? b.blkT + dt : 0;
+    if (blocked && b.blk) {
+      const w = b.blk;
+      if ((w.kind === 'player' || (w.kind === 'car' && (window.__kitDbg && w.obj === window.__kitDbg.car))) && b.blkT > 1.5 && now - b.honkT > 4000) { b.honkT = now; busSound(b, 'horn'); }
+      if (w.kind === 'car' && b.blkT > 4.5 && !b.avoid) busAvoidStart(b, w);
+      if (w.kind === 'car' && b.blkT > 10 && T && T.recycleCar && w.obj && w.obj._fwC && now - b.recT > 3000) { b.recT = now; if (T.recycleCar(w.obj)) b.blkT = 0; }
+      if (w.kind === 'person' && b.blkT > 3 && now - b.honkT > 6000) { b.honkT = now; busSound(b, 'horn'); }
+    }
+    if (b.avoid && bSigned(b.s - BUS.WB - 4, busOffEnd(b)) < 0) b.avoid = null;
+    // les clignotants : un vrai virage devant, ou le départ d'un arrêt
+    if (b.phase === 'drive') {
+      const t = BP.T[k];
+      if (b.leaveS != null && bAhead(b.leaveS, b.s) < 14) b.ind = -1;
+      else { b.leaveS = null; if (!(why === 'stop' && b.ind === 1)) b.ind = t; }
+      if (b.avoid) { const u = bSigned(b.avoid.a, b.s); b.ind = u < b.avoid.r1 ? -1 : u > b.avoid.r1 + b.avoid.len - 4 && u < busOffEnd(b) - b.avoid.a ? 1 : b.ind; }
+    }
+    // ce que la circulation voit : trois points le long du bus
+    const tg = b.tags, sp = b.v;
+    for (let j = 0; j < 3; j++) { const t = tg[j]; t.speed = sp; t.vx = b.ux * sp; t.vz = b.uz * sp; t.why = b.phase === 'drive' ? (why === 'free' || why === 'queue' ? 'free' : why) : 'stop'; }
+  }
+  // les portes dans le monde (avant, milieu) : [x, z] sur le flanc droit, et un peu dehors
+  function busDoorsWorld(b, out) {
+    const rx = b.uz, rz = -b.ux, o = out || 0.2, X = BUS.W / 2 + o, P = [];
+    for (const zc of [(BUS_Z.fd[0] + BUS_Z.fd[1]) / 2, (BUS_Z.md[0] + BUS_Z.md[1]) / 2]) P.push([b.x + rx * X + b.ux * zc, b.z + rz * X + b.uz * zc]);
+    return P;
+  }
+  // un son du bus, seulement près du joueur (plus faible de loin)
+  function busSound(b, kind) {
+    const g = player(); if (!g) return;
+    const range = kind === 'horn' ? 75 : 40, d = Math.hypot(g.position.x - b.x, g.position.z - b.z);
+    if (d > range && RIDE.bus !== b) return;
+    sound(kind, RIDE.bus === b ? 0.7 : clamp(1 - d / range, 0.15, 1));
+  }
+  function busSignSet(b) {
+    const dest = BUS_DEST[busDir(b)];
+    if (b.signDest === dest) return;
+    b.signDest = dest; busSignDraw(b.signT, dest);
+  }
+  // les points d'obstacle pour la circulation : [x, z, demi-longueur, demi-largeur, étiquette]
+  function busObstacles() {
+    const out = [];
+    for (const b of BUSES) {
+      const offs = [-4, 0, 4];
+      for (let j = 0; j < 3; j++) out.push([b.x + b.ux * offs[j], b.z + b.uz * offs[j], 2, 1.28, b.tags[j]]);
+    }
+    return out;
+  }
+
+  // la mise en route : le trajet, les arrêts, les deux bus (dès que la circulation connaît ses carrefours)
+  let busWaitT = 0;
+  function busStart() {
+    const T = window.__fwTraffic;
+    if (!(T && T.ready) && busWaitT < 25) return false;
+    busGates();
+    BUSES.push(busMake(0, 300, 2), busMake(1, 1275, 10));
+    for (const b of BUSES) { b.v = 8; busSignSet(b); }
+    if (T && T.addObstacles) T.addObstacles(busObstacles);
+    busOk = true;
+    console.log('fusion eco: bus ' + BUSES.length + ' · ligne ' + Math.round(BP.L) + ' m · ' + BUS_STOPS.length + ' arrêts · ' + BP.gates.length + ' carrefours');
+    return true;
+  }
+  let busPeopleT = 0;
+  const busPeople = [];
+  function busTick(dt, pos) {
+    if (!busBuilt) return;
+    if (!busOk) { busWaitT += dt; if (!busStart()) return; }
+    const now = performance.now();
+    // les gens autour (piétons, personnages) : 4 fois par seconde
+    busPeopleT -= dt;
+    if (busPeopleT <= 0) {
+      busPeopleT = 0.25; busPeople.length = 0;
+      try { const L0 = window.__fwLife; if (L0 && L0.eachPerson) L0.eachPerson((x, y, z) => { for (const b of BUSES) if (Math.abs(x - b.fx) < 60 && Math.abs(z - b.fz) < 60) { busPeople.push(x, z); break; } }); } catch (e) {}
+      try { const D = window.__kitDbg, npcs = D && D.npcs; if (npcs) for (const n of npcs) { if (n.alive === false) continue; const p = n.position || (n.root && n.root.position); if (p) busPeople.push(p.x, p.z); } } catch (e) {}
+    }
+    const O = window.__fwOmega, nk = O && typeof O.nightK === 'number' ? O.nightK : 0, night = nk > 0.35;
+    if (MAT.busBody) MAT.busBody.emissiveColor.set(nk * 0.9, nk * 0.86, nk * 0.8);
+    const cam = scene.activeCamera, cp = cam ? cam.globalPosition || cam.position : null;
+    for (const b of BUSES) {
+      try {
+        // le temps passe vite quand tu dors : le bus fait de grands pas, sans à-coups
+        let left = dt;
+        while (left > 1e-4) { const h = Math.min(left, 1 / 30); busStep(b, h, busPeople, now); left -= h; }
+        busPose(b, dt);
+        busDoorsTick(b, dt);
+        busLamps(b, night);
+        // loin de la caméra : on ne le dessine pas
+        if (cp) { const far = Math.hypot(cp.x - b.x, cp.z - b.z) > 520; if (b.far !== far) { b.far = far; for (const m of b.parts) m.setEnabled(!far); } }
+      } catch (e) { if (busErr++ < 3) console.warn('fusion eco: bus', e); }
+    }
+    rideTick(dt, now);
+  }
+
+  /* --- les arrêts : abribus, poteau, marquage jaune, quais des terminus, la boucle de Néo Cité ------------ */
+  // la texture des arrêts (2048 x 1024) : les plaques des poteaux (12), les bandeaux des abribus (7 noms),
+  // quatre affiches publicitaires, le plan de la ligne
+  const BUS_NAMES = [...new Set(BUS_STOPS.map(s => s.name))];
+  const BSU = (x, y, w, h) => [x / 2048, 1 - (y + h) / 1024, (x + w) / 2048, 1 - y / 1024];
+  const BS = {
+    plate: k => BSU(k * 160 + 2, 2, 156, 196),
+    fascia: n => { const i = BUS_NAMES.indexOf(n); return BSU((i % 4) * 512 + 2, 208 + Math.floor(i / 4) * 88 + 2, 508, 76); },
+    ad: k => BSU(k * 256 + 2, 386, 252, 380),
+    map: BSU(1026, 386, 508, 380),
+  };
+  function busStopPaint(c) {
+    c.fillStyle = '#20262b'; c.fillRect(0, 0, 2048, 1024);
+    const tealC = BUS.COL;
+    // les plaques : le logo, la ligne 1, le nom de l'arrêt, la direction
+    BUS_STOPS.forEach((st, k) => {
+      const x = k * 160, y = 0;
+      c.fillStyle = '#ffffff'; c.fillRect(x + 2, y + 2, 156, 196);
+      c.fillStyle = tealC; c.fillRect(x + 2, y + 2, 156, 58);
+      c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '900 30px system-ui, sans-serif'; c.fillText('🚌 BUS', x + 80, y + 32);
+      c.fillStyle = tealC; c.beginPath(); c.arc(x + 80, y + 96, 26, 0, 7); c.fill();
+      c.fillStyle = '#ffffff'; c.font = '900 36px system-ui, sans-serif'; c.fillText('1', x + 80, y + 98);
+      c.fillStyle = '#14191d'; fit(c, st.name, 146, 24, 900); c.fillText(st.name, x + 80, y + 146);
+      c.fillStyle = '#56636b'; fit(c, '→ ' + BUS_DEST[st.dir], 146, 17, 700); c.fillText('→ ' + BUS_DEST[st.dir], x + 80, y + 178);
+    });
+    // les bandeaux des abribus
+    BUS_NAMES.forEach((n, i) => {
+      const x = (i % 4) * 512, y = 208 + Math.floor(i / 4) * 88;
+      c.fillStyle = tealC; c.fillRect(x + 2, y + 2, 508, 76);
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x + 42, y + 40, 24, 0, 7); c.fill();
+      c.fillStyle = tealC; c.font = '900 30px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('1', x + 42, y + 42);
+      c.fillStyle = '#ffffff'; fit(c, n.toUpperCase(), 420, 40, 900); c.textAlign = 'left'; c.fillText(n.toUpperCase(), x + 80, y + 42);
+    });
+    // les affiches (rétroéclairées)
+    const ads = [
+      ['#0d47a1', '#ffffff', 'Banque Centrale', 'Ton prêt auto à 3,9 %', '🏦'],
+      ['#2e7d32', '#ffffff', 'Supérette 24/7', 'Ouvert jour et nuit', '🛒'],
+      ['#4e342e', '#ffcc80', 'Café du Parc', 'L’expresso à 2 $', '☕'],
+      ['#c62828', '#ffffff', 'Auto-école', 'Le permis en 20 h', '🚦'],
+    ];
+    ads.forEach(([bg, fg, t1, t2, ic], k) => {
+      const x = k * 256, y = 384;
+      const g = c.createLinearGradient(0, y, 0, y + 384); g.addColorStop(0, bg); g.addColorStop(1, '#111'); c.fillStyle = g; c.fillRect(x + 2, y + 2, 252, 380);
+      c.font = '110px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ic, x + 128, y + 130);
+      c.fillStyle = fg; fit(c, t1, 230, 30, 900); c.fillText(t1, x + 128, y + 248);
+      fit(c, t2, 230, 22, 600); c.globalAlpha = 0.9; c.fillText(t2, x + 128, y + 292); c.globalAlpha = 1;
+      c.fillStyle = fg; c.fillRect(x + 98, y + 330, 60, 4);
+    });
+    // le plan de la ligne : les arrêts dans l'ordre, du terminus Aéroport au terminus Néo Cité
+    {
+      const x = 1024, y = 384;
+      c.fillStyle = '#f5f7f8'; c.fillRect(x + 2, y + 2, 508, 380);
+      c.fillStyle = tealC; c.fillRect(x + 2, y + 2, 508, 54);
+      c.fillStyle = '#ffffff'; c.font = '900 26px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('LIGNE 1 · PALM BUS', x + 20, y + 30);
+      const names = ['Aéroport', 'Hôpital Central', 'Banque Centrale', 'Grand Carrefour', 'Auto-école', 'Stade', 'Néo Cité'];
+      c.strokeStyle = tealC; c.lineWidth = 8; c.beginPath(); c.moveTo(x + 46, y + 84); c.lineTo(x + 46, y + 84 + 6 * 44); c.stroke();
+      names.forEach((n, i) => {
+        const yy = y + 84 + i * 44;
+        c.fillStyle = '#ffffff'; c.beginPath(); c.arc(x + 46, yy, 11, 0, 7); c.fill(); c.lineWidth = 5; c.strokeStyle = tealC; c.stroke();
+        c.fillStyle = '#14191d'; c.font = (i === 0 || i === 6 ? '900 ' : '700 ') + '24px system-ui, sans-serif'; c.fillText(n, x + 74, yy + 1);
+      });
+      c.fillStyle = '#56636b'; c.font = '600 17px system-ui, sans-serif'; c.fillText('Toutes les 7 min · 24 h/24 · ticket 2 $', x + 20, y + 362);
+    }
+  }
+  // le marquage « BUS » peint sur la chaussée (jaune, transparent autour)
+  function busPaintMat() {
+    if (MAT.busPaint) return MAT.busPaint;
+    MAT.busPaint = pbr('busPaint', { tex: canvasTex('busPaint', 512, 160, (c, W, H) => {
+      c.clearRect(0, 0, W, H); c.fillStyle = '#f2c200'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '900 140px system-ui, sans-serif'; c.fillText('BUS', W / 2, H * 0.56);
+    }, { alpha: true }), rough: 0.6 });
+    MAT.busPaint.useAlphaFromAlbedoTexture = true; MAT.busPaint.transparencyMode = 1; MAT.busPaint.alphaCutOff = 0.4; MAT.busPaint.ecNoShadow = true; MAT.busPaint.ecExt = true;
+    return MAT.busPaint;
+  }
+  // un arrêt dans son repère : lat vers la droite du bus (le trottoir), al vers l'avant (depuis le nez du bus arrêté)
+  function busFrame(st) {
+    const [nx, nz] = st.nose, hx = st.hx, hz = st.hz, rx = hz, rz = -hx;
+    const W2 = (lat, al) => [nx + rx * lat + hx * al, nz + rz * lat + hz * al];
+    const box = (m, lat0, y0, al0, lat1, y1, al1, o) => {
+      const a = W2(lat0, al0), b = W2(lat1, al1);
+      addBox('bus', m, Math.min(a[0], b[0]), y0, Math.min(a[1], b[1]), Math.max(a[0], b[0]), y1, Math.max(a[1], b[1]), o);
+    };
+    const plane = (m, lat, y, al, n, w, h, uv) => { const p = W2(lat, al); addPlane('bus', m, p[0], y, p[1], n, w, h, uv); };
+    return { W2, box, plane, r: [rx, 0, rz], l: [-rx, 0, -rz], f: [hx, 0, hz], b: [-hx, 0, -hz] };
+  }
+  function busStopBuild(st, k) {
+    const F = busFrame(st), y0 = 0.15, sm = MAT.busStopSign;
+    // les quais des terminus (il n'y a pas de trottoir) : une dalle en béton de 15 cm
+    if (st.term) {
+      F.box(MAT.busCurb, 1.5, 0, 3.2, 4.8, y0, -14.5, { t: 1, col: true });
+      F.box(MAT.pave, 1.62, y0, 3.08, 4.68, y0 + 0.005, -14.38, { t: 2, skip: 'b' });
+      // une bande podotactile blanche au bord du quai
+      F.box(MAT.busLine, 1.72, y0 + 0.005, 3.0, 2.02, y0 + 0.012, -14.3, { t: 1, skip: 'b' });
+    } else {
+      // le zigzag jaune le long du trottoir, et « BUS » peint dans la voie
+      const zz = 0.9;
+      for (let a = 3; a > -17; a -= 1.6) {
+        const p = F.W2(1.0 + (Math.round((3 - a) / 1.6) % 2 ? zz / 2 : 0) - zz / 4, a - 0.8);
+        const d = Math.round((3 - a) / 1.6) % 2 ? 1 : -1, dx = F.f[0] * 1.6 + F.r[0] * zz * d, dz = F.f[2] * 1.6 + F.r[2] * zz * d, L0 = Math.hypot(dx, dz);
+        addPlane('bus', MAT.yellow, p[0], 0.019, p[1], [0, 1, 0], 0.13, L0, [0, 0, 1, 1], [dx / L0, 0, dz / L0]);
+      }
+      const p = F.W2(-0.1, -8.5);
+      addPlane('bus', busPaintMat(), p[0], 0.021, p[1], [0, 1, 0], 2.6, 0.8, [0, 0, 1, 1], F.f);
+    }
+    // l'abribus : poteaux, verre au fond, toit, banc, panneau publicitaire au bout, bandeau avec le nom
+    const L0 = 3.1, L1 = 4.5, A0 = -0.5, A1 = -4.5, top = y0 + 2.3;
+    for (const [la, al] of [[L1 - 0.06, A0], [L1 - 0.06, A1], [L1 - 0.06, (A0 + A1) / 2], [L0 + 0.06, A0], [L0 + 0.06, A1 + 1.25]]) F.box(MAT.frame, la - 0.04, y0, al - 0.04, la + 0.04, top, al + 0.04, { t: 1, col: true });
+    F.box(MAT.glass, L1 - 0.09, y0 + 0.12, A0 - 0.05, L1 - 0.03, top - 0.08, A1 + 0.05, { t: 1, col: true });
+    F.box(MAT.frame, L0 - 0.12, top, A0 + 0.15, L1 + 0.12, top + 0.1, A1 - 0.15, { t: 1 });
+    F.box(MAT.glass, L0 - 0.06, top + 0.1, A0 + 0.1, L1 + 0.06, top + 0.13, A1 - 0.1, { t: 1 });
+    F.box(MAT.frame, L1 - 0.5, y0 + 0.44, A0 - 0.5, L1 - 0.12, y0 + 0.49, A1 + 1.5, { t: 1, col: true });
+    for (const al of [A0 - 0.7, A1 + 1.7]) F.box(MAT.frame, L1 - 0.4, y0, al - 0.03, L1 - 0.2, y0 + 0.44, al + 0.03, { t: 1 });
+    // le panneau publicitaire au bout de l'abribus, éclairé (les deux faces)
+    F.box(MAT.frame, L0 + 0.1, y0 + 0.08, A1 + 0.04, L1 - 0.1, top - 0.12, A1 + 0.16, { t: 1, col: true });
+    const ad = BS.ad(k % 4), ad2 = BS.ad((k + 1) % 4), am = (L0 + L1) / 2;
+    F.plane(MAT.busStopAd, am, y0 + 0.05 + (top - 0.2) / 2, A1 + 0.168, F.f, 1.1, 1.65, ad);
+    F.plane(MAT.busStopAd, am, y0 + 0.05 + (top - 0.2) / 2, A1 + 0.032, F.b, 1.1, 1.65, ad2);
+    // le bandeau au-dessus du toit, côté rue et côté trottoir
+    const fu = BS.fascia(st.name);
+    F.box(MAT.frame, L0 + 0.02, top + 0.13, -1.3, L0 + 0.1, top + 0.53, -3.7, { t: 1 });
+    F.plane(sm, L0 + 0.015, top + 0.33, -2.5, F.l, 2.4, 0.36, fu);
+    F.plane(sm, L0 + 0.105, top + 0.33, -2.5, F.r, 2.4, 0.36, fu);
+    // le poteau d'arrêt devant le nez du bus : la plaque (deux faces) et le plan de la ligne
+    const pole = F.W2(2.2, 0.5);
+    addCyl('bus', MAT.frame, pole[0], y0, pole[1], y0 + 2.95, 0.04, 0.04, 10, { col: true });
+    F.box(MAT.frame, 2.2 - 0.27, y0 + 2.25, 0.5 - 0.025, 2.2 + 0.27, y0 + 2.92, 0.5 + 0.025, { t: 1 });
+    F.plane(sm, 2.2, y0 + 2.585, 0.5 + 0.027, F.f, 0.5, 0.625, BS.plate(k));
+    F.plane(sm, 2.2, y0 + 2.585, 0.5 - 0.027, F.b, 0.5, 0.625, BS.plate(k));
+    F.box(MAT.frame, 2.2 + 0.05, y0 + 1.05, 0.5 - 0.24, 2.2 + 0.09, y0 + 1.6, 0.5 + 0.24, { t: 1 });
+    F.plane(sm, 2.2 + 0.03, y0 + 1.325, 0.5, F.l, 0.46, 0.52, BS.map);
+    // le panneau, et ce qu'on peut faire à l'arrêt (F près du poteau)
+    const spotAt = F.W2(2.85, -0.2);
+    const b = { id: 'bus-' + st.id, kind: 'bus', name: 'Arrêt ' + st.name + ' → ' + BUS_DEST[st.dir], icon: '🚏', r: [pole[0] - 0.5, pole[1] - 0.5, pole[0] + 0.5, pole[1] + 0.5], door: 'c', edge: 0, cl: 'bus', h: 3, F: y0, spots: [], staff: [], stop: st };
+    b.spots.push({ b, key: 'stop', x: spotAt[0], z: spotAt[1], r: 1.7, label: '🚏 Arrêt ' + st.name + ' : horaires, ticket, pass', go: () => openBusStop(st) });
+    st.place = b;
+    // des gens qui attendent le bus (sous l'abribus)
+    const who = [KIT('pnj_femme'), PAL('pnj_pull'), KIT('james'), PAL('pnj_blond'), KIT('vest'), KIT('lucia'), PAL('pnj_pilote'), KIT('adam')];
+    const s1 = F.W2(3.85, -2.0), s2 = F.W2(4.0, -3.4), lk = F.W2(1.0, -1.5), c0 = F.W2(3, -2);
+    st.pop = { id: 'eco-bus-' + st.id, c: c0, act: 110, r: 5, standers: [
+      { url: who[k % who.length], x: s1[0], z: s1[1], y: y0, h: 1.74, look: lk },
+      { url: who[(k + 3) % who.length], x: s2[0], z: s2[1], y: y0, h: 1.7, look: lk },
+    ].slice(0, PHONE ? 1 : k % 3 === 2 ? 1 : 2) };
+    return b;
+  }
+  let busBuilt = false;
+  function busBuild() {
+    busPath(); busStopsInit();
+    MAT.busCurb = pbr('busCurb', { color: '#b9b6ae', rough: 0.85 });
+    MAT.busLine = pbr('busLine', { color: '#f2f2ee', rough: 0.6 });
+    MAT.busStopSign = glowMat('busStopSign', canvasTex('busStop', 2048, 1024, busStopPaint, { noMip: false }));
+    MAT.busStopAd = glowMat('busStopAd', MAT.busStopSign.emissiveTexture);
+    MAT.busStopSign.emissiveTexture.wrapU = MAT.busStopSign.emissiveTexture.wrapV = 0;
+    for (const k of ['busCurb', 'busLine', 'busStopSign', 'busStopAd']) MAT[k].ecExt = true;
+    // la petite gare routière de Néo Cité : la boucle goudronnée et son îlot de gazon
+    try {
+      B.Xt('fwBusLoop', -42.5, 0, -334.2, -7.5, 0.02, -300.6, B.Gx('asphalt', 'asphalt.jpg', { rough: 0.85 }), { tile: 8, physics: false, shadow: false });
+      addBox('bus', MAT.busCurb, -33.2, 0, -324.2, -11.8, 0.16, -314.8, { t: 1, col: true });
+      B.Xt('fwBusIsland', -33, 0.16, -324, -12, 0.2, -315, B.Gx('grass', 'grass.jpg', { rough: 1 }), { tile: 4, physics: false, shadow: false });
+    } catch (e) { console.warn('fusion eco: gare routière', e); }
+    const out = [];
+    BUS_STOPS.forEach((st, k) => { try { out.push(busStopBuild(st, k)); } catch (e) { console.warn('fusion eco: arrêt ' + st.id, e); } });
+    // sur la carte : un 🚏 par arrêt (les deux côtés de l'avenue n'en font qu'un)
+    for (const n of BUS_NAMES) {
+      const ss = BUS_STOPS.filter(q => q.name === n), x = ss.reduce((a, q) => a + q.nose[0], 0) / ss.length, z = ss.reduce((a, q) => a + q.nose[1], 0) / ss.length;
+      B.ar.icons.push({ x, z, label: '🚏', color: BUS.COL, name: 'Arrêt de bus · ' + n });
+    }
+    busBuilt = true;
+    return out;
+  }
+
+  /* --- à bord ------------------------------------------------------------------------------------------- */
+  // F près d'une porte ouverte : monter ; dans le bus : demander l'arrêt, ou descendre quand les portes s'ouvrent
+  const BOARD = { key: 'bus-board', x: 0, z: 0, r: 2.6, label: '', go: null };
+  const RSPOT = { key: 'bus-ride', x: 0, z: 0, r: 99, label: '', go: () => rideF() };
+  function busSpot(x, z) {
+    if (!busOk) return null;
+    if (RIDE.bus) { RSPOT.x = x; RSPOT.z = z; RSPOT.label = rideLabel(); LABELS.add(RSPOT.label); return RSPOT; }
+    const g = player(), D = window.__kitDbg;
+    if (!g || !g.alive || (D && D.car)) return null;
+    for (const b of BUSES) {
+      if (b.phase !== 'stop' || b.want !== 1 || b.doors < 0.55) continue;
+      for (const d of busDoorsWorld(b, 0.5)) if (Math.hypot(x - d[0], z - d[1]) < 2.6) {
+        BOARD.x = d[0]; BOARD.z = d[1];
+        BOARD.label = '🚌 Monter · direction ' + BUS_DEST[busDir(b)] + (S.bus.pass === S.permis.day ? ' · pass journée ✓' : ' · ticket ' + money(BUS.ticket));
+        BOARD.go = () => busBoard(b);
+        LABELS.add(BOARD.label);
+        return BOARD;
+      }
+    }
+    return null;
+  }
+  function rideLabel() {
+    const b = RIDE.bus; if (!b) return '';
+    if (b.phase === 'stop' && b.want === 1 && b.doors > 0.5) return '🚪 Descendre du bus';
+    return RIDE.req ? '🔔 Arrêt demandé : ' + BUS_STOPS[b.next].name : '🔔 Demander l’arrêt (' + BUS_STOPS[b.next].name + ')';
+  }
+  function rideF() {
+    const b = RIDE.bus; if (!b) return;
+    if (b.phase === 'stop' && b.want === 1 && b.doors > 0.5) { busLeave('door'); return; }
+    if (!RIDE.req) { RIDE.req = true; sound('ding'); toast('🔔 Arrêt demandé : ' + BUS_STOPS[b.next].name); rideHud(true); }
+  }
+  // la caméra suit le bus (comme pour une voiture, un peu plus loin)
+  function camPatch() {
+    const D = window.__kitDbg, cam = D && D.cam;
+    if (!cam || cam._fwBus || typeof cam.update !== 'function') return;
+    const orig = cam.update;
+    cam.update = function (dt, target, opts, aimW, head) {
+      const b = RIDE.bus;
+      if (b && !opts) return orig.call(this, dt, new V(b.x, (b.gy || 0) + 2.6, b.z), { yaw: b.yaw, speed: b.v, body: b.phys, dist: 11 }, 0, undefined);
+      return orig.call(this, dt, target, opts, aimW, head);
+    };
+    cam._fwBus = true;
+  }
+  function busBoard(b) {
+    const g = player(), D = window.__kitDbg;
+    if (!g || !g.alive || !D || D.car || RIDE.bus) return;
+    if (b.phase !== 'stop' || b.want !== 1) { toast('🚌 Les portes se ferment : attends le prochain bus'); sound('no'); return; }
+    const pass = S.bus.pass === S.permis.day;
+    if (!pass) { if (!pay(BUS.ticket, 'le ticket de bus')) return; S.bus.spent += BUS.ticket; }
+    S.bus.n++; dirty = true;
+    camPatch();
+    RIDE.bus = b; RIDE.req = false; RIDE.from = b.next; RIDE.t = 0; RIDE.n++;
+    try { g.enterCar(b.root, new V(0.62, 0.55, -1.2), 'SeatedIdle'); } catch (e) { RIDE.bus = null; console.warn('fusion eco: monter', e); return; }
+    // le chauffeur attend que tu sois assis
+    b.t = Math.min(b.t, b.dwell - 3);
+    sound(pass ? 'beep' : 'pay');
+    toast(pass ? '🎫 Pass journée validé · bon voyage !' : '🎫 Ticket composté (−' + money(BUS.ticket) + ') · direction ' + BUS_DEST[busDir(b)]);
+    later(2600, '🔔 F (ou le bouton d’action) pour demander l’arrêt · on descend quand les portes s’ouvrent');
+    rideHud(true);
+  }
+  function busLeave(why) {
+    const b = RIDE.bus; if (!b) return;
+    const g = player();
+    RIDE.bus = null; RIDE.req = false; RIDE.last = BUS_STOPS[b.next] ? BUS_STOPS[b.next].name : null;
+    rideHud(false);
+    if (!g) return;
+    // on sort par la porte du milieu (ou celle de devant), sur le trottoir
+    const doors = busDoorsWorld(b, 1.0), d = doors[1];
+    const p = new V(d[0], 0, d[1]);
+    const pe = scene.getPhysicsEngine && scene.getPhysicsEngine();
+    let gy = (b.gy || 0) + 0.15;
+    try { const r = pe && pe.raycast ? pe.raycast(new V(d[0], (b.gy || 0) + 1.6, d[1]), new V(d[0], (b.gy || 0) - 2, d[1])) : null; if (r && r.hasHit) gy = r.hitPointWorld.y; } catch (e) {}
+    p.y = gy;
+    try { g.exitCar(p, Math.atan2(b.uz, -b.ux)); } catch (e) { console.warn('fusion eco: descendre', e); }
+    const st = BUS_STOPS[b.next];
+    if (why === 'door' || why === 'stop') toast(st && st.term ? '🚏 Terminus · ' + st.name + ' : tout le monde descend · merci d’avoir pris le bus' : '🚏 ' + (st ? st.name : 'Arrêt') + ' · merci d’avoir pris le bus');
+  }
+  // pendant le trajet : la descente automatique (arrêt demandé, terminus), la mort, le bandeau
+  function rideTick(dt) {
+    const b = RIDE.bus; if (!b) return;
+    const g = player();
+    if (!g || !g.alive) { busLeave('dead'); return; }
+    if (!g.driving) { RIDE.bus = null; RIDE.req = false; rideHud(false); return; }    // quelqu'un d'autre t'a fait descendre
+    RIDE.t += dt;
+    const st = BUS_STOPS[b.next];
+    if (b.phase === 'stop' && b.want === 1 && b.doors > 0.85 && (RIDE.req || st.term)) { busLeave('stop'); return; }
+    rideHud(true);
+  }
+  function rideHud(on) {
+    let el = document.getElementById('eco-bus');
+    if (!on) { if (el) el.hidden = true; return; }
+    if (!el) {
+      const hud = document.getElementById('hud') || document.body;
+      el = document.createElement('div'); el.id = 'eco-bus';
+      el.innerHTML = '<b>1</b><div><span></span><small></small></div><i hidden>🔔 Arrêt demandé</i>';
+      hud.appendChild(el);
+    }
+    const b = RIDE.bus; if (!b) return;
+    const st = BUS_STOPS[b.next], at = b.phase !== 'drive';
+    const t1 = '→ ' + BUS_DEST[busDir(b)].toUpperCase(), t2 = (at ? 'Arrêt : ' : 'Prochain arrêt : ') + st.name + (st.term ? ' (terminus)' : '');
+    const sp = el.querySelector('span'), sm = el.querySelector('small'), ic = el.querySelector('i');
+    if (sp.textContent !== t1) sp.textContent = t1;
+    if (sm.textContent !== t2) sm.textContent = t2;
+    if (ic.hidden !== !RIDE.req) ic.hidden = !RIDE.req;
+    el.hidden = false;
+  }
+  // le panneau de l'arrêt : les prochains passages, le ticket, le pass journée, le plan de la ligne
+  const etaTxt = t => (t < 45 ? 'moins d’1 min' : 'dans ' + Math.round(t / 60) + ' min');
+  function openBusStop(st) {
+    const items = [], k = st.k;
+    const list = BUSES.map(b => ({ b, t: busEta(b, k) })).sort((a, c) => a.t - c.t);
+    list.forEach((q, i) => {
+      const here = q.b.next === k && q.b.phase === 'stop' && q.b.want === 1;
+      const d = Math.round(bAhead(q.b.s, st.sA) / 10) * 10;
+      items.push({ name: here ? '🚌 Le bus est là : monte (F près d’une porte)' : (i ? '🚌 Bus suivant : ' : '🚌 Prochain bus : ') + etaTxt(q.t), desc: here ? 'Direction ' + BUS_DEST[st.dir] + ' · il repart dans ' + Math.max(1, Math.round(q.b.dwell - q.b.t)) + ' s' : 'Direction ' + BUS_DEST[st.dir] + ' · il est à ' + (d < 1000 ? d + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'), priceText: '', act: () => true });
+    });
+    const pass = S.bus.pass === S.permis.day;
+    items.push({ name: '🎫 Ticket à l’unité', desc: 'À bord, en liquide ou par carte · un trajet', price: BUS.ticket, act: () => { toast('🎫 Le ticket s’achète en montant dans le bus'); return true; } });
+    items.push({ name: pass ? '🎟️ Pass journée : valable aujourd’hui ✓' : '🎟️ Pass journée', desc: 'Bus à volonté jusqu’à minuit' + (S.bus.n ? ' · tu as fait ' + S.bus.n + ' trajet' + (S.bus.n > 1 ? 's' : '') : ''), price: pass ? null : BUS.pass, priceText: pass ? '✓' : null, off: pass ? 'Ton pass est déjà valable aujourd’hui' : false, act: () => {
+      if (!pay(BUS.pass, 'le pass journée')) return true;
+      S.bus.pass = S.permis.day; S.bus.spent += BUS.pass; dirty = true;
+      toast('🎟️ Pass journée acheté : bus à volonté aujourd’hui');
+      setTimeout(() => openBusStop(st), 40); return 'close';
+    } });
+    const names = ['Aéroport', 'Hôpital Central', 'Banque Centrale', 'Grand Carrefour', 'Auto-école', 'Stade', 'Néo Cité'];
+    const note = 'Ligne 1 : ' + names.map(n => (n === st.name ? '● ' + n.toUpperCase() : n)).join(' · ') + '. Deux bus sur la ligne : un passage toutes les 3 à 4 minutes environ, de jour comme de nuit.';
+    PANEL.open({ title: '🚏 Arrêt ' + st.name, sub: 'Ligne 1 PALM BUS · direction ' + BUS_DEST[st.dir], color: BUS.COL, items, stay: true, note });
+  }
+
   /* --- la nuit, les commerces restent éclairés : les matériaux de l'intérieur brillent de leur propre couleur --- */
   const NIGHT_IN = [];
   function nightInit() {
@@ -4738,6 +5944,7 @@
     dt = (dt > 0 ? Math.min(dt, 0.25) : 1 / 60) * TIME_K;
     const g = player(), now = performance.now();
     HUD.tick(dt);
+    try { busTick(dt, pos); } catch (e) { if (busErr++ < 3) console.warn('fusion eco: bus', e); }
     deathTick(g);
     if (g && !g.alive) return;
     try { needsTick(dt, g); } catch (e) { if (NEED.err++ < 3) console.warn('fusion eco: faim et fatigue', e); }
@@ -4805,6 +6012,8 @@
   }
   function spotAt(x, z) {
     if (!built || PANEL.isOpen) return null;
+    const bs = busSpot(x, z);
+    if (bs) return bs;
     const cs = canSpot(x, z);
     if (cs) { LABELS.add(cs.label); return cs; }
     let best = null, bd = 1e9;
@@ -4833,6 +6042,7 @@
       VENDS.forEach((v, i) => { try { const vb = vendBuild(v, i); if (vb) ALL.push(vb); } catch (e) { console.warn('fusion eco: distributeur ' + i, e); } });
       try { const tb = taxiBuild(); if (tb) ALL.push(tb); } catch (e) { console.warn('fusion eco: taxis', e); }
       try { radarBuild(); } catch (e) { console.warn('fusion eco: radars', e); }
+      try { for (const sb of busBuild()) ALL.push(sb); } catch (e) { console.warn('fusion eco: bus', e); }
       for (const A of PAGES) A.tex.update();
       console.log('fusion eco: atlas ' + PAGES.map(A => (A.y + A.row) + ' / ' + A.H + ' px').join(' + '));
       for (const s of ALL) for (const sp of s.spots) LABELS.add(sp.label);
@@ -4865,6 +6075,7 @@
           { url: SOLDAT, x: 791.6, z: 74.6, h: 1.8, look: [791.6, 60] },
           { url: SOLDAT, x: 813.7, z: 79.0, h: 1.8, look: [813.7, 66] },
         ].slice(0, PHONE ? 2 : 5) });
+        for (const st of BUS_STOPS) if (st.pop) pops.push(st.pop);
         L0.addPops(pops);
       }
       built = true;
@@ -4883,6 +6094,9 @@
 
   window.__fwEco = {
     init, update, spotAt,
+    // les bus de la ville : es-tu assis dans un bus ? (le monde et le téléphone te font descendre avant un voyage)
+    get busRiding() { return !!RIDE.bus; },
+    busLeave: () => { if (RIDE.bus) busLeave('api'); },
     isSpot: l => LABELS.has(l),
     buyWeapon, cardLabel, tag, buyArmour, suppressor, payRepair, arrested, loan, money,
     earn: (p, why) => { earn(p); if (why) later(400, '💵 ' + why + ' : +' + money(p)); },
@@ -4913,6 +6127,25 @@
       set(cash, bank) { if (cash != null) S.cash = cash; if (bank != null) S.bank = bank; changed(0); },
       wanted: n => setWanted(n), clearWanted() { const g = game(); if (g && g.police) g.police.set(0); },
       spotAt: (x, z) => { const s = spotAt(x, z); return s ? s.label : null; },
+      // les bus
+      bus: () => ({ ok: busOk, built: busBuilt, L: Math.round(BP.L), gates: BP.gates.map(g => g.kind + (g.node != null ? g.node : '')), err: busErr,
+        buses: BUSES.map(b => ({ i: b.i, s: +b.s.toFixed(1), v: +b.v.toFixed(2), x: +b.x.toFixed(2), z: +b.z.toFixed(2), yaw: +b.yaw.toFixed(3), gy: b.gy == null ? null : +b.gy.toFixed(3), next: BUS_STOPS[b.next].id, phase: b.phase, t: +b.t.toFixed(1), doors: +b.doors.toFixed(2), why: b.why, ind: b.ind, brake: !!b.brake, avoid: b.avoid ? +b.avoid.o.toFixed(2) : 0, blkT: +b.blkT.toFixed(1), blk: b.blk ? b.blk.kind : null, held: b.held.size, sign: b.signDest, far: b.far, enabled: b.body.isEnabled() })),
+        ride: RIDE.bus ? { bus: RIDE.bus.i, req: RIDE.req, t: +RIDE.t.toFixed(1) } : null, rides: RIDE.n, last: RIDE.last, n: S.bus.n, pass: S.bus.pass, spent: S.bus.spent, day: S.permis.day }),
+      busStops: () => BUS_STOPS.map(st => ({ id: st.id, name: st.name, k: st.k, term: !!st.term, sA: +st.sA.toFixed(1), nose: st.nose, dir: st.dir, place: st.place ? st.place.id : null, spot: st.place ? [+st.place.spots[0].x.toFixed(2), +st.place.spots[0].z.toFixed(2)] : null })),
+      // un bus posé à un endroit du trajet (s : la position de l'essieu avant), qui veut s'arrêter au prochain arrêt
+      busSet(i, s, next, v) {
+        const b = BUSES[i], T = window.__fwTraffic; if (!b) return null;
+        for (const gt of b.held) { try { T.release(gt.node, b.tok); } catch (e) {} }
+        b.held.clear();
+        b.s = ((s % BP.L) + BP.L) % BP.L; if (next != null) b.next = next; b.v = v || 0; b.phase = 'drive'; b.want = 0; b.doors = 0; b.doorK = -1; b.avoid = null; b.pax = true; b.scan = null; b.blkT = 0; b.leaveS = null; b.gy = null;
+        busPose(b, 0.016); busSignSet(b); return true;
+      },
+      busDoors: i => { const b = BUSES[i]; return b ? busDoorsWorld(b, 0.6).map(d => [+d[0].toFixed(2), +d[1].toFixed(2)]) : null; },
+      busBoard: i => { const b = BUSES[i]; if (!b) return false; busBoard(b); return !!RIDE.bus; },
+      busReq: () => { rideF(); return RIDE.req; },
+      busEta: k => BUSES.map(b => Math.round(busEta(b, k))),
+      busOpen: k => { openBusStop(BUS_STOPS[k]); return PANEL.state; },
+      busLabel: () => (RIDE.bus ? rideLabel() : null),
       fast(k) { TIME_K = k > 0 ? k : 1; return TIME_K; },
       deliv: () => ({ on: DELIV.on, to: DELIV.to && DELIV.to.name, x: DELIV.to && DELIV.to.x, z: DELIV.to && DELIV.to.z, left: DELIV.limit - DELIV.t, pay: DELIV.pay, done: DELIV.done }),
       delivLimit(s) { if (DELIV.on) DELIV.t = DELIV.limit - s; },

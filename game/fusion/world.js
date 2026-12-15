@@ -747,6 +747,8 @@
     if (!G || trip) return;
     ui.close();
     if (G.miniGameOpen && G.miniGameOpen()) G.closeMiniGame();
+    const EB = window.__fwEco;
+    if (EB && EB.busRiding) { try { EB.busLeave(); } catch (e) {} await sleep(300); }
     if (G.driving) {
       try { G.exitCar(); } catch (e) {}
       await sleep(300);
@@ -992,6 +994,9 @@
     },
     // repères des jeux, puis les endroits où l'on joue sans quitter le monde (rond central d'un terrain, octogone)
     at(x, z) {
+      // assis dans un bus : F sert au bus (demander l'arrêt, descendre), pas aux repères qu'on longe
+      const EB = window.__fwEco;
+      if (EB && EB.busRiding) return EB.spotAt ? EB.spotAt(x, z) : null;
       for (const m of markers) if (Math.abs(x - m.x) < 1.7 && Math.abs(z - m.z) < 1.7) return m;
       const E = window.__fwEco, es = E && E.spotAt ? E.spotAt(x, z) : null;
       if (es) return es;

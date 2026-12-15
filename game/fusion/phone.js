@@ -92,7 +92,7 @@
     if (D && D.car && D.car.position) return D.car.position;
     return g && g.player ? g.player.position : null;
   }
-  const inCar = () => { const D = window.__kitDbg; return !!(D && D.car); };
+  const inCar = () => { const D = window.__kitDbg; return !!(D && D.car) || !!(window.__fwEco && window.__fwEco.busRiding); };
   function distTxt(m) { return m < 1000 ? Math.round(m / 10) * 10 + ' m' : dec(m / 1000, 1) + ' km'; }
   function door(p) {
     const r = p.r, cx = (r[0] + r[2]) / 2, cz = (r[1] + r[3]) / 2, o = 1.6;
@@ -108,7 +108,7 @@
     { k: 'fuel', i: '⛽', n: 'Essence' }, { k: 'atm', i: '🏧', n: 'Distributeurs' }, { k: 'bank', i: '🏦', n: 'Banques' },
     { k: 'cafe', i: '☕', n: 'Cafés' }, { k: 'grocery', i: '🛒', n: 'Épiceries' }, { k: 'vend', i: '🥤', n: 'Boissons, snacks' }, { k: 'pharmacy', i: '💊', n: 'Pharmacies' },
     { k: 'hospital', i: '🏥', n: 'Hôpitaux' }, { k: 'garage', i: '🔧', n: 'Garages' }, { k: 'lot', i: '🔑', n: 'Concessions' },
-    { k: 'home', i: '🏠', n: 'Logement' }, { k: 'hotel', i: '🛏️', n: 'Hôtel' }, { k: 'school', i: '🚦', n: 'Auto-école' }, { k: 'taxi', i: '🚕', n: 'Taxis' },
+    { k: 'home', i: '🏠', n: 'Logement' }, { k: 'hotel', i: '🛏️', n: 'Hôtel' }, { k: 'school', i: '🚦', n: 'Auto-école' }, { k: 'taxi', i: '🚕', n: 'Taxis' }, { k: 'bus', i: '🚏', n: 'Arrêts de bus' },
     { k: 'guns', i: '🔫', n: 'Armureries' }, { k: 'world', i: '🌍', n: 'Quartiers et jeux' },
   ];
   const ICON = Object.fromEntries(CATS.map(c => [c.k, c.i]));
@@ -138,7 +138,7 @@
     const p = me(); if (!p) return '';
     let best = null, bd = 70;
     const E = eco();
-    if (E) for (const q of E.places) { if (q.kind === 'atm' || q.kind === 'vend') continue; const [x, z] = door(q), d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; best = q.name; } }
+    if (E) for (const q of E.places) { if (q.kind === 'atm' || q.kind === 'vend' || q.kind === 'bus') continue; const [x, z] = door(q), d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; best = q.name; } }
     if (best) return best;
     bd = 1e9;
     for (const w of window.FUSION_PLACES || []) { const d = Math.hypot(w.at[0] - p.x, w.at[1] - p.z); if (d < bd) { bd = d; best = w.name; } }
@@ -152,7 +152,7 @@
   function nameAt(x, z) {
     let best = null, bd = 45;
     const E = eco();
-    if (E) for (const q of E.places) { if (q.kind === 'atm' || q.kind === 'vend') continue; const [qx, qz] = door(q), d = Math.hypot(qx - x, qz - z); if (d < bd) { bd = d; best = q.name; } }
+    if (E) for (const q of E.places) { if (q.kind === 'atm' || q.kind === 'vend' || q.kind === 'bus') continue; const [qx, qz] = door(q), d = Math.hypot(qx - x, qz - z); if (d < bd) { bd = d; best = q.name; } }
     if (!best) for (const w of window.FUSION_PLACES || []) { const d = Math.hypot(w.at[0] - x, w.at[1] - z); if (d < 80 && d < bd + 35) { bd = d; best = w.name; } }
     return best;
   }
@@ -709,7 +709,7 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
       if (w) { const nm = nameAt(w.x, w.z); dests.push({ i: '📍', label: 'Ton repère GPS', name: nm || 'ton repère GPS', near: nm, x: w.x, z: w.z }); }
       TX = dests;
       h += dests.map((d, i) => { const m = p ? routeLen(p.x, p.z, d.x, d.z) : 0; return row(d.i, d.label, (d.near ? d.near + ' · ' : '') + distTxt(m) + ' · ' + rideMin(m) + ' min', money(fare(m, night)), ' data-ride="' + i + '"'); }).join('');
-      h += '<div class="chips" style="margin-top:6px">' + CATS.filter(c => c.k !== 'atm' && c.k !== 'vend').map(c => '<button type="button" class="chip' + (c.k === taxiCat ? ' on' : '') + '" data-tcat="' + c.k + '">' + c.i + ' ' + c.n + '</button>').join('') + '</div>';
+      h += '<div class="chips" style="margin-top:6px">' + CATS.filter(c => c.k !== 'atm' && c.k !== 'vend' && c.k !== 'bus').map(c => '<button type="button" class="chip' + (c.k === taxiCat ? ' on' : '') + '" data-tcat="' + c.k + '">' + c.i + ' ' + c.n + '</button>').join('') + '</div>';
       const list = nearest(taxiCat, taxiCat === 'world' ? 30 : 6);
       for (const q of list) { TX.push(q); }
       h += list.map((q, k) => { const m = p ? routeLen(p.x, p.z, q.x, q.z) : 0; return row(q.i || '📍', q.name, distTxt(m) + ' · ' + rideMin(m) + ' min', money(fare(m, night)), ' data-ride="' + (dests.length + k) + '"'); }).join('');

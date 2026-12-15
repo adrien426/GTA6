@@ -305,6 +305,16 @@
 
   // ---------- obstacles devant ----------
   const people = [];
+  // d'autres véhicules qui ne sont pas des voitures du jeu (les bus de la ville, fusion/eco.js) :
+  // chaque fournisseur rend des points [x, z, demi-longueur, demi-largeur, étiquette] ; l'étiquette
+  // ressemble à une voiture (size, speed) et porte isBus / bus / why
+  const obsFns = [];
+  let EXTRA = [];
+  function collectExtra() {
+    const out = [];
+    for (const f of obsFns) { try { const a = f(); if (a) for (const o of a) out.push(o); } catch (e) { } }
+    EXTRA = out;
+  }
   function collectPeople() {
     people.length = 0;
     try { window.__fwLife && __fwLife.eachPerson((x, y, z) => people.push(x, z)); } catch (e) { }
@@ -322,6 +332,7 @@
       if (l < myW + wide + .35 + Math.min(.6, f * .02) * grow) { const gg = f - half - qhalf; if (gg < gap) { gap = gg; who = tag; bx = qx; bz = qz; bw = wide; } }
     };
     for (const v of D.vehicles) if (v !== car && v !== av) consider(v.position.x, v.position.z, v.size[2] / 2, v.size[0] / 2, v);
+    for (const o of EXTRA) { const tg = o[4]; if (av && tg && av.bus && tg.bus === av.bus) continue; consider(o[0], o[1], o[2], o[3], tg); }
     const g = G; if (g && !D.car && av !== 'player') consider(g.position.x, g.position.z, .4, .35, 'player');
     for (let i = 0; i < people.length; i += 2) {
       const x = people[i], z = people[i + 1];
@@ -333,6 +344,7 @@
   }
   // l'obstacle attend-il lui aussi normalement (file au feu, au carrefour) ? alors on ne le double pas
   function legitWait(b) {
+    if (b && typeof b === 'object' && b.isBus) return b.why !== 'stop' && b.why !== 'free';
     if (!b || typeof b !== 'object' || !b._fwTraffic) return false;
     const c2 = b._fwC;
     return !!(c2 && !c2.parked && c2.why && c2.why !== 'free' && (c2.blockedT || 0) < 20 && cars.includes(c2));
@@ -360,6 +372,12 @@
         const vv = v.body && v.body.getLinearVelocity ? v.body.getLinearVelocity() : null;
         if (vv && vv.x * e.dx + vv.z * e.dz < -1) return false;   // voiture qui arrive en face
       }
+    }
+    for (const o of EXTRA) {
+      const tg = o[4]; if (tg && b && tg.bus && tg.bus === b.bus) continue;
+      const rx = o[0] - e.a.x, rz = o[1] - e.a.z, f = rx * e.dx + rz * e.dz - t, l = rx * e.rx + rz * e.rz;
+      if (Math.abs(l - myLat) < myW + o[3] + .3 && f > -6 - o[2] && f < end - t + 6 + o[2]) return false;
+      if (myLat - myW < .3 && l < 0 && f > 0 && f < end - t + 70 && tg && (tg.vx || 0) * e.dx + (tg.vz || 0) * e.dz < -1) return false;
     }
     c.avoid = { obj: b, x: c.bx, z: c.bz, e, until: end, rear: along - bH - myH };
     c.offT = off; st.passes++;
@@ -507,7 +525,7 @@
     } else if (c.next !== e.rev && n.jct && toEnd < STOP + 7) {
       // carrefour sans feux : un seul à la fois
       const r = resv.get(n);
-      const valid = r && r.c !== c && cars.includes(r.c) && !r.c.parked && (r.c.e.b === n || r.c.leaving === n) && clock - r.t < 9;
+      const valid = r && r.c !== c && (r.c.isBus ? clock - r.t < 14 : cars.includes(r.c) && !r.c.parked && (r.c.e.b === n || r.c.leaving === n) && clock - r.t < 9);
       if (!valid) resv.set(n, { c, t: r && r.c === c ? r.t : clock });
       else { const v2 = Math.sqrt(6 * Math.max(0, toEnd - STOP)); if (v2 < vt) { vt = v2; why = 'junction'; } st.waits++; }
     }
@@ -576,6 +594,7 @@
       if (cf && d < 170 && ((q.x - px) * cf.x + (q.z - pz) * cf.z) / d > .35) continue;   // pas sous les yeux du joueur
       let free = true;
       for (const v of D.vehicles) if (Math.hypot(v.position.x - q.x, v.position.z - q.z) < 14) { free = false; break; }
+      if (free) for (const o of EXTRA) if (Math.hypot(o[0] - q.x, o[1] - q.z) < 16) { free = false; break; }
       if (!free) continue;
       return { e, u, x: q.x, z: q.z, yaw: Math.atan2(e.dx, e.dz) };
     }
@@ -658,6 +677,7 @@
       if (tick % 10 === 0) updateLights();
       if (!CARS_ON) return;
       if (tick % 6 === 0) collectPeople();
+      if (tick % 3 === 0) collectExtra();
       if (tick % 30 === 0) manage();
       for (const c of cars) if (!c.parked && D.car !== c.car && !c.car.wrecked) { try { drive(c, 1 / 60); } catch (e) { st.err = 'drive ' + e; } }
     }, undefined, true);
@@ -679,6 +699,37 @@
   }
   window.__fwTraffic = {
     stats: st,
+    // ---- pour les bus de la ville (fusion/eco.js) ----
+    // un fournisseur de points d'obstacles : () => [[x, z, demi-longueur, demi-largeur, étiquette], ...]
+    addObstacles(fn) { if (typeof fn === 'function') obsFns.push(fn); },
+    get ready() { return !!graph; },
+    get clock() { return clock; },
+    // le carrefour le plus proche d'un point (à moins de r mètres) : son numéro, ou -1
+    nodeNear(x, z, r) {
+      if (!graph) return -1;
+      let best = -1, bd = r || 6;
+      for (const n of graph.nodes) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n.id; } }
+      return best;
+    },
+    nodeInfo(i) { const n = graph && graph.nodes[i]; return n ? { x: n.x, z: n.z, out: n.out.length, sig: !!n.sig, jct: !!n.jct } : null; },
+    // la couleur du feu d'un carrefour pour un axe (0 : nord-sud, 1 : est-ouest) : 'G', 'A', 'R' ou null (pas de feu)
+    phase(i, grp) { const n = graph && graph.nodes[i]; return n && n.sig ? sigPhase(n, grp) : null; },
+    // un carrefour sans feux, un seul à la fois : le bus le réserve (false : une voiture y est déjà engagée)
+    reserve(i, owner) {
+      const n = graph && graph.nodes[i]; if (!n || !owner) return true;
+      const r = resv.get(n);
+      const valid = r && r.c !== owner && (r.c.isBus ? clock - r.t < 14 : cars.includes(r.c) && !r.c.parked && (r.c.e.b === n || r.c.leaving === n) && clock - r.t < 9);
+      if (valid) return false;
+      resv.set(n, { c: owner, t: clock });                 // (le bus la tient tant qu'il la redemande)
+      return true;
+    },
+    release(i, owner) { const n = graph && graph.nodes[i]; if (!n) return; const r = resv.get(n); if (r && r.c === owner) resv.delete(n); },
+    // une voiture de la circulation qui bloque un bus depuis longtemps : elle repart ailleurs (hors de la vue du joueur)
+    recycleCar(car) {
+      const c = car && car._fwC; if (!c || !cars.includes(c) || D.car === car) return false;
+      const pl = D.car || G; if (pl && Math.hypot(pl.position.x - car.position.x, pl.position.z - car.position.z) < 70 && inView(car.position)) return false;
+      return recycle(c, 'rescued');
+    },
     get graph() { return graph ? { nodes: graph.nodes.map(n => [Math.round(n.x), Math.round(n.z), n.out.length]), edges: graph.edges.length } : null; },
     get cars() { return cars.map(c => ({ key: c.key, at: [Math.round(c.car.position.x), Math.round(c.car.position.z)], kmh: Math.round(c.car.speed * 3.6), gap: c.gap === undefined ? null : Math.round(c.gap), parked: !!c.parked, stuck: +(c.stuck || 0).toFixed(1), edge: c.e && c.e.id, why: c.why, vt: c.vt && +c.vt.toFixed(1), avoid: !!c.avoid, blk: blkInfo(c) })); },
     signal(nid) { const n = graph && (nid != null ? graph.nodes[nid] : graph.nodes.find(q => q.sig)); return n && n.sig ? { at: [Math.round(n.x), Math.round(n.z)], ns: sigPhase(n, 0), ew: sigPhase(n, 1), clock: +clock.toFixed(1) } : null; },
