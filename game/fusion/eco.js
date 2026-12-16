@@ -138,6 +138,14 @@
       else if (kind === 'ding') { tone(1046.5, 0, 0.35); tone(784, 0.22, 0.5); }
       else if (kind === 'horn') { tone(311, 0, 0.32, 'sawtooth'); tone(392, 0, 0.32, 'sawtooth'); tone(311, 0.42, 0.22, 'sawtooth'); tone(392, 0.42, 0.22, 'sawtooth'); }
       else if (kind === 'beep') { for (let i = 0; i < 3; i++) tone(1250, i * 0.16, 0.09, 'square'); }
+      // les missions (fusion/missions.js) : le départ, un nouvel objectif, un point de passage, le compte à rebours, réussie, échouée
+      else if (kind === 'mstart') { tone(523, 0, 0.14, 'triangle'); tone(784, 0.11, 0.26, 'triangle'); }
+      else if (kind === 'obj') { tone(1175, 0, 0.07); tone(1568, 0.06, 0.12); }
+      else if (kind === 'cp') { tone(1568, 0, 0.08); tone(2093, 0.06, 0.16); }
+      else if (kind === 'count') tone(880, 0, 0.18, 'square');
+      else if (kind === 'go') tone(1760, 0, 0.5, 'square');
+      else if (kind === 'mpass') { [523, 659, 784].forEach((f, i) => tone(f, i * 0.12, 0.16, 'triangle')); tone(1046, 0.36, 0.7, 'triangle'); tone(1318, 0.36, 0.7); }
+      else if (kind === 'mfail') { tone(392, 0, 0.26, 'triangle'); tone(311, 0.22, 0.3, 'triangle'); tone(233, 0.46, 0.65, 'triangle'); }
       else if (kind === 'busdoor') {
         const n = Math.floor(AC.sampleRate * 0.42), buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0);
         for (let i = 0; i < n; i++) { const k = i / n; d[i] = (Math.random() * 2 - 1) * (k < 0.06 ? k / 0.06 : Math.pow(1 - k, 2.2)) * 0.5; }
@@ -411,7 +419,7 @@
     return {
       open, close, foot,
       get isOpen() { return !!root && !root.hidden; },
-      get state() { return root && !root.hidden ? { title: cfg && cfg.title, items: btns.map(b => b.textContent), amount: !!root.querySelector('.amt') } : null; },
+      get state() { return root && !root.hidden ? { title: cfg && cfg.title, sub: root.querySelector('.hd small').textContent, items: btns.map(b => b.textContent), amount: !!root.querySelector('.amt') } : null; },
       click(i) { const b = btns[i]; if (b) b.click(); return !!b; },
       setAmount(v) { const n = root && root.querySelector('.amt .num'); if (!n) return false; n.value = String(v); n.dispatchEvent(new Event('input')); root.querySelector('.ok').click(); return true; },
     };
@@ -2712,7 +2720,11 @@
     const to = ok[Math.floor(Math.random() * ok.length)];
     return (b.offer = { at: Date.now(), to, pay: 5 * Math.round((40 + to.d * 0.75) / 5), limit: Math.round(50 + to.d / 4) });
   }
+  // pendant une mission de Marco (fusion/missions.js) : pas de livraison, pas de service de taxi, pas de nuit
+  const MIS_BUSY = '🎯 Pas maintenant : tu es en mission (pour l’abandonner : téléphone, appli Missions)';
+  const misBusy = () => !!(window.__fwMis && window.__fwMis.active);
   function startDeliv(b, o) {
+    if (misBusy()) { toast(MIS_BUSY); return 'close'; }
     Object.assign(DELIV, { on: true, from: b, to: o.to, t: 0, limit: o.limit, pay: o.pay });
     b.offer = null;
     try { if (window.__fwMap) window.__fwMap.setWaypoint({ x: o.to.x, z: o.to.z }); } catch (e) {}
@@ -2826,6 +2838,7 @@
   let sleeping = false;
   function sleep(b, suite) {
     if (sleeping) return;
+    if (misBusy()) { toast(MIS_BUSY); return; }
     sleeping = true;
     let el = document.getElementById('eco-sleep');
     if (!el) { el = document.createElement('div'); el.id = 'eco-sleep'; document.body.appendChild(el); }
@@ -3155,7 +3168,7 @@
   /* ------------------------------------------------ braquages ----------------------------------- */
   const JOB = { kind: null, b: null, t: 0, dur: 0, amount: 0, stars: 0, starT: 0 };
   function cancelJobs(why) {
-    if (JOB.kind) { HUD.bar(null); if (why === 'away') toast('Braquage interrompu : tu t’es éloigné'); }
+    if (JOB.kind) { HUD.bar(null); if (why === 'away') toast('Braquage interrompu : tu t’es éloigné'); else if (why === 'left' && JOB.kind === 'drill') toast('Perçage interrompu : tu as quitté la banque'); }
     JOB.kind = null;
     for (const b of PLACES) if (b.heist && (b.heist.phase === 'drill' || b.heist.phase === 'fill')) b.heist.phase = b.heist.phase === 'drill' ? 'idle' : 'open';
   }
@@ -3213,6 +3226,8 @@
       return;
     }
     const h = b.heist, bk = BANKS[b.bank];
+    // parti loin de la banque : le perçage ou le remplissage s'arrête (le sac garde ce qu'il contient)
+    if (!inRect(b.r, pos.x, pos.z, 25)) { cancelJobs('left'); return; }
     JOB.starT += dt;
     if (JOB.starT > 12) { JOB.starT = 0; setWanted(Math.min(bk.stars[1], wanted() + 1)); }
     if (JOB.kind === 'drill') {
@@ -4037,7 +4052,7 @@
     };
     for (const b of PLACES) if (b.du0 != null) { const p = doorPt(b); add(b.name, p[0], p[1]); }
     for (const Lt of LOTS) if (Lt.b) add(Lt.name.split(' · ')[0], (Lt.b.r[0] + Lt.b.r[2]) / 2, (Lt.b.r[1] + Lt.b.r[3]) / 2);
-    for (const ic of (B.ar && B.ar.icons) || []) if (ic.name && !/Épave|Station de taxis|Arrêt de bus/.test(ic.name)) add(ic.name, ic.x, ic.z);
+    for (const ic of (B.ar && B.ar.icons) || []) if (ic.name && !/Épave|Station de taxis|Arrêt de bus|Objectif/.test(ic.name)) add(ic.name, ic.x, ic.z);
     return (TX_SPOTS = out);
   }
   // les arrêts dessinés à la main, là où il n'y a pas de trottoir : l'aéroport (son icône est au milieu de la piste)
@@ -4239,6 +4254,7 @@
   }
   function taxiStart(mode, car, quiet) {
     if (TX.on && TX.mode === mode && TX.car === car) return;
+    if (misBusy()) { TX.offCar = car; if (!quiet) toast(MIS_BUSY); return; }
     const wasOn = TX.on;
     TX.on = true; TX.mode = mode; TX.car = car; TX.next = 5 + Math.random() * 4;
     if (!wasOn) TX.shift = { n: 0, earned: 0 };
@@ -6098,6 +6114,12 @@
     get busRiding() { return !!RIDE.bus; },
     busLeave: () => { if (RIDE.bus) busLeave('api'); },
     isSpot: l => LABELS.has(l),
+    // pour les missions (fusion/missions.js) : le panneau, les petits sons, le plein d'essence, la police, finir les petits boulots
+    panel: { open: c => PANEL.open(c), close: () => PANEL.close(), get isOpen() { return PANEL.isOpen; } },
+    sound: (k, v) => sound(k, v),
+    fillUp: v => { const t = tankOf(v); if (t) setFuel(v, t[0]); },
+    setWanted: n => setWanted(n),
+    jobsStop: () => { if (DELIV.on) stopDeliv('📦 Livraison annulée : tu pars en mission'); if (TX.on) taxiEnd(); },
     buyWeapon, cardLabel, tag, buyArmour, suppressor, payRepair, arrested, loan, money,
     earn: (p, why) => { earn(p); if (why) later(400, '💵 ' + why + ' : +' + money(p)); },
     // pour le téléphone (fusion/phone.js) : payer (liquide puis carte), le permis, tes véhicules, le dépanneur

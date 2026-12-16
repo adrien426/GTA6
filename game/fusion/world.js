@@ -917,7 +917,7 @@
   });
 
   /* ---------------------------------------------------------------- branchement à la ville --- */
-  let lastSched = 0, gbDone = null, welcome = '', lifeErr = 0, omegaErr = 0, ecoErr = 0;
+  let lastSched = 0, gbDone = null, welcome = '', lifeErr = 0, omegaErr = 0, ecoErr = 0, misErr = 0;
   window.__fwWater = water;
   window.__fw = {
     async build(kit) {
@@ -934,6 +934,8 @@
       if (window.__fwOmega) step('omega', () => window.__fwOmega.init(B));
       // l'argent : banques, cafés, épiceries, armureries, hôpitaux (fusion/eco.js)
       if (window.__fwEco) step('eco', () => window.__fwEco.init(B));
+      // les missions de Marco (fusion/missions.js) : le cercle jaune devant l'Atelier CHROME
+      if (window.__fwMis) step('missions', () => window.__fwMis.init(B));
       step('markers', buildMarkers);
       PACKS.filter(p => p.mask).forEach(loadMask);
       loadMapImages();
@@ -984,6 +986,9 @@
       if (window.__fwEco && !trip) {
         try { window.__fwEco.update(pos, hud, dt); } catch (e) { if (ecoErr++ < 5) console.warn('fusion: eco', e); }
       }
+      if (window.__fwMis && !trip) {
+        try { window.__fwMis.update(pos, hud, dt); } catch (e) { if (misErr++ < 5) console.warn('fusion: missions', e); }
+      }
       // bienvenue en arrivant dans un autre monde (une fois par changement de lieu)
       const where = placeAt(x, z);
       if (where && where !== welcome && !trip) {
@@ -998,6 +1003,8 @@
       const EB = window.__fwEco;
       if (EB && EB.busRiding) return EB.spotAt ? EB.spotAt(x, z) : null;
       for (const m of markers) if (Math.abs(x - m.x) < 1.7 && Math.abs(z - m.z) < 1.7) return m;
+      const MI = window.__fwMis, mi = MI && MI.spotAt ? MI.spotAt(x, z) : null;
+      if (mi) return mi;
       const E = window.__fwEco, es = E && E.spotAt ? E.spotAt(x, z) : null;
       if (es) return es;
       const O = window.__fwOmega, os = O && O.spotAt ? O.spotAt(x, z) : null;
@@ -1005,7 +1012,7 @@
       const L = window.__fwLife;
       return L && L.spotAt ? L.spotAt(x, z) : null;
     },
-    isLabel(l) { return !!l && (markers.some(m => m.label === l) || !!(window.__fwLife && window.__fwLife.isSpot && window.__fwLife.isSpot(l)) || !!(window.__fwOmega && window.__fwOmega.isSpot && window.__fwOmega.isSpot(l)) || !!(window.__fwEco && window.__fwEco.isSpot && window.__fwEco.isSpot(l))); },
+    isLabel(l) { return !!l && (markers.some(m => m.label === l) || !!(window.__fwLife && window.__fwLife.isSpot && window.__fwLife.isSpot(l)) || !!(window.__fwOmega && window.__fwOmega.isSpot && window.__fwOmega.isSpot(l)) || !!(window.__fwEco && window.__fwEco.isSpot && window.__fwEco.isSpot(l)) || !!(window.__fwMis && window.__fwMis.isSpot && window.__fwMis.isSpot(l))); },
     enter(m) { if (m && typeof m.go === 'function') return m.go(); return enter(m); },
     travel, goToGame, setGreen,
     get tiles() { return tiles; }, get markers() { return markers; },

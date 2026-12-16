@@ -310,6 +310,8 @@
   // ressemble à une voiture (size, speed) et porte isBus / bus / why
   const obsFns = [];
   let EXTRA = [];
+  // d'autres points où la circulation doit continuer de rouler (les pilotes d'une mission, loin du joueur)
+  const focusFns = [];
   function collectExtra() {
     const out = [];
     for (const f of obsFns) { try { const a = f(); if (a) for (const o of a) out.push(o); } catch (e) { } }
@@ -637,6 +639,8 @@
     const pl = D.car || G; if (!pl) return;
     const px = pl.position.x, pz = pl.position.z;
     st.want = wantCount();
+    const F = [];
+    for (const f of focusFns) { try { const a = f(); if (a) for (const q of a) F.push(q); } catch (e) { } }
     // voitures prises par le joueur, détruites ou trop loin
     for (let i = cars.length - 1; i >= 0; i--) {
       const c = cars[i], car = c.car;
@@ -646,7 +650,13 @@
       if (d > 300 || car.position.y < -5 || (cars.length > st.want && d > 150)) {
         const sp = spawnSpot(px, pz);
         if (sp && cars.length <= st.want) { place(c, sp); st.recycled++; }
-        else if (d > 300) { car.ai = { throttle: 0, steer: 0, handbrake: true, up: false, down: false }; c.parked = true; }
+        else if (d > 300) {
+          // loin de tout le monde, elle s'arrête là où elle est (pour économiser le calcul) ;
+          // près d'un pilote, elle continue de rouler (sinon elle lui barrerait la route, arrêtée en pleine voie)
+          let dF = 1e9; for (const q of F) dF = Math.min(dF, Math.hypot(car.position.x - q[0], car.position.z - q[1]));
+          if (dF > 250 || car.position.y < -5) { car.ai = { throttle: 0, steer: 0, handbrake: true, up: false, down: false }; c.parked = true; }
+          else c.parked = false;
+        }
       } else c.parked = false;
     }
     const now = performance.now();
@@ -675,9 +685,9 @@
     scene.onBeforeStepObservable.add(() => {
       tick++; clock += 1 / 60;
       if (tick % 10 === 0) updateLights();
+      if (tick % 3 === 0) collectExtra();                 // (les bus roulent même sans circulation : les pilotes les voient)
       if (!CARS_ON) return;
       if (tick % 6 === 0) collectPeople();
-      if (tick % 3 === 0) collectExtra();
       if (tick % 30 === 0) manage();
       for (const c of cars) if (!c.parked && D.car !== c.car && !c.car.wrecked) { try { drive(c, 1 / 60); } catch (e) { st.err = 'drive ' + e; } }
     }, undefined, true);
@@ -702,6 +712,13 @@
     // ---- pour les bus de la ville (fusion/eco.js) ----
     // un fournisseur de points d'obstacles : () => [[x, z, demi-longueur, demi-largeur, étiquette], ...]
     addObstacles(fn) { if (typeof fn === 'function') obsFns.push(fn); },
+    // les obstacles de ces fournisseurs (les bus), relevés 20 fois par seconde : [[x, z, demi-longueur, demi-largeur, étiquette], ...]
+    get extra() { return EXTRA; },
+    // ---- pour les missions (fusion/missions.js) ----
+    // des points [[x, z], ...] autour desquels la circulation continue de rouler, même loin du joueur
+    addFocus(fn) { if (typeof fn === 'function') focusFns.push(fn); },
+    // un point est-il dans le champ de la caméra ?
+    seen(x, y, z) { try { return !!scene && inView({ x, y, z }); } catch (e) { return true; } },
     get ready() { return !!graph; },
     get clock() { return clock; },
     // le carrefour le plus proche d'un point (à moins de r mètres) : son numéro, ou -1

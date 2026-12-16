@@ -164,6 +164,7 @@
     meteo: { n: 'Météo-Ville', av: '🌦️', c: '#0277bd' }, taxi: { n: 'Taxis de l’Avenue', av: '🚕', c: '#f9a825' },
     depannage: { n: 'Dépannage 24/7', av: '🛠️', c: '#ef6c00' }, police: { n: 'Police', av: '👮', c: '#283593' },
     autoecole: { n: 'Auto-école de l’Avenue', av: '🚦', c: '#0d47a1' }, residence: { n: 'Résidence Les Palmiers', av: '🏠', c: '#00897b' },
+    marco: { n: 'Marco · Atelier CHROME', av: '🔧', c: '#ff8f00' },
     lea: { n: 'Léa', av: '👩', c: '#ad1457' }, sam: { n: 'Sam', av: '🧑', c: '#2e7d32' }, noah: { n: 'Noah', av: '👦', c: '#6a1b9a' }, ines: { n: 'Inès', av: '👧', c: '#00838f' },
   };
   const FRIENDS = ['lea', 'sam', 'noah', 'ines'];
@@ -675,8 +676,9 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
     { k: 'galerie', i: '🖼️', n: 'Galerie', c: 'linear-gradient(135deg,#ffe082,#ff7043)' },
     { k: 'meteo', i: '🌦️', n: 'Météo', c: 'linear-gradient(135deg,#4fc3f7,#0277bd)' },
     { k: 'papiers', i: '🪪', n: 'Papiers', c: 'linear-gradient(135deg,#b0bec5,#546e7a)' },
+    { k: 'missions', i: '🎯', n: 'Missions', c: 'linear-gradient(135deg,#ffca28,#ff6f00)' },
   ];
-  const BG = { plans: '#12261a', taxi: '#2a2410', depannage: '#2a1c10', messages: '#0f1d14', banque: '#0d1a2c', echos: '#22122a', galerie: '#1d1712', meteo: '#0d2233', papiers: '#161c22' };
+  const BG = { plans: '#12261a', taxi: '#2a2410', depannage: '#2a1c10', messages: '#0f1d14', banque: '#0d1a2c', echos: '#22122a', galerie: '#1d1712', meteo: '#0d2233', papiers: '#161c22', missions: '#221a0c' };
   function hd(title) { return '<div class="hd"><button type="button" data-a="home" aria-label="Retour">‹</button><h2>' + esc(title) + '</h2></div>'; }
   function row(e, t, s, r, attrs, dis) { return '<button type="button" class="row"' + (attrs || '') + (dis ? ' disabled' : '') + '><span class="e">' + e + '</span><span class="t"><b>' + esc(t) + '</b>' + (s ? '<small>' + esc(s) + '</small>' : '') + '</span>' + (r != null ? '<span class="r">' + r + '</span>' : '') + '</button>'; }
   let plansCat = 'fuel', taxiCat = 'hotel';
@@ -787,6 +789,10 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
       let cars = []; try { cars = E && E.myVehicles ? E.myVehicles() : []; } catch (e) { }
       h += '<div class="card"><h3>🚗 Cartes grises</h3>' + (cars.length ? cars.map(v => '<p>' + esc(v.name) + (v.wrecked ? ' · épave' : v.fuel != null ? ' · ⛽ ' + Math.round(v.fuel) + ' L' : '') + (v.at ? ' <button type="button" class="go alt" style="padding:3px 8px;margin:0 0 0 6px" data-carwp="' + v.at[0] + ',' + v.at[1] + '" data-carn="' + esc(v.name) + '">📍</button>' : '') + '</p>').join('') : '<p>Aucun véhicule à ton nom. Le showroom 🔑 est sur la carte.</p>') + '</div>';
       h += '<div class="card"><h3>⭐ Police</h3><p>' + (st.wanted > 0 ? '🚨 Tu es recherché : ' + '★'.repeat(st.wanted) : 'Tu n’es pas recherché') + '</p></div></div>';
+    } else if (app === 'missions') {
+      // les missions de Marco (fusion/missions.js) : la liste, l'objectif en cours, abandonner
+      const M = window.__fwMis;
+      h = hd('Missions') + (M && M.phoneHtml ? M.phoneHtml() : '<div class="empty">Pas de mission pour l’instant</div>');
     }
     body.innerHTML = h;
   }
@@ -823,6 +829,7 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
     if (d.a === 'pub') { const ph = photos.find(q => q.id === sub); if (ph) { publish(ph); render(); } return; }
     if (d.a === 'del') { const i = photos.findIndex(q => q.id === sub); if (i >= 0) { fullImg.delete(photos[i].id); photos.splice(i, 1); savePhotos(); } sub = null; return render(); }
     if (d.gpsid) { const q = placeById(d.gpsid); if (q) { gps(q.x, q.z, q.name); close(); } return; }
+    if (d.mis) { const M = window.__fwMis, r = M && M.phoneAct ? M.phoneAct(d.mis) : null; if (r === 'close') close(); else render(); return; }
     if (d.carwp) { const [x, z] = d.carwp.split(',').map(Number); gps(x, z, d.carn || 'ton véhicule'); close(); return; }
   }
   function open(k) {
@@ -901,7 +908,7 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
       likeT = 4;
       for (const p of S.posts) if (p.mine && p.grow > 0) { const k = Math.min(p.grow, 1 + Math.floor(rnd() * 5)); p.likes += k; p.grow -= k; dirty = true; if (isOpen && app === 'echos') render(); }
     }
-    if (isOpen) { tmEl.textContent = hm(clock()); if (app === 'depannage' && ASSIST.job) render(); }
+    if (isOpen) { tmEl.textContent = hm(clock()); if ((app === 'depannage' && ASSIST.job) || (app === 'missions' && window.__fwMis && window.__fwMis.active)) render(); }
     if (dirty) save();
   }
   function firstRun() {
@@ -914,6 +921,8 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 
   window.__fwPhone = {
     open, close, toggle,
+    // un message d'un contact (Marco, pour les missions de fusion/missions.js)
+    msg: (from, text, at) => msg(from, text, at),
     get isOpen() { return isOpen; }, get app() { return app; },
     // les dernières nouvelles de la ville (comptes d'info, météo, trafic), pour la télé de ton loft
     // (pour la télé du loft : les nouvelles, la météo et le trafic, sans les messages sur l'appli elle-même)
