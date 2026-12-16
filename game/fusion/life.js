@@ -217,8 +217,17 @@
     return best / N * Math.PI * 2;
   }
   const okY = y => y != null && y > W.LEVEL + 0.12 && y < 1.8;
-  // la Base Omega (stand de tir, zone de guerre) est interdite aux passants
-  const noWalk = (x, z) => !!(window.__fwOmega && window.__fwOmega.noWalk && window.__fwOmega.noWalk(x, z));
+  // la Base Omega (stand de tir, zone de guerre) est interdite aux passants ; et comme dans la vraie vie, on ne se
+  // promène pas sur la chaussée (au milieu d'une rue, sur un pont) : les passants marchent sur les trottoirs, les places,
+  // les parcs, les plages (ils ne traversent qu'en fuyant un danger)
+  let ROADS = null, roadsN = -1;
+  function onRoad(x, z) {
+    const rs = B && B.ar && B.ar.roads; if (!rs || !rs.length) return false;
+    if (rs.length !== roadsN) { roadsN = rs.length; ROADS = rs.map(r => [Math.min(r[0], r[2]) + 0.3, Math.min(r[1], r[3]) + 0.3, Math.max(r[0], r[2]) - 0.3, Math.max(r[1], r[3]) - 0.3]); }
+    for (const r of ROADS) if (x > r[0] && x < r[2] && z > r[1] && z < r[3]) return true;
+    return false;
+  }
+  const noWalk = (x, z) => !!(window.__fwOmega && window.__fwOmega.noWalk && window.__fwOmega.noWalk(x, z)) || onRoad(x, z);
   function makePath(cx, cz, r) {
     for (let tries = 0; tries < 40; tries++) {
       const x = cx + (rand() * 2 - 1) * r, z = cz + (rand() * 2 - 1) * r, y0 = ground(x, z);
@@ -1517,6 +1526,8 @@
     // d'autres modules ajoutent leurs habitants (le personnel des banques, cafés, épiceries, armureries, hôpitaux)
     addPops(list) { let n = 0; for (const P of list || []) if (P && P.id && P.c && !POPS.some(q => q.id === P.id)) { POPS.push(P); n++; } return n; },
     get crowd() { return { max: CROWD_MAX, want: crowdWanted(), n: CROWD.people.length, active: CROWD.people.filter(p => !p.parked).length, fail: CROWD.fail }; },
+    // (pour les essais) les passants qui marchent, et ceux qui sont sur la chaussée
+    onRoadCount() { let n = 0, on = 0; const at = []; for (const P of POPS) { if (P.state !== 'on') continue; for (const p of P.people || []) { if (p.parked || p.benched || !p.path || p.state !== 'walk') continue; n++; const q = p.holder.position; if (onRoad(q.x, q.z)) { on++; if (at.length < 8) at.push([Math.round(q.x), Math.round(q.z), P.id]); } } } return { n, on, at }; },
     client: clientApi,
     get carHits() { return carHits; },
     get match() { return M ? { id: M.P.id, phase: M.phase, score: [M.score[-1], M.score[1]], left: Math.round(M.left * 10) / 10, touches: M.touchN, shots: [M.shots[-1], M.shots[1]], held: !!M.held, restart: M.restart ? M.restart.kind + ':' + M.restart.side : null, last: M.lastTouch, msg: M.msgT > M.time ? M.msg : '', time: Math.round(M.time * 10) / 10, log: M.log.slice(-25) } : null; },

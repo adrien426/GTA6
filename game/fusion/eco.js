@@ -6158,6 +6158,7 @@
     jobsStop: () => { if (DELIV.on) stopDeliv('📦 Livraison annulée : tu pars en mission'); if (TX.on) taxiEnd(); },
     buyWeapon, cardLabel, tag, buyArmour, suppressor, payRepair, arrested, loan, money,
     earn: (p, why) => { earn(p); if (why) later(400, '💵 ' + why + ' : +' + money(p)); },
+    bagAdd: (v, from) => { if (!(v > 0)) return; S.bag += v; S.bagFrom = from || 'mission'; changed(0); sound('cash'); },
     // pour le téléphone (fusion/phone.js) : payer (liquide puis carte), le permis, tes véhicules, le dépanneur
     pay: (p, what) => pay(p, what),
     canPay: p => canPay(Math.round(p)),

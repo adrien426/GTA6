@@ -8,6 +8,11 @@
      3. Le voleur              la Ferrari d'un client est volée : la rattraper, la percuter jusqu'à ce qu'il la lâche
      4. Règlement de comptes   le gang du port (cinq hommes armés), puis semer la police
      5. Le gros coup           percer le coffre du Crédit Palm Key, remplir le sac, semer la police, revenir voir Marco
+   La deuxième série s'ouvre après « Le colis » (chacune débloque la suivante) :
+     6. Contre la montre       le superbike de Marco, de l'atelier au port de Port Ardent : l'or, l'argent ou le bronze
+     7. La filature            suivre Tony depuis l'aéroport sans se faire repérer (ni trop près, ni trop loin)
+     8. Import-export          voler la Concept garée devant le Grand Hôtel (l'alarme : la police), la livrer intacte
+     9. Le fourgon             arrêter le fourgon de la banque avant qu'il arrive, prendre les sacs, semer la police
    Une mission réussie se rejoue (la moitié de la récompense ; le record de la course est gardé). Le téléphone a
    l'appli Missions (la liste, l'objectif en cours, abandonner) et Marco t'écrit quand il a du travail. */
 (() => {
@@ -482,6 +487,18 @@
     return !slow || !c || Math.abs(c.speed || 0) < slow;
   }
 
+  // contre la montre : la ligne de départ devant l'atelier, la route de Palm Key vers l'ouest, l'avenue vers le nord,
+  // la grande route vers l'ouest, le grand pont, l'arrivée au port de Port Ardent ; les temps des médailles (secondes)
+  const CHRONO = { pts: [[78, PK], [AV, PK], [AV, EW], [-286, EW], [-300, EW2], [-640, EW2]], or: 38, argent: 46, bronze: 58 };
+  // Tony (la filature) : sa berline devant le fret de l'aéroport (la voie vers l'est), puis l'avenue vers le sud et la
+  // route de Palm Key vers l'est, jusqu'au Diner du Sud
+  const TONY = { spots: [[-196, 268.3], [-186, 268.3], [-204, 268.3]], pts: [[-AV, 268.3], [-AV, -146.75], [52, -146.75]] };
+  // la Concept, le long du trottoir devant le Grand Hôtel (côté sud de la grande route, tournée vers l'est)
+  const HOTEL = { spots: [[-268, -4.8], [-278, -4.8], [-258, -4.8]] };
+  // le fourgon : de Port Ardent, le grand pont, la grande route vers l'est, l'avenue vers le sud, la route de Palm Key
+  // vers l'est, jusqu'au Crédit Palm Key ; ce qu'il transporte
+  const VAN = { spots: [[-610, -EW2], [-596, -EW2], [-624, -EW2]], pts: [[-300, -EW2], [-286, -EW], [-AV, -EW], [-AV, -146.75], [44, -146.75]], loot: 25000 };
+
   const MIS = [
     /* ---------------------------------------------------------------- 1. le colis ---------- */
     {
@@ -745,6 +762,211 @@
         if (Math.hypot(pos.x - MARCO.x, pos.z - MARCO.z) < MARCO.r + 1.5) return pass('Butin à l’abri : ' + money(r.loot));
       },
     },
+    /* ---------------------------------------------------------------- 6. contre la montre ---- */
+    {
+      id: 'chrono', title: 'Contre la montre', reward: 1000, need: 'colis', race: true,
+      pitch: 'Le superbike de Marco : de l’atelier au port de Port Ardent, par tous les points, le plus vite possible',
+      brief: 'Marco : « Mon superbike sort de l’atelier : 245 km/h, un monstre. Fais-moi un chrono : de l’atelier jusqu’au port de Port Ardent, par l’avenue et le grand pont, en passant par tous les points bleus. Moins de ' + mmss(CHRONO.or) + ', c’est l’or (1 000 $) ; moins de ' + mmss(CHRONO.argent) + ', l’argent (500 $) ; moins de ' + mmss(CHRONO.bronze) + ', le bronze (250 $). La circulation ne s’arrête pas pour toi : attention aux carrefours ! »',
+      async start(r) {
+        r.tr = track(CHRONO.pts, 11);
+        r.slot = { x: CHRONO.pts[0][0], z: CHRONO.pts[0][1] };
+        const at = await freeSpot(r, CURBS); if (!at) return;
+        r.car = await spawnCar(r, 'h2r', at[0], at[1], CURB.yaw);
+        if (R !== r || r.over) return;
+        r.cps = [];
+        const n = Math.round(r.tr.len / 110);
+        for (let i = 1; i <= n; i++) { const k = Math.round((r.tr.N - 1) * i / n); r.cps.push({ k, x: r.tr.X[k], z: r.tr.Z[k], r: 8 }); }
+        r.cpM = mark(r.cps[0].x, r.cps[0].z, 7.5, 'c', 6); r.cpN = mark(r.cps[1].x, r.cps[1].z, 5, 'c', 3);
+        showMark(r.cpM, false); showMark(r.cpN, false);
+        r.gridM = mark(r.slot.x, r.slot.z, 2.4, 'y', 2.4);
+        r.cp = 0; r.step = 0;
+      },
+      tick(r, dt, pos) {
+        const c = ctxCar();
+        if (r.step === 0) {                                                     // la ligne de départ
+          objective(c ? 'Va sur la ligne de départ, juste devant l’atelier' : 'Monte sur le superbike de Marco (ou dans ton véhicule)', c ? r.gridM : r.car);
+          if (c && Math.hypot(c.position.x - r.slot.x, c.position.z - r.slot.z) < 3 && Math.abs(c.speed || 0) < 2.5) {
+            r.step = 1; r.cd = 3; r.v = c; showMark(r.gridM, false); sound('count'); big('3', '', 'count', 1.1);
+            try { c.teleport(r.slot.x, r.slot.z, -Math.PI / 2); } catch (e) {}
+          }
+          return;
+        }
+        if (r.step === 1) {                                                     // 3, 2, 1… partez !
+          objective('Prépare-toi…', null);
+          const before = Math.ceil(r.cd); r.cd -= dt; const now = Math.ceil(r.cd);
+          if (c === r.v && Math.hypot(c.position.x - r.slot.x, c.position.z - r.slot.z) > 1.2) { try { c.teleport(r.slot.x, r.slot.z, -Math.PI / 2); } catch (e) {} }
+          if (now !== before && now > 0) { sound('count'); big(String(now), '', 'count', 1.1); }
+          if (r.cd <= 0) { r.step = 2; r.t = 0; sound('go'); big('Partez !', '', 'count', 1.2); showMark(r.cpM, true); showMark(r.cpN, true); }
+          return;
+        }
+        r.t += dt;
+        if (r.v && r.v.wrecked && (!c || c === r.v)) return fail('Ton véhicule est détruit');
+        const cp = r.cps[r.cp];
+        if (Math.hypot(pos.x - cp.x, pos.z - cp.z) < cp.r + 1.5) {
+          r.cp++; sound('cp');
+          if (r.cp >= r.cps.length) {
+            const t = r.t, old = S.best.chrono, med = t <= CHRONO.or ? 0 : t <= CHRONO.argent ? 1 : t <= CHRONO.bronze ? 2 : 3;
+            if (med < 3 && (!old || t < old)) { S.best.chrono = Math.round(t * 10) / 10; save(); }
+            if (med === 3) return fail('Trop lent : ⏱ ' + chrono(t) + ' · le bronze, c’est moins de ' + mmss(CHRONO.bronze));
+            r.pay = [1000, 500, 250][med];
+            return pass(['🥇 Or', '🥈 Argent', '🥉 Bronze'][med] + ' · ⏱ ' + chrono(t) + (old && t < old ? ' · record !' : ''));
+          }
+          const a = r.cps[r.cp], b2 = r.cps[r.cp + 1];
+          r.cpM.at(a.x, a.z); if (b2) { r.cpN.at(b2.x, b2.z); showMark(r.cpN, true); } else showMark(r.cpN, false);
+        }
+        const next = r.t < CHRONO.or ? '🥇 ' + mmss(CHRONO.or) : r.t < CHRONO.argent ? '🥈 ' + mmss(CHRONO.argent) : r.t < CHRONO.bronze ? '🥉 ' + mmss(CHRONO.bronze) : '';
+        r.extra = 'point ' + r.cp + ' / ' + r.cps.length + ' · ⏱ ' + chrono(r.t) + (next ? ' · ' + next : '');
+        objective(r.cp === r.cps.length - 1 ? 'Dernier point : l’arrivée, au port de Port Ardent !' : 'Passe par les points bleus', r.cpM);
+        if (Math.hypot(pos.x - cp.x, pos.z - cp.z) > 420) return fail('Tu as quitté le parcours');
+      },
+    },
+    /* ---------------------------------------------------------------- 7. la filature -------- */
+    {
+      id: 'filature', title: 'La filature', reward: 1800,
+      pitch: 'Suivre Tony sans te faire repérer : ni trop près, ni trop loin',
+      brief: 'Marco : « Tony me doit 20 000 $ et jure qu’il est fauché. Il vient d’atterrir : sa berline est garée devant le fret de l’aéroport. Prends ma Compacte (elle passe inaperçue), va l’attendre là-bas et suis-le. Pas trop près, sinon il te repère ; pas trop loin, sinon tu le perds. Je veux savoir qui il va voir. »',
+      async start(r) {
+        const at = await freeSpot(r, CURBS); if (!at) return;
+        r.car = await spawnCar(r, 'hatch', at[0], at[1], CURB.yaw);
+        if (R !== r || r.over) return;
+        const tat = await freeSpot(r, TONY.spots, 4.5); if (!tat) return;
+        r.f = await spawnCar(r, 'oldcar', tat[0], tat[1], Math.PI / 2); if (!r.f || R !== r || r.over) return;
+        r.tr = track([[tat[0], tat[1]]].concat(TONY.pts), 9);
+        r.p = pilotNew(r.f, r.tr, { vmax: 12, wide: (x2, z2) => !(z2 > 262 && x2 < 8 && x2 > -50) });
+        r.p.hold = true; r.step = 0; r.susp = 0; r.lostT = 0; r.watch = 0; r.dmg0 = r.f.damage || 0;
+      },
+      tick(r, dt, pos) {
+        const c = ctxCar(), f = r.f; if (!f) return;
+        pilotStep(r.p, dt);
+        if (f.wrecked) return fail('Tu as détruit la voiture de Tony : il ne dira plus rien');
+        const d = Math.hypot(f.position.x - pos.x, f.position.z - pos.z);
+        if (r.step === 0) {                                                     // aller l'attendre à l'aéroport
+          objective(c ? 'Va à l’aéroport : la berline de Tony est garée devant le fret' : 'Monte dans la Compacte de Marco, devant l’atelier', c ? f : r.car);
+          if (d < 70) {
+            if (!c) { hint('Il te faut une voiture pour le suivre'); return; }
+            r.step = 1; r.p.hold = false; sound('cp'); toast('🚗 Tony démarre : suis-le, sans te faire repérer !');
+          }
+          return;
+        }
+        // il te voit dans son rétroviseur : trop près, il se méfie ; un choc, il a compris
+        if ((f.damage || 0) > r.dmg0 + 0.03) r.susp = 100;
+        else if (d < 10) r.susp += 30 * dt;
+        else if (d < 18) r.susp += 11 * dt;
+        else if (d < 25) r.susp += 3.5 * dt;
+        else r.susp = Math.max(0, r.susp - 5 * dt);
+        if (r.susp >= 100) return fail('Tony t’a repéré : il a filé');
+        if (d < 18) hint('👁️ Trop près : il va te repérer !');
+        // trop loin : il disparaît dans la circulation
+        if (d > 130) { r.lostT += dt; hint('Tu le perds de vue : rapproche-toi !'); } else r.lostT = 0;
+        if (r.lostT > 10 || d > 260) return fail('Tu as perdu Tony de vue');
+        r.extra = '👁️ ' + Math.round(r.susp) + ' % · ' + Math.round(d) + ' m';
+        if (r.step === 1) {
+          // (il ne roule pas trop vite quand tu es loin : il n'est pas pressé)
+          r.p.vmax = d > 90 ? 9 : d > 60 ? 11 : 12.5;
+          objective(c ? 'Suis Tony, de loin (plus de 25 m)' : 'Remonte vite en voiture : Tony s’en va !', f);
+          if (r.p.done) { r.step = 2; sound('cp'); toast('🍔 Tony se gare devant le Diner du Sud…'); }
+          return;
+        }
+        // il est arrivé : on l'observe de loin, quelques secondes
+        if (d >= 18 && d <= 100) r.watch += dt;
+        objective('Observe-le de loin, sans t’approcher (' + Math.max(0, Math.ceil(5 - r.watch)) + ' s)', f);
+        if (r.watch >= 5) return pass('Tony retrouve Vlad, le pilote, au Diner du Sud : Marco sait où le trouver');
+      },
+    },
+    /* ---------------------------------------------------------------- 8. import-export ------ */
+    {
+      id: 'import', title: 'Import-export', reward: 3000,
+      pitch: 'Voler la Concept garée devant le Grand Hôtel, semer la police, la livrer intacte',
+      brief: 'Marco : « Un collectionneur m’a commandé une Concept, la voiture la plus chère de la ville. Il y en a une garée devant le Grand Hôtel, à l’ouest. Elle a une alarme : dès que tu montes dedans, la police arrive. Sème-la, puis livre la voiture devant l’atelier. Chaque rayure se paie : abîmée, elle vaut moins ! »',
+      async start(r) {
+        const at = await freeSpot(r, HOTEL.spots, 4.5); if (!at) return;
+        r.car = await spawnCar(r, 'concept', at[0], at[1], Math.PI / 2);
+        if (R !== r || r.over) return;
+        r.drop = mark(DROP.x, DROP.z, DROP.r, 'y', 3); showMark(r.drop, false);
+        r.step = 0;
+      },
+      tick(r, dt, pos) {
+        const c = ctxCar(), car = r.car, w = wantedNow();
+        if (!car || car.wrecked) return fail('La Concept est détruite');
+        if (r.step === 0) {
+          objective('Va au Grand Hôtel : la Concept est garée devant', car);
+          if (c === car) {
+            r.step = 1; r.d0 = car.damage || 0; sound('alarm');
+            const E = eco(); try { if (E && E.setWanted) E.setWanted(2); } catch (e) {}
+            toast('🚨 L’alarme hurle : la police arrive !');
+          }
+          return;
+        }
+        const k = clamp(1 - Math.max(0, (car.damage || 0) - r.d0) / 0.7, 0, 1);
+        r.extra = '🏎️ ' + Math.round(k * 100) + ' %' + (w > 0 ? ' · ' + '★'.repeat(w) : '');
+        if (w > 0 && r.step === 2) { r.step = 1; showMark(r.drop, false); }
+        if (r.step === 1) {
+          objective(c === car ? 'Sème la police' : 'Remonte dans la Concept', c === car ? null : car);
+          if (w === 0 && c === car) { r.step = 2; sound('cp'); toast('✅ Police semée : livre la Concept devant l’atelier'); }
+          return;
+        }
+        showMark(r.drop, c === car);
+        objective(c === car ? 'Livre la Concept devant l’atelier CHROME' : 'Remonte dans la Concept', c === car ? r.drop : car);
+        if (c === car && inMarker(pos.x, pos.z, r.drop, 4)) {
+          r.pay = Math.round(r.def.reward * (0.4 + 0.6 * k) / 10) * 10;
+          return pass('Concept livrée à ' + Math.round(k * 100) + ' %');
+        }
+      },
+    },
+    /* ---------------------------------------------------------------- 9. le fourgon --------- */
+    {
+      id: 'fourgon', title: 'Le fourgon', reward: 2500,
+      pitch: 'Arrêter le fourgon de la banque avant qu’il arrive, prendre les sacs, semer la police',
+      brief: 'Marco : « Un fourgon de transport de fonds arrive de Port Ardent et va au Crédit Palm Key. Arrête-le avant la banque : rentre-lui dedans jusqu’à ce qu’il ne puisse plus rouler, ou coince-le. Les convoyeurs s’enfuiront : prends les sacs à l’arrière, puis sème la police. Le butin est pour toi, et je te donne 2 500 $ de prime. Prends ma Muscle ! »',
+      async start(r) {
+        const at = await freeSpot(r, CURBS); if (!at) return;
+        r.car = await spawnCar(r, 'muscle', at[0], at[1], CURB.yaw);
+        if (R !== r || r.over) return;
+        const vat = await freeSpot(r, VAN.spots, 5); if (!vat) return;
+        r.f = await spawnCar(r, 'van', vat[0], vat[1], Math.PI / 2); if (!r.f || R !== r || r.over) return;
+        r.tr = track([[vat[0], vat[1]]].concat(VAN.pts), 9);
+        r.p = pilotNew(r.f, r.tr, { vmax: 17, wide: (x2, z2) => !(x2 < -390 && x2 > -570) });
+        r.p.hold = false; r.step = 0; r.dmg0 = r.f.damage || 0;
+        toast('🚐 Le fourgon a quitté Port Ardent : intercepte-le !');
+      },
+      tick(r, dt, pos) {
+        const c = ctxCar(), f = r.f; if (!f) return;
+        pilotStep(r.p, dt);
+        const d = Math.hypot(f.position.x - pos.x, f.position.z - pos.z);
+        if (r.step === 0) {
+          if (f.wrecked) return fail('Le fourgon a explosé : les billets ont brûlé');
+          const k = clamp(1 - Math.max(0, (f.damage || 0) - r.dmg0) / 0.5, 0, 1);
+          r.extra = '🚐 ' + Math.round(k * 100) + ' % · ' + Math.round(d) + ' m';
+          objective(c ? 'Arrête le fourgon avant la banque : percute-le' : 'Monte dans la Muscle et intercepte le fourgon', f);
+          if (k <= 0 || (r.stuckT = (Math.abs(f.speed || 0) < 0.6 && d < 14 ? (r.stuckT || 0) + dt : 0)) > 6) {
+            r.step = 1; r.p.done = true; r.p.park = true; f.ai = { throttle: 0, steer: 0, handbrake: true, up: false, down: false };
+            sound('cp'); toast('🏃 Les convoyeurs sautent du fourgon et s’enfuient !');
+            return;
+          }
+          if (r.p.done) return fail('Le fourgon est arrivé à la banque');
+          if (d > 450) return fail('Tu as laissé filer le fourgon');
+          return;
+        }
+        const fw = [Math.sin(f.yaw), Math.cos(f.yaw)], back = (f.size ? f.size[2] / 2 : 2.6) + 1.3;
+        const bx = f.position.x - fw[0] * back, bz = f.position.z - fw[1] * back;
+        if (r.step === 1) {
+          if (!r.bagM) r.bagM = mark(bx, bz, 1.2, 'y', 1.6); else r.bagM.at(bx, bz);
+          r.extra = '';
+          objective(c ? 'Descends et prends les sacs à l’arrière du fourgon' : 'Prends les sacs à l’arrière du fourgon', r.bagM);
+          if (!c && Math.hypot(pos.x - bx, pos.z - bz) < 1.9) {
+            r.loot = VAN.loot; r.step = 2; showMark(r.bagM, false);
+            const E = eco(); try { if (E && E.bagAdd) E.bagAdd(r.loot, 'fourgon'); if (E && E.setWanted) E.setWanted(3); } catch (e) {}
+            sound('alarm'); toast('💰 ' + money(r.loot) + ' dans ton sac ! La police arrive : sème-la');
+          } else if (d > 300) return fail('Tu as abandonné le fourgon');
+          return;
+        }
+        const w = wantedNow();
+        r.extra = (w > 0 ? '★'.repeat(w) + ' · ' : '') + '💰 ' + money(r.loot);
+        objective('Sème la police (le butin est dans ton sac)', null);
+        if (w === 0) { r.calm = (r.calm || 0) + dt; if (r.calm > 1.5) return pass('Le butin du fourgon est à toi : ' + money(r.loot)); }
+        else r.calm = 0;
+      },
+    },
   ];
   // le gang, sur le quai de la marina (la bande de terre entre les entrepôts et l'eau, x 100…112), autour du
   // ponton des bateaux (z −24…−20 : on n'y met personne, le ponton n'a pas de sol)
@@ -780,14 +1002,18 @@
   let hintT = 0;
   function hint(s) { const now = performance.now(); if (now > hintT) { hintT = now + 4000; toast(s); } }
   const idxOf = id => MIS.findIndex(m => m.id === id);
-  const unlocked = i => i === 0 || (S.done[MIS[i - 1].id] || 0) > 0;
+  // la mission qu'il faut avoir réussie avant (la précédente ; ou celle que la mission nomme : la deuxième série s'ouvre
+  // après « Le colis »)
+  const needOf = i => { const m = MIS[i]; if (!m || i === 0) return null; return MIS[m.need ? idxOf(m.need) : i - 1] || null; };
+  const unlocked = i => { const n = needOf(i); return !n || (S.done[n.id] || 0) > 0; };
+  const lockTxt = i => 'Termine d’abord « ' + needOf(i).title + ' »';
 
   async function begin(id) {
     const i = idxOf(id), def = MIS[i];
     if (!def || R) return false;
     const g = player(), E = eco();
     if (!g || !g.alive) return false;
-    if (!unlocked(i)) { toast('🔒 Termine d’abord « ' + MIS[i - 1].title + ' »'); return false; }
+    if (!unlocked(i)) { toast('🔒 ' + lockTxt(i)); return false; }
     if (E && E.busRiding) { toast('Descends d’abord du bus'); return false; }
     if (wantedNow() > 0) { toast('🚨 Sème d’abord la police'); return false; }
     if (E && E.state && E.state.job) { toast('Termine d’abord ce que tu fais'); return false; }
@@ -821,7 +1047,7 @@
       try { if (E && E.earn && pay > 0) E.earn(pay); } catch (e) {}
       sound('mpass');
       big('Mission réussie', (text ? text + ' · ' : '') + '+' + money(pay), '', 5);
-      const i = idxOf(r.id), nx = MIS[i + 1];
+      const i = idxOf(r.id), nx = MIS.find((m, j) => j !== i && unlocked(j) && !(S.done[m.id] > 0));
       if (first) setTimeout(() => phoneMsg(nx ? 'Bien joué pour « ' + r.def.title + ' » ! J’ai autre chose pour toi : ' + nx.pitch.toLowerCase() + '. Passe à l’atelier 🔧 (ou lance-la depuis l’appli Missions)' : 'Tu as tout fait. Tu es le meilleur de Palm Key 🏆 Reviens quand tu veux, on rejoue !', nx ? MARCO_AT : null), 6000);
     } else {
       sound('mfail');
@@ -849,9 +1075,9 @@
       const n = S.done[m.id] || 0, open = unlocked(i);
       return {
         name: (n ? '✅ ' : open ? '🎯 ' : '🔒 ') + (i + 1) + '. ' + m.title,
-        desc: open ? m.pitch + (m.id === 'sprint' && S.best.sprint ? ' · record ' + chrono(S.best.sprint) : '') : 'Termine d’abord « ' + MIS[i - 1].title + ' »',
+        desc: open ? m.pitch + (S.best[m.id] ? ' · record ' + chrono(S.best[m.id]) : '') : lockTxt(i),
         priceText: open ? money(n ? Math.round(m.reward / 2) : m.reward) : '',
-        off: open ? null : 'Termine d’abord « ' + MIS[i - 1].title + ' »',
+        off: open ? null : lockTxt(i),
         act: () => { setTimeout(() => brief(m), 30); return 'close'; },
       };
     });
@@ -909,7 +1135,7 @@
     } else h += '<button type="button" class="row" data-mis="gps"><span class="e">📍</span><span class="t"><b>Aller voir Marco</b><small>Atelier CHROME, Palm Key · le GPS montre la route</small></span><span class="r">M</span></button>';
     MIS.forEach((m, i) => {
       const n = S.done[m.id] || 0, open = unlocked(i), go = open && !R;
-      h += (go ? '<button type="button" class="row" data-mis="go:' + m.id + '"' : '<div class="row" style="cursor:default;opacity:' + (open ? 1 : 0.55) + '"') + '><span class="e">' + (n ? '✅' : open ? '🎯' : '🔒') + '</span><span class="t"><b>' + (i + 1) + '. ' + esc(m.title) + '</b><small>' + esc(open ? m.pitch : 'Termine d’abord « ' + MIS[i - 1].title + ' »') + (m.id === 'sprint' && S.best.sprint ? ' · record ' + chrono(S.best.sprint) : '') + (go ? ' · ▶️ touche pour commencer' : '') + '</small></span><span class="r">' + (open ? esc(money(n ? Math.round(m.reward / 2) : m.reward)) : '') + '</span>' + (go ? '</button>' : '</div>');
+      h += (go ? '<button type="button" class="row" data-mis="go:' + m.id + '"' : '<div class="row" style="cursor:default;opacity:' + (open ? 1 : 0.55) + '"') + '><span class="e">' + (n ? '✅' : open ? '🎯' : '🔒') + '</span><span class="t"><b>' + (i + 1) + '. ' + esc(m.title) + '</b><small>' + esc(open ? m.pitch : lockTxt(i)) + (S.best[m.id] ? ' · record ' + chrono(S.best[m.id]) : '') + (go ? ' · ▶️ touche pour commencer' : '') + '</small></span><span class="r">' + (open ? esc(money(n ? Math.round(m.reward / 2) : m.reward)) : '') + '</span>' + (go ? '</button>' : '</div>');
     });
     return h + '</div>';
   }
@@ -957,8 +1183,34 @@
       save: () => JSON.parse(JSON.stringify(S)),
       reset() { S = { done: {}, best: {}, hello: 1 }; save(); },
       unlockAll() { for (const m of MIS) S.done[m.id] = S.done[m.id] || 1; save(); },
+      setDone(id, n) { S.done[id] = n; save(); },
+      C: { CHRONO, TONY, HOTEL, VAN },
       R: () => R,
       pilots: () => R && R.ai ? R.ai.map(p => ({ name: p.name, k: p.k, s: p.s, v: +(p.car.speed || 0).toFixed(1), off: +p.off.toFixed(2), done: p.done, hops: p.hops || 0, waitB: +(p.waitB || 0).toFixed(1), at: [+p.car.position.x.toFixed(1), +p.car.position.z.toFixed(1)] })) : R && R.p ? [{ k: R.p.k, s: R.p.s, v: +(R.p.car.speed || 0).toFixed(1), off: +R.p.off.toFixed(2), done: R.p.done, hops: R.p.hops || 0, at: [+R.p.car.position.x.toFixed(1), +R.p.car.position.z.toFixed(1)], dmg: +(R.p.car.damage || 0).toFixed(3) }] : [],
+      ghost(key, pts, o) {
+        o = o || {};
+        return new Promise(async res => {
+          const K = window.__kitV, D = dbg(), T = window.__fwTraffic, tr = track(pts, o.cut || 11);
+          const car = await K.xl.create(B.scene, B.shadow, key, pts[0][0], pts[0][1], Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]));
+          car._fwSeen = true; car._fwMis = true; D.vehicles.push(car);
+          const E = eco(); try { if (E && E.fillUp) E.fillUp(car); } catch (e) {}
+          const p = pilotNew(car, tr, { vmax: o.vmax || 60 }); p.hold = false; p.name = 'ghost';
+          const clk = () => (T ? T.clock : performance.now() / 1000), t0 = clk();
+          let last = t0, lat = 0;
+          const ob = B.scene.onBeforeRenderObservable.add(() => {
+            const now = clk(), dt = Math.min(0.1, Math.max(0, now - last)); last = now;
+            if (dt > 0) pilotStep(p, dt);
+            let bd = 1e9; for (let k = Math.max(0, p.k - 4); k < Math.min(tr.N, p.k + 5); k++) bd = Math.min(bd, Math.hypot(tr.X[k] - car.position.x, tr.Z[k] - car.position.z));
+            if (Math.abs(p.off) < 0.3 && !p.done) lat = Math.max(lat, bd);
+            const t = now - t0;
+            if (p.done || t > (o.max || 300) || car.wrecked) {
+              B.scene.onBeforeRenderObservable.remove(ob);
+              res({ t: Math.round(t * 10) / 10, done: p.done, k: p.k, N: tr.N, len: tr.len, hops: p.hops || 0, lat: Math.round(lat * 10) / 10, wrecked: !!car.wrecked, at: [Math.round(car.position.x), Math.round(car.position.z)] });
+              retire(car);
+            }
+          });
+        });
+      },
       track, marks: () => MARKS.size, ret: () => RET.length, spotAt, ui: () => UI.el ? { hidden: UI.el.hidden, text: UI.el.innerText } : null,
       big: () => UI.big ? { cls: UI.big.className, text: UI.big.innerText } : null,
     },
