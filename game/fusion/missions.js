@@ -90,25 +90,32 @@
   // revient sur la route quand personne ne le voit s'il s'est perdu.
   function pilotNew(car, tr, o) {
     o = o || {};
-    return { car, tr, k: nearestK(tr, car.position.x, car.position.z, 0, 0, tr.N), off: o.off || 0, offT: o.off || 0, merge: o.merge || 0,
+    const p = { car, tr, k: nearestK(tr, car.position.x, car.position.z, 0, 0, tr.N), off: o.off || 0, offT: o.off || 0, merge: o.merge || 0,
       vmax: o.vmax || 30, kv: 1, hold: true, done: false, stuck: 0, rev: 0, lost: 0, wide: o.wide || (() => true), passing: 0, s: 0 };
+    if (car) PIL.set(car, p);
+    return p;
   }
+  // le pilote d'une voiture (s'il en a un) : les autres pilotes voient sur quelle voie il va
+  const PIL = new WeakMap();
+  function pilotOf(q) { const p = PIL.get(q); return p && p.car === q && !p.done ? p : null; }
   // les bus de la ville (ce ne sont pas des voitures du kit) : des points d'obstacle [x, z, demi-longueur, demi-largeur, {vx, vz}]
   const extraObs = () => { const T = window.__fwTraffic; return (T && T.extra) || []; };
-  function laneClear(p, lat, f0, f1, me, oncoming, far) {
+  function laneClear(p, lat, f0, f1, me, oncoming, far, noMirror) {
     const D = dbg(), tr = p.tr, k = p.k, tx = Math.sin(tr.H[k]), tz = Math.cos(tr.H[k]), nx = -tz, nz = tx;
-    const g = player(), ahead = far || 90;
+    const g = player(), ahead = far || 90, vme = (me && me.speed) || 0;
     const list = D.vehicles.slice(); if (g && !D.car && g.alive) list.push({ position: g.position, speed: 0, yaw: 0, _ped: true });
     for (const o of extraObs()) { const t = o[4] || {}; list.push({ position: { x: o[0], z: o[1] }, vx: t.vx || 0, vz: t.vz || 0 }); }
     for (const q of list) {
       const p2 = q.position; if (!p2 || q === me) continue;
       const rx = p2.x - tr.X[k], rz = p2.z - tr.Z[k], f = rx * tx + rz * tz, l = rx * nx + rz * nz;
-      if (Math.abs(l - lat) > 2.6) continue;
+      // un autre pilote sur le même tracé compte aussi sur la voie où il s'en va (il vient de décider de doubler, lui aussi)
+      const qp = pilotOf(q), lq = qp && qp.tr === tr ? qp.offT : null;
+      if (Math.abs(l - lat) > 2.6 && (lq == null || Math.abs(lq - lat) > 2.6)) continue;
       if (f > f0 && f < f1) return false;
-      if (oncoming && f >= f1 && f < f1 + ahead) {
-        const vq = typeof q.vx === 'number' ? q.vx * tx + q.vz * tz : typeof q.yaw === 'number' ? (q.speed || 0) * (Math.sin(q.yaw) * tx + Math.cos(q.yaw) * tz) : 0;
-        if (vq < -1) return false;                                        // quelqu'un qui vient en face
-      }
+      const vq = typeof q.vx === 'number' ? q.vx * tx + q.vz * tz : typeof q.yaw === 'number' ? (q.speed || 0) * (Math.sin(q.yaw) * tx + Math.cos(q.yaw) * tz) : 0;
+      if (oncoming && f >= f1 && f < f1 + ahead && vq < -1) return false;   // quelqu'un qui vient en face
+      // dans le rétroviseur : quelqu'un arrive derrière, sur cette voie, bien plus vite que lui (il y serait dans moins de 3 s)
+      if (!noMirror && f <= f0 && f > -90 && vq > vme + 1 && -f < (vq - vme) * 3) return false;
     }
     return true;
   }
@@ -126,7 +133,7 @@
     for (const q of D.vehicles) if (q !== car && q.position && Math.hypot(q.position.x - x, q.position.z - z) < 6) return false;
     for (const o of extraObs()) if (Math.hypot(o[0] - x, o[1] - z) < 7.5) return false;
     try { if (car.repair && (car.damage || 0) > 0.5) car.repair(); car.teleport(x, z, tr.H[k2]); } catch (e) { return false; }
-    p.k = k2; p.s = k2 * DS; p.off = p.offT = 0; p.nud = 0; p.passing = 0; p.stuck = 0; p.rev = 0; p.lost = 0; p.waitB = 0; p.progS = p.s; p.progT = 0; p.hops = (p.hops || 0) + 1;
+    p.k = k2; p.s = k2 * DS; p.off = p.offT = 0; p.nud = 0; p.passing = 0; p.stuck = 0; p.rev = 0; p.lost = 0; p.waitB = 0; p.progS = p.s; p.progT = 0; p.yaw0 = null; p.hops = (p.hops || 0) + 1;
     return true;
   }
   function pilotStep(p, dt) {
@@ -136,65 +143,106 @@
     const pos = car.position, tr = p.tr;
     p.k = nearestK(tr, pos.x, pos.z, p.k, 6, 40);
     p.s = p.k * DS;
-    if (p.hold || p.park) { ai.throttle = 0; ai.steer = 0; ai.handbrake = true; return; }
+    if (p.hold || p.park) { ai.throttle = 0; ai.steer = 0; ai.handbrake = true; p.yaw0 = null; return; }
     if (p.done) {
       // la ligne passée : il freine (sans bloquer les roues), tout droit dans l'axe de la fin du tracé, puis serre le frein à main
       const v0 = car.speed || 0;
       ai.steer = clamp(wrap(tr.H[tr.N - 1] - car.yaw) * 1.6, -0.6, 0.6); ai.throttle = v0 > 0.8 ? -0.75 : 0; ai.handbrake = v0 <= 0.8; ai.up = false; ai.down = false;
-      return;
+      p.yaw0 = null; return;
     }
     const v = car.speed || 0, yaw = car.yaw, k = p.k;
     // la voie visée : les pilotes qui partent sur l'autre voie rejoignent la bonne en douceur
-    if (p.merge > 0 && p.s > p.merge) { p.merge = 0; p.offT = 0; }
+    // (dès qu'il n'a personne à côté de lui : celui qui arrive derrière freinera, comme sur une vraie grille de départ)
+    const myL0 = car.size ? car.size[2] / 2 : 2.2;
+    // (et tout de suite si quelqu'un arrive en face sur cette voie)
+    if (p.merge > 0 && (p.s > p.merge || (p.blk && p.blk.vq < -1)) && p.offT === p.off && laneClear(p, 0, -(myL0 + 2), myL0 + 3, car, false, 0, true)) { p.merge = 0; p.offT = 0; }
     // les voitures devant
     const tx = Math.sin(tr.H[k]), tz = Math.cos(tr.H[k]), nx = -tz, nz = tx;
     let vt = Math.min(p.vmax * p.kv, tr.V[Math.min(tr.N - 1, k + 2 + Math.round(Math.abs(v) * 0.15))]);
-    let block = null, bf = 1e9;
+    let block = null, bv = 1e9;
     const g = player();
     const list = D.vehicles; const ped = g && g.alive && !D.car ? g.position : null;
-    const look = 16 + Math.abs(v) * 1.4, myW = car.size ? car.size[0] / 2 : 0.95, myL = car.size ? car.size[2] / 2 : 2.2;
+    // on regarde assez loin pour pouvoir s'arrêter (≈ v² / 2a), le long du tracé (dans les virages aussi)
+    const look = 18 + v * v / 8, myW = car.size ? car.size[0] / 2 : 0.95, myL = car.size ? car.size[2] / 2 : 2.2;
+    const kMax = Math.min(tr.N - 1, k + Math.ceil(look / DS) + 2), myA = (pos.x - tr.X[k]) * tx + (pos.z - tr.Z[k]) * tz;
+    // où la voiture est vraiment, en travers : elle suit sa voie visée avec un temps de retard (quand le pilote s'écarte, et
+    // surtout quand il change de voie pour doubler, à grande vitesse)
+    const myOff = -(pos.x - tr.X[k]) * tz + (pos.z - tr.Z[k]) * tx, av0 = Math.abs(v), NUD = 0.7;
     // hw, hl : les demi-largeur et demi-longueur de l'obstacle, qy son cap : on prend la place qu'il occupe vraiment sur la
     // route (un monster truck garé le long du trottoir, une voiture de travers après un choc, déborde sur la voie)
     let nudge = 0;
-    const test = (px, pz, vq, hw, hl, qy) => {
-      const rx = px - tr.X[k], rz = pz - tr.Z[k], f = rx * tx + rz * tz - ((pos.x - tr.X[k]) * tx + (pos.z - tr.Z[k]) * tz), l = rx * nx + rz * nz;
-      const d = typeof qy === 'number' ? qy - tr.H[k] : 0, c = Math.abs(Math.cos(d)), sn = Math.abs(Math.sin(d));
+    const test = (px, pz, vx, vz, hw, hl, qy) => {
+      if (Math.abs(px - pos.x) > look + 8 || Math.abs(pz - pos.z) > look + 8) return;
+      // son point le plus proche sur notre tracé (devant nous) : sa distance le long du tracé, son écart en travers
+      let kq = k, bd = 1e18;
+      for (let j = Math.max(0, k - 3); j <= kMax; j++) { const ex = px - tr.X[j], ez = pz - tr.Z[j], d2 = ex * ex + ez * ez; if (d2 < bd) { bd = d2; kq = j; } }
+      const qx = Math.sin(tr.H[kq]), qz = Math.cos(tr.H[kq]), ax = px - tr.X[kq], az = pz - tr.Z[kq];
+      const f = (kq - k) * DS + ax * qx + az * qz - myA, l = -ax * qz + az * qx, vq = vx * qx + vz * qz;
+      const d = typeof qy === 'number' ? qy - tr.H[kq] : 0, c = Math.abs(Math.cos(d)), sn = Math.abs(Math.sin(d));
       const eW = hw * c + hl * sn, eL = hl * c + hw * sn;                // ce qu'il occupe en travers et en long
-      if (f + eL < 0.5 || f - eL > look) return;
-      const gapL = Math.abs(l - p.off) - myW - eW;                        // le jour entre lui et nous, en travers
-      if (gapL >= 0.35) {
-        // il nous frôle (garé large le long du trottoir) : on s'écarte un peu, sans changer de voie
-        if (gapL < 0.9 && f - eL < 25) { const need = (0.9 - gapL) * (l < p.off ? 1 : -1); if (Math.abs(need) > Math.abs(nudge)) nudge = need; }
-        return;
+      if (f - eL < -myL * 0.5 || f - eL > look) return;                  // (à côté de nous, pas devant : freiner n'y changerait rien)
+      const gapL = Math.abs(l - p.off) - myW - eW;                        // le jour entre lui et nous, en travers (sur notre voie)
+      if (gapL >= 0.35 - NUD) {
+        // il nous frôle (un monster truck garé le long du trottoir) : on s'écarte un peu dans notre voie, sans en changer
+        if (gapL < 0.9 && f - eL < 25 + av0 * 1.5) { const need = Math.min(NUD, 0.9 - gapL) * (l < p.off ? 1 : -1); if (Math.abs(need) > Math.abs(nudge)) nudge = need; }
+        // tant que la voiture n'est pas vraiment passée à côté de lui, on ne lui fonce pas dedans
+        if (Math.abs(l - myOff) - myW - eW >= 0.15 || f - eL - myL > 3 + av0 * 0.7) return;
       }
       const fe = Math.max(0, f - eL - myL);                               // l'espace libre jusqu'à lui
       if (vq > v - 0.5 && fe > 3) return;                                 // il roule plus vite que nous : pas gênant
-      if (fe < bf) { bf = fe; block = { f: fe + 4.4, vq, far: f + eL }; }
+      // on garde celui qui oblige à rouler le moins vite (pas le plus proche : une voiture collée à côté de nous, à
+      // notre vitesse, ne doit pas cacher le bus plus lent juste devant)
+      const va = Math.max(0, vq) + Math.sqrt(9 * Math.max(0, fe - 2.5));
+      if (va < bv) { bv = va; block = { fe, vq, far: f + eL }; }
+    };
+    // et là où il sera quand on y arrivera : une voiture qui traverse au carrefour, qui déboîte, qui coupe la route
+    // (on la voit déjà sur notre chemin, comme un vrai conducteur qui anticipe)
+    const ahead2 = (px, pz, vx, vz, hw, hl, qy) => {
+      test(px, pz, vx, vz, hw, hl, qy);
+      const sq = Math.hypot(vx, vz); if (sq < 2) return;
+      const dq = Math.hypot(px - pos.x, pz - pos.z); if (dq > 70) return;
+      const t = Math.min(2.5, dq / Math.max(av0, 4));
+      test(px + vx * t, pz + vz * t, vx, vz, hw, hl, qy);
     };
     for (const q of list) {
       if (q === car || !q.position || q.position.y > pos.y + 4) continue;
-      const sz = q.size, bike = q.def && q.def.bike;
-      test(q.position.x, q.position.z, typeof q.yaw === 'number' ? (q.speed || 0) * (Math.sin(q.yaw) * tx + Math.cos(q.yaw) * tz) : 0,
+      const sz = q.size, bike = q.def && q.def.bike, sp = q.speed || 0, hasY = typeof q.yaw === 'number';
+      ahead2(q.position.x, q.position.z, hasY ? sp * Math.sin(q.yaw) : 0, hasY ? sp * Math.cos(q.yaw) : 0,
         bike ? 0.45 : sz ? Math.max(0.8, sz[0] / 2) + 0.15 : 0.95, sz ? Math.max(1, sz[2] / 2) : 2.2, q.yaw);
     }
-    for (const o of extraObs()) { const t = o[4] || {}; test(o[0], o[1], (t.vx || 0) * tx + (t.vz || 0) * tz, o[3] || 1.3, o[2] || 2, typeof t.vx === 'number' && (t.vx || t.vz) ? Math.atan2(t.vx, t.vz) : null); }   // les bus
-    if (ped) test(ped.x, ped.z, 0, 0.5, 0.5, null);
+    for (const o of extraObs()) { const t = o[4] || {}; ahead2(o[0], o[1], t.vx || 0, t.vz || 0, o[3] || 1.3, o[2] || 2, (t.vx || t.vz) ? Math.atan2(t.vx || 0, t.vz || 0) : null); }   // les bus
+    if (ped) test(ped.x, ped.z, 0, 0, 0.5, 0.5, null);
     if (block) {
       // derrière quelqu'un d'arrêté (une voiture garée en pleine voie, une épave, un bus à son arrêt) : on attend, puis on le contourne
       p.waitB = Math.abs(block.vq) < 0.6 && Math.abs(v) < 2 ? (p.waitB || 0) + dt : 0;
       // doubler : la voie d'en face libre (et personne qui arrive en face), sur une route assez large ; une voiture arrêtée,
       // on la contourne doucement même là où la route est étroite
       const still = p.waitB > 1.5;
-      if (p.offT === p.off && p.passing <= 0 && (still || p.wide(tr.X[k], tr.Z[k]))) {
+      // jamais juste avant un virage serré : celui de devant va freiner (et lui aussi), il n'aurait pas la place de passer
+      let corner = false;
+      // (ni dans un virage, même pris lentement : la route tourne de plus de 20° dans la distance qu'il faut pour doubler)
+      if (!still && p.off <= 1) { const kE = Math.min(tr.N - 1, k + Math.ceil((40 + av0 * 3) / DS)); for (let j = k; j <= kE; j++) if (tr.V[j] < Math.min(av0, p.vmax) * 0.75 || Math.abs(wrap(tr.H[j] - tr.H[k])) > 0.35) { corner = true; break; } }
+      if (!corner && p.offT === p.off && p.passing <= 0 && (still || p.wide(tr.X[k], tr.Z[k]))) {
         const alt = p.off > 1 ? 0 : still && !p.wide(tr.X[k], tr.Z[k]) ? 3.2 : 3.8;
-        if (laneClear(p, alt, -8, block.far + 25, car, true, still ? 50 : 90)) { p.offT = alt; p.passing = still ? 4 : 2.5; }
+        // (on ne part doubler que depuis sa voie : encore à cheval sur deux voies, il finit d'abord de rejoindre la sienne ;
+        // revenir dans sa voie, lui, se fait toujours)
+        if (alt === 0 || Math.abs(myOff - p.off) < 1.5) {
+          // (arrêté sur la voie d'en face, derrière une voiture garée : il se rabat, même si quelqu'un attend derrière lui
+          // dans sa voie — celui-là est arrêté aussi, il le laisse passer)
+          // (il lui suffit alors de la place pour sa voiture : face à quelqu'un d'arrêté sur la voie d'en face, il reprend la sienne)
+          const back = alt === 0 && still, f0 = back ? -(myL + 3) : -8, f1 = back ? myL + 4 : block.far + 25;
+          if (laneClear(p, alt, f0, f1, car, true, still ? 50 : 90)) { p.offT = alt; p.passing = still ? 4 : 2.5; }
+        }
       }
-      if (p.offT === p.off) vt = Math.min(vt, Math.max(0, block.vq) + Math.max(0, block.f - 7) * 0.55);
+      // la vitesse qui permet encore de s'arrêter derrière lui (freinage doux, 4,5 m/s²), à 2,5 m — aussi pendant qu'il
+      // change de file pour le doubler : tant qu'il est encore derrière lui (même en partie), il ne lui rentre pas dedans
+      vt = Math.min(vt, Math.max(0, block.vq) + Math.sqrt(9 * Math.max(0, block.fe - 2.5)));
       if (p.waitB > 9 && hop(p, block.far)) return;                       // toujours coincé, et personne ne regarde
     } else {
       p.waitB = 0;
       if (p.off > 1 && p.passing <= 0 && !p.merge && laneClear(p, 0, -7, 22, car, false)) p.offT = 0;   // on se rabat
     }
+    p.blk = block; p.vt = vt;                                             // (pour les essais)
     p.passing -= dt;
     p.off += clamp(p.offT - p.off, -dt * 2.2, dt * 2.2);
     p.nud = (p.nud || 0) + clamp(nudge - (p.nud || 0), -dt * 1.2, dt * 1.2);
@@ -204,9 +252,16 @@
     // le point visé
     const L = 6 + Math.abs(v) * 0.55, kt = Math.min(tr.N - 1, k + Math.max(1, Math.round(L / DS)));
     const htx = Math.sin(tr.H[kt]), htz = Math.cos(tr.H[kt]), offE = p.off + p.nud;
-    const gx = tr.X[kt] - htz * offE, gz = tr.Z[kt] + htx * offE;
-    const ang = wrap(Math.atan2(gx - pos.x, gz - pos.z) - yaw);
-    let steer = clamp(ang * 2.3, -1, 1);
+    const gx = tr.X[kt] - htz * offE, gz = tr.Z[kt] + htx * offE, dgx = gx - pos.x, dgz = gz - pos.z;
+    const ang = wrap(Math.atan2(dgx, dgz) - yaw), Ld = Math.max(3, Math.hypot(dgx, dgz));
+    // le volant : l'angle des roues qui mène au point visé, d'après l'empattement de la voiture (« poursuite pure ») ;
+    // et un amortisseur : si la voiture tourne plus (ou moins) vite qu'il ne faut, il corrige tout de suite (sinon, en
+    // sortie de virage, elle zigzague de plus en plus et part en tête-à-queue). Le jeu braque moins à grande vitesse
+    // (0,6 rad divisés par 1 + v/16) : on en tient compte.
+    const av = Math.abs(v), wb = car.def && car.def.wheelZ ? 2 * car.def.wheelZ : 2.6, kap = 2 * Math.sin(ang) / Ld;
+    const yr = p.yaw0 == null || dt <= 0 ? 0 : wrap(yaw - p.yaw0) / dt; p.yaw0 = yaw;
+    const dl = Math.atan(wb * kap) + (av > 3 ? 0.6 * wb * (av * kap - yr) / av : 0);
+    let steer = clamp(dl * (1 + av / 16) / 0.6, -1, 1);
     if (Math.abs(ang) > 1.1 && vt > 4) vt = 4;
     // la fin du tracé
     if (k >= tr.N - 2) { p.done = true; return; }
@@ -214,10 +269,19 @@
     const dv = vt - v;
     let thr = dv > 0 ? Math.min(1, dv * 0.5 + 0.15) : Math.max(-1, dv * 0.6), hb = false;
     if (v < 1 && thr < 0) { thr = 0; hb = vt < 0.3; }
+    // il dose l'accélérateur comme un vrai pilote : pas plein gaz les roues braquées (en sortie de virage, l'arrière
+    // décrocherait), et il lève le pied quand la voiture glisse de côté
+    if (thr > 0) {
+      thr = Math.min(thr, 1 - 0.7 * Math.min(1, Math.abs(steer)));
+      const cv = car.v, slide = cv ? Math.abs(cv.x * Math.cos(yaw) - cv.z * Math.sin(yaw)) : 0;
+      if (av > 6 && slide > 1.2 + 0.08 * av) thr = Math.min(thr, 0.1);
+    }
     // coincé contre un mur, une voiture : marche arrière un instant, en braquant de l'autre côté
-    if (vt > 2.5 && Math.abs(v) < 0.6 && p.rev <= 0) p.stuck += dt; else p.stuck = Math.max(0, p.stuck - dt * 0.5);
+    // (et nez à nez avec quelqu'un, encore sur la mauvaise voie : il recule un peu pour avoir la place de la quitter)
+    const face = block && block.fe < 2 && Math.abs(myOff - (p.off + (p.nud || 0))) > 1.5;
+    if ((vt > 2.5 || face) && Math.abs(v) < 0.6 && p.rev <= 0) p.stuck += dt; else p.stuck = Math.max(0, p.stuck - dt * 0.5);
     if (p.stuck > 2.2) { p.stuck = 0; p.rev = 1.4; }
-    if (p.rev > 0) { p.rev -= dt; thr = -1; hb = false; steer = -steer; }
+    if (p.rev > 0) { p.rev -= dt; thr = v > -3 ? -1 : 0; hb = false; steer = -steer; }   // (en marche arrière, doucement)
     ai.throttle = thr; ai.steer = steer; ai.handbrake = hb; ai.up = false; ai.down = false;
     // perdu loin du tracé (ou retourné) et personne ne regarde : on le remet sur la route
     const lat = Math.hypot(pos.x - tr.X[k], pos.z - tr.Z[k]);

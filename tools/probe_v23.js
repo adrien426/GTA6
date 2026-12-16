@@ -408,6 +408,64 @@ async function race(browser) {
   // on reste sur la grille : les pilotes font toute la course
   const t0 = await page.evaluate(() => __fwTraffic ? __fwTraffic.clock : 0);
   const T = await page.evaluate(() => { const t = __fwMis.test.R().tr; return { X: Array.from(t.X), Z: Array.from(t.Z), N: t.N, len: t.len }; });
+  // l'enregistreur (dans la page, à chaque image) : quand un pilote s'écarte de plus de 4 m de son tracé, on garde
+  // ses dernières secondes et ce qui l'entourait, pour comprendre ce qui l'a fait sortir
+  await page.evaluate(() => {
+    const R0 = __fwMis.test.R(), tr = R0.tr, H = R0.ai.map(() => []);
+    window.__exc = R0.ai.map(() => null);
+    // la tenue de route : hors de la bande « sa voie ↔ la voie d'en face » (de -1,6 m à droite à 3,8 + 1,6 m à gauche),
+    // les tête-à-queue (la voiture de travers à plus de 60° de la route, en roulant), les chocs (les dégâts)
+    window.__ctl = R0.ai.map(() => ({ exc: 0, excAt: null, spins: 0, spinAt: null, spinning: false, dmg: 0, hits: [] }));
+    const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
+    const near = c => {
+      const out = [];
+      for (const v of __kitDbg.vehicles) { if (v === c || !v.position) continue; const d = Math.hypot(v.position.x - c.position.x, v.position.z - c.position.z); if (d < 35) out.push({ d: r1(d), x: r1(v.position.x), z: r1(v.position.z), kmh: Math.round((v.speed || 0) * 3.6), yaw: r2(v.yaw || 0), tr: !!v._fwTraffic, pl: v === __kitDbg.car, mis: !!v._fwMis, key: (v._fw && v._fw.key) || v.name, parked: !!(v._fwC && v._fwC.parked) }); }
+      const bus = ((window.__fwTraffic && __fwTraffic.extra) || []).filter(o => Math.hypot(o[0] - c.position.x, o[1] - c.position.z) < 35).map(o => [r1(o[0]), r1(o[1]), o[4] ? r1(o[4].vx || 0) : 0, o[4] ? r1(o[4].vz || 0) : 0]);
+      return { out, bus };
+    };
+    const tick = () => {
+      const R = __fwMis.test.R(); if (R !== R0) { clearInterval(window.__excTimer); return; }
+      const t = window.__fwTraffic ? __fwTraffic.clock : 0;
+      R.ai.forEach((p, i) => {
+        const c = p.car; if (!c || p.done || p.hold) return;
+        let bd = 1e9; for (let k = Math.max(0, p.k - 4); k < Math.min(tr.N, p.k + 5); k++) bd = Math.min(bd, Math.hypot(tr.X[k] - c.position.x, tr.Z[k] - c.position.z));
+        const a = c.ai || {}, b = p.blk;
+        const rec = { t: r2(t), x: r1(c.position.x), z: r1(c.position.z), v: r1(c.speed || 0), yaw: r2(c.yaw), h: r2(tr.H[p.k]), k: p.k, lat: r1(bd), off: r1(p.off), offT: p.offT, nud: r2(p.nud || 0), vt: r1(p.vt || 0), blk: b ? [r1(b.fe), r1(b.vq), r1(b.far)] : null, thr: r2(a.throttle || 0), st: r2(a.steer || 0), hb: !!a.handbrake, rev: r1(p.rev || 0), stk: r1(p.stuck || 0), pass: r1(p.passing || 0), dmg: r2(c.damage || 0) };
+        const h = H[i]; h.push(rec); if (h.length > 80) h.shift();
+        if (h.length % 10 === 0) rec.near = near(c);
+        const C = window.__ctl[i], tx = Math.sin(tr.H[p.k]), tz = Math.cos(tr.H[p.k]);
+        const l = -(c.position.x - tr.X[p.k]) * tz + (c.position.z - tr.Z[p.k]) * tx, ex = Math.max(0, -l - 1.6, l - 5.4);
+        rec.l = r1(l);
+        if (ex > C.exc) { C.exc = ex; C.excAt = { t: r2(t), at: [rec.x, rec.z], l: r1(l), v: rec.v, off: rec.off }; }
+        let dy = c.yaw - tr.H[p.k]; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+        const sp = Math.abs(dy) > 1.05 && Math.abs(c.speed || 0) > 2 && !p.rev;
+        if (sp && !C.spinning) { C.spins++; if (!C.spinAt) C.spinAt = { t: r2(t), at: [rec.x, rec.z], dy: r2(dy), v: rec.v }; }
+        C.spinning = sp;
+        // un choc (les dégâts montent) : ce qui s'est passé juste avant, et qui était autour
+        const dm = r2(c.damage || 0);
+        if (dm > C.dmg + 0.03 && C.hits.length < 4) C.hits.push({ t: r2(t), at: [rec.x, rec.z], from: C.dmg, to: dm, hist: h.slice(-14).map(q => [q.t, q.x, q.z, q.v, q.yaw, q.off, q.offT, q.blk, q.vt, q.thr, q.st]), now: near(c) });
+        C.dmg = dm;
+        const stopO = Math.abs(c.speed || 0) < 0.5 && l > 2.5 && t - (window.__t0 || 0) > 12;   // arrêté sur la voie d'en face (pas sur la grille)
+        if (!window.__exc[i] && (ex > 1.5 || sp || stopO || (Math.abs(p.off) < 0.3 && bd > 4))) window.__exc[i] = { name: p.name, t: r2(t), why: ex > 1.5 ? 'exc' : sp ? 'spin' : stopO ? 'stop-other-lane' : 'lat', hist: h.slice(-60), now: near(c) };
+      });
+    };
+    window.__t0 = window.__fwTraffic ? __fwTraffic.clock : 0;
+    // les chocs, d'après le moteur physique : contre quoi (le nom de l'objet), où, et la force
+    window.__bumps = R0.ai.map(() => []);
+    R0.ai.forEach((p, i) => {
+      const b = p.car && p.car.body; if (!b || !b.getCollisionObservable) return;
+      try {
+        b.setCollisionCallbackEnabled(true);
+        b.getCollisionObservable().add(e => {
+          const L = window.__bumps[i]; if (L.length >= 30) return;
+          const imp = e.impulse || 0; if (imp < 800) return;
+          const o = e.collidedAgainst, tn = o && o.transformNode, pt = e.point;
+          L.push({ t: r2(window.__fwTraffic ? __fwTraffic.clock : 0), other: tn ? tn.name : '?', mt: o && o.getMotionType ? o.getMotionType() : null, imp: Math.round(imp), at: pt ? [r1(pt.x), r1(pt.y), r1(pt.z)] : null, v: r1(p.car.speed || 0) });
+        });
+      } catch (e) { window.__bumpErr = String(e); }
+    });
+    window.__excTimer = setInterval(tick, 80);
+  });
   const S = { lat: [0, 0, 0], latAt: [null, null, null], latOv: [0, 0, 0], vmax: [0, 0, 0], tp: [0, 0, 0], tpAt: [], stall: [0, 0, 0], sameT: [0, 0, 0], samples: 0, last: null, prevK: [0, 0, 0], prevAt: null };
   const wall = Date.now();
   let clk = t0;
@@ -420,7 +478,7 @@ async function race(browser) {
       // l'écart au tracé (hors dépassement ; plus mesuré une fois la ligne passée : il freine tout droit après l'arrivée)
       let bd = 1e9; for (let k = Math.max(0, p.k - 4); k < Math.min(T.N, p.k + 5); k++) bd = Math.min(bd, Math.hypot(T.X[k] - p.at[0], T.Z[k] - p.at[1]));
       if (!p.done) {
-        if (Math.abs(p.off) < 0.3) { if (bd > S.lat[i]) { S.lat[i] = bd; S.latAt[i] = { k: p.k, at: p.at, v: p.v, hops: p.hops, gt: +(clk - t0).toFixed(1) }; } }
+        if (Math.abs(p.off) < 0.3 && Math.abs(p.v) > 3) { if (bd > S.lat[i]) { S.lat[i] = bd; S.latAt[i] = { k: p.k, at: p.at, v: p.v, hops: p.hops, gt: +(clk - t0).toFixed(1) }; } }
         else S.latOv[i] = Math.max(S.latOv[i], bd);
       }
       S.vmax[i] = Math.max(S.vmax[i], p.v);
@@ -450,8 +508,19 @@ async function race(browser) {
   }
   const t1 = await page.evaluate(() => __fwTraffic ? __fwTraffic.clock : 0);
   log('  (race pilots)', JSON.stringify({ traffic, ...S, prevAt: undefined, prevHops: undefined, gameT: Math.round(t1 - t0), len: T.len, hops: S.last.map(p => p.hops) }));
+  const EXC = await page.evaluate(() => window.__exc || []);
+  for (const e of EXC) if (e) { log('  (excursion) ' + e.name + ' ' + e.why + ' t=' + e.t + ' now=' + JSON.stringify(e.now)); for (const h of e.hist) log('    ' + JSON.stringify(h)); }
+  const CTL = await page.evaluate(() => (window.__ctl || []).map(c => ({ exc: Math.round(c.exc * 10) / 10, excAt: c.excAt, spins: c.spins, spinAt: c.spinAt, dmg: c.dmg, hits: c.hits })));
+  log('  (control)', JSON.stringify(CTL.map(c => ({ ...c, hits: c.hits.length }))));
+  CTL.forEach((c, i) => c.hits.forEach(hh => log('  (hit) ' + ['Rico', 'Jade', 'Vlad'][i] + ' ' + JSON.stringify(hh))));
+  const BUMPS = await page.evaluate(() => ({ b: window.__bumps || [], err: window.__bumpErr || null }));
+  BUMPS.b.forEach((L, i) => log('  (bumps) ' + ['Rico', 'Jade', 'Vlad'][i] + ' ' + JSON.stringify(L)));
+  if (BUMPS.err) log('  (bumps err) ' + BUMPS.err);
   check('race: the three drivers finish the course' + (traffic ? ' (with traffic)' : ''), S.last.every(p => p.done), S.last);
   check('race: they stay on their line (max ' + S.lat.map(v => v.toFixed(1)).join('/') + ' m)', S.lat.every(v => v < (traffic ? 5 : 3.5)), S.lat);
+  check('race: they stay on the road (beyond their lanes: ' + CTL.map(c => c.exc.toFixed(1)).join('/') + ' m)', CTL.every(c => c.exc < (traffic ? 2.5 : 1.5)), CTL.map(c => c.excAt));
+  check('race: no spin (' + CTL.map(c => c.spins).join('/') + ')', CTL.every(c => c.spins === 0), CTL.map(c => c.spinAt));
+  check('race: no crash (damage ' + CTL.map(c => c.dmg).join('/') + ')', CTL.every(c => c.dmg < (traffic ? 0.35 : 0.2)), CTL.map(c => c.dmg));
   check('race: no teleport back onto the road', S.tp.every(n => n === 0), S.tp);
   check('race: real speeds (max km/h ' + S.vmax.map(v => Math.round(v * 3.6)).join('/') + ')', S.vmax.every(v => v > 25), S.vmax);
   // le dernier : la course est perdue quand tout le monde a fini
@@ -480,8 +549,9 @@ async function race(browser) {
     if (V.prev && Math.hypot(V.prev[0] - p.at[0], V.prev[1] - p.at[1]) > 40) V.tp++;
     V.prev = p.at; V.k = p.k;
     // le joueur 25 m derrière lui, sur son tracé
-    const kb = Math.max(0, p.k - 12);
-    await page.evaluate(([x, z, h]) => { const c = __kitDbg.car; if (c) c.teleport(x, z, h); }, [T2.X[kb], T2.Z[kb], T2.H[kb]]);
+    // (pas avant qu'il ait fait 25 m : on ne pose pas la voiture sur la sienne)
+    const kb = p.k - 12;
+    if (kb >= 1) await page.evaluate(([x, z, h]) => { const c = __kitDbg.car; if (c) c.teleport(x, z, h); }, [T2.X[kb], T2.Z[kb], T2.H[kb]]);
     await W(1500);
   }
   log('  (thief)', JSON.stringify({ ...V, end }));
@@ -495,6 +565,9 @@ async function mobile(browser) {
   const { page } = await boot(browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'mobile');
   const { W, until, tp, shot, layout, ov, enter, misCar } = helpers(page);
   await tp(96, -131.8); await W(1500);
+  // l'aide des poings parle des boutons de l'écran (pas des touches du clavier)
+  const hint = await page.evaluate(() => { const e = document.getElementById('weapon'); return e ? e.textContent : null; });
+  check('mobile: the fists hint names the on-screen buttons', !!hint && /Coup : frapper, Pied : coup de pied/.test(hint) && !/clic/.test(hint), hint);
   await page.evaluate(() => __fwMis.test.start('colis'));
   await until(() => __fwMis.test.state() && !__fwMis.test.state().loading, null, 30000);
   await W(800);

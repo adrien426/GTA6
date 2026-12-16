@@ -5253,8 +5253,9 @@
       const agg = new B.ha(col, B.Fa.BOX, { mass: 0, friction: 0.5, restitution: 0.05 }, scene);
       const body = agg.body;
       if (body.setMotionType) body.setMotionType(1);                            // animé
-      if (typeof body.setPrestepType === 'function') body.setPrestepType(2); else body.disablePreStep = false;
+      if (typeof body.setPrestepType !== 'function') body.disablePreStep = false;
       b.col = col; b.phys = body; b.Q = Q;
+      busJump(b);
     } catch (e) { console.warn('fusion eco: bus (collision)', e); }
     // ce que la circulation voit du bus : trois points (arrière, milieu, avant)
     const tag = (len) => ({ isBus: true, bus: i + 1, size: [BUS.W, 3.1, len], speed: 0, vx: 0, vz: 0, why: 'free' });
@@ -5302,6 +5303,41 @@
     } catch (e) {}
     return 0;
   }
+  // le corps du bus suit le bus en roulant (il pousse ce qu'il touche, à la vitesse du bus). Le moteur physique le déplace
+  // lui-même juste avant chaque pas de calcul, vers la position qu'on lui donne ; mais il la lit dans une copie qui n'est
+  // recalculée qu'au moment de dessiner l'image (après la physique) : le corps visait alors l'endroit où il était déjà,
+  // et restait planté (une boîte invisible de 12 m en pleine avenue), ou avançait par à-coups et projetait les voitures.
+  // On le place donc nous-mêmes avant chaque pas : vers le bus, à la vitesse du bus (et d'un coup s'il est loin, quand le
+  // bus vient d'être posé ailleurs : à sa création, il naît à l'origine du monde).
+  let busPhysHook = null;
+  function busColStep() {
+    const pe = scene.getPhysicsEngine && scene.getPhysicsEngine();
+    const sub = pe && pe.getSubTimeStep ? pe.getSubTimeStep() : 0;
+    const h = sub > 0 ? sub / 1000 : (pe && pe.getTimeStep ? pe.getTimeStep() : 1 / 60) || 1 / 60;
+    for (const b of BUSES) {
+      const c = b.col, body = b.phys, P = b.cp;
+      if (!c || !body || !P) continue;
+      try {
+        const q = c.position, dx = P.x - q.x, dy = P.y - q.y, dz = P.z - q.z, d = Math.hypot(dx, dy, dz);
+        if (b.colJump || d > 6) {
+          b.colJump = false;
+          if (body.setPrestepType) body.setPrestepType(1);                       // posé d'un coup
+          q.set(P.x, P.y, P.z);
+          try { body.setLinearVelocity(V.Zero()); body.setAngularVelocity(V.Zero()); } catch (e) {}
+        } else {
+          if (body.setPrestepType) body.setPrestepType(2);                       // il roule jusque-là
+          const m = Math.min(d, Math.max(Math.abs(b.v || 0) * h * 1.15, d * 0.35)), k = d > 1e-6 ? m / d : 0;
+          q.set(q.x + dx * k, q.y + dy * k, q.z + dz * k);
+        }
+        b.Q.RotationYawPitchRollToRef(P.yaw, P.pitch, 0, c.rotationQuaternion);
+        c.computeWorldMatrix(true);
+      } catch (e) { if (busErr++ < 3) console.warn('fusion eco: bus (corps)', e); }
+    }
+  }
+  function busJump(b) {
+    b.colJump = true;
+    if (!busPhysHook && scene.onBeforePhysicsObservable) busPhysHook = scene.onBeforePhysicsObservable.add(busColStep);
+  }
   // la pose : l'essieu avant sur le trajet, l'essieu arrière six mètres derrière (sur le trajet lui aussi)
   function busPose(b, dt) {
     const F = busAt(b.s, b);
@@ -5318,7 +5354,7 @@
     b.gy = b.gy == null ? gy : b.gy + (gy - b.gy) * Math.min(1, dt * 6);
     b.root.position.set(b.x, b.gy, b.z);
     b.root.rotation.set(pitch, b.yaw, 0);
-    if (b.col) { b.col.position.set(b.x, b.gy + 1.65, b.z); b.Q.RotationYawPitchRollToRef(b.yaw, pitch, 0, b.col.rotationQuaternion); }
+    if (b.col) { const P = b.cp || (b.cp = {}); P.x = b.x; P.y = b.gy + 1.65; P.z = b.z; P.yaw = b.yaw; P.pitch = pitch; }   // (le corps y va : busColStep)
     // les roues : elles tournent, et celles de devant braquent
     b.wheel = (b.wheel + b.v * dt / BUS.WR) % (Math.PI * 2);
     const i = bIdx(b.s), steer = clamp(Math.atan2(Math.sin(Math.atan2(BP.HX[i], BP.HZ[i]) - b.yaw), Math.cos(Math.atan2(BP.HX[i], BP.HZ[i]) - b.yaw)), -0.7, 0.7);
@@ -6160,7 +6196,7 @@
         for (const gt of b.held) { try { T.release(gt.node, b.tok); } catch (e) {} }
         b.held.clear();
         b.s = ((s % BP.L) + BP.L) % BP.L; if (next != null) b.next = next; b.v = v || 0; b.phase = 'drive'; b.want = 0; b.doors = 0; b.doorK = -1; b.avoid = null; b.pax = true; b.scan = null; b.blkT = 0; b.leaveS = null; b.gy = null;
-        busPose(b, 0.016); busSignSet(b); return true;
+        busPose(b, 0.016); busJump(b); busSignSet(b); return true;
       },
       busDoors: i => { const b = BUSES[i]; return b ? busDoorsWorld(b, 0.6).map(d => [+d[0].toFixed(2), +d[1].toFixed(2)]) : null; },
       busBoard: i => { const b = BUSES[i]; if (!b) return false; busBoard(b); return !!RIDE.bus; },

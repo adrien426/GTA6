@@ -312,6 +312,7 @@
   let EXTRA = [];
   // d'autres points où la circulation doit continuer de rouler (les pilotes d'une mission, loin du joueur)
   const focusFns = [];
+  let FOC = [];
   function collectExtra() {
     const out = [];
     for (const f of obsFns) { try { const a = f(); if (a) for (const o of a) out.push(o); } catch (e) { } }
@@ -532,9 +533,18 @@
       else { const v2 = Math.sqrt(6 * Math.max(0, toEnd - STOP)); if (v2 < vt) { vt = v2; why = 'junction'; } st.waits++; }
     }
     if (tick % 3 === 0 || c.gap === undefined) c.gap = gapAhead(c, hx, hz);
+    // quelqu'un nous fait face sur notre voie (à contresens, ou qui manœuvre pour la quitter) : on s'arrête à bonne
+    // distance, et on ne regagne pas le terrain qu'il nous laisse en reculant (il en a besoin pour reprendre sa voie).
+    // (une voiture garée tête-bêche, immobile depuis un moment, redevient un obstacle ordinaire : on la contourne)
+    const bk = c.blk, bo = bk && typeof bk === 'object' && c.gap < 45 ? bk : null;
+    const face = !!bo && typeof bo.yaw === 'number' && Math.sin(bo.yaw) * hx + Math.cos(bo.yaw) * hz < -.3;
+    if (face && c.faceQ === bo) c.faceStill = Math.abs(bo.speed || 0) < .3 ? (c.faceStill || 0) + dt : 0; else { c.faceQ = face ? bo : null; c.faceStill = 0; }
+    const head = face && c.faceStill < 6;
+    if (head && c.gap < 22 && Math.abs(v) < .5) c.headHold = bo;
+    if (c.headHold && (c.headHold !== bo || !head || c.gap > 26)) c.headHold = null;
     if (c.gap < 45) {
-      let v2 = Math.sqrt(7 * Math.max(0, c.gap - 4.5));
-      const b = c.blk; if (b && typeof b === 'object' && b.speed > 1) v2 = Math.min(v2, b.speed + Math.max(0, c.gap - 6) * .45);
+      let v2 = c.headHold ? 0 : Math.sqrt(7 * Math.max(0, c.gap - (head ? 9 : 4.5)));
+      if (bo && !face && bo.speed > 1) v2 = Math.min(v2, bo.speed + Math.max(0, c.gap - 6) * .45);
       if (v2 < vt) { vt = v2; why = 'gap'; }
     }
     if (c.avoid) {
@@ -552,7 +562,7 @@
       const b = c.blk, isPl = b === 'player' || b === D.car;
       if (isPl && c.waitT > 1 && Math.abs(v) < 1) honk(c);
       const patience = b === 'person' ? 5 : isPl ? 4 : 1.5;
-      if (!c.avoid && c.waitT > patience && !legitWait(b)) tryAvoid(c, e, t);
+      if (!c.avoid && !c.headHold && c.waitT > patience && !legitWait(b)) tryAvoid(c, e, t);
     } else if (why !== 'gap') { c.waitT = 0; c.lastB = null; }
     let thr, hb = false;
     const dv = vt - v;
@@ -596,6 +606,8 @@
       if (cf && d < 170 && ((q.x - px) * cf.x + (q.z - pz) * cf.z) / d > .35) continue;   // pas sous les yeux du joueur
       let free = true;
       for (const v of D.vehicles) if (Math.hypot(v.position.x - q.x, v.position.z - q.z) < 14) { free = false; break; }
+      // ni juste sous le nez d'un pilote de mission (il arrive à 130 km/h : une voiture qui apparaît 15 m devant lui…)
+      if (free) for (const f of FOC) if (Math.hypot(f[0] - q.x, f[1] - q.z) < 80) { free = false; break; }
       if (free) for (const o of EXTRA) if (Math.hypot(o[0] - q.x, o[1] - q.z) < 16) { free = false; break; }
       if (!free) continue;
       return { e, u, x: q.x, z: q.z, yaw: Math.atan2(e.dx, e.dz) };
@@ -641,6 +653,7 @@
     st.want = wantCount();
     const F = [];
     for (const f of focusFns) { try { const a = f(); if (a) for (const q of a) F.push(q); } catch (e) { } }
+    FOC = F;
     // voitures prises par le joueur, détruites ou trop loin
     for (let i = cars.length - 1; i >= 0; i--) {
       const c = cars[i], car = c.car;
@@ -681,7 +694,8 @@
     if (!graph.edges.length) { st.err = 'no lanes'; return true; }
     try { buildMarks(); } catch (e) { st.err = 'marks ' + e; }
     try { buildLights(); } catch (e) { st.err = 'lights ' + e; }
-    if (CARS_ON) { try { parkKitCars(); } catch (e) { st.err = 'park ' + e; } }
+    // (même sans la circulation : les bus, les pilotes des missions et le voleur roulent sur ces voies)
+    try { parkKitCars(); } catch (e) { st.err = 'park ' + e; }
     scene.onBeforeStepObservable.add(() => {
       tick++; clock += 1 / 60;
       if (tick % 10 === 0) updateLights();
