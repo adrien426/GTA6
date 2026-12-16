@@ -126,7 +126,7 @@
     for (const q of D.vehicles) if (q !== car && q.position && Math.hypot(q.position.x - x, q.position.z - z) < 6) return false;
     for (const o of extraObs()) if (Math.hypot(o[0] - x, o[1] - z) < 7.5) return false;
     try { if (car.repair && (car.damage || 0) > 0.5) car.repair(); car.teleport(x, z, tr.H[k2]); } catch (e) { return false; }
-    p.k = k2; p.off = p.offT = 0; p.passing = 0; p.stuck = 0; p.rev = 0; p.lost = 0; p.waitB = 0; p.hops = (p.hops || 0) + 1;
+    p.k = k2; p.s = k2 * DS; p.off = p.offT = 0; p.nud = 0; p.passing = 0; p.stuck = 0; p.rev = 0; p.lost = 0; p.waitB = 0; p.progS = p.s; p.progT = 0; p.hops = (p.hops || 0) + 1;
     return true;
   }
   function pilotStep(p, dt) {
@@ -152,20 +152,33 @@
     let block = null, bf = 1e9;
     const g = player();
     const list = D.vehicles; const ped = g && g.alive && !D.car ? g.position : null;
-    const look = 14 + Math.abs(v) * 1.4, myW = car.size ? car.size[0] / 2 : 0.95;
-    // (hw : la demi-largeur de l'obstacle — un monster truck garé le long du trottoir déborde sur la voie)
-    const test = (px, pz, vq, hw) => {
+    const look = 16 + Math.abs(v) * 1.4, myW = car.size ? car.size[0] / 2 : 0.95, myL = car.size ? car.size[2] / 2 : 2.2;
+    // hw, hl : les demi-largeur et demi-longueur de l'obstacle, qy son cap : on prend la place qu'il occupe vraiment sur la
+    // route (un monster truck garé le long du trottoir, une voiture de travers après un choc, déborde sur la voie)
+    let nudge = 0;
+    const test = (px, pz, vq, hw, hl, qy) => {
       const rx = px - tr.X[k], rz = pz - tr.Z[k], f = rx * tx + rz * tz - ((pos.x - tr.X[k]) * tx + (pos.z - tr.Z[k]) * tz), l = rx * nx + rz * nz;
-      if (f < 1 || f > look || Math.abs(l - p.off) > myW + hw + 0.35) return;
-      if (vq > v - 0.5 && f > 8) return;                                  // il roule plus vite que nous : pas gênant
-      if (f < bf) { bf = f; block = { f, vq }; }
+      const d = typeof qy === 'number' ? qy - tr.H[k] : 0, c = Math.abs(Math.cos(d)), sn = Math.abs(Math.sin(d));
+      const eW = hw * c + hl * sn, eL = hl * c + hw * sn;                // ce qu'il occupe en travers et en long
+      if (f + eL < 0.5 || f - eL > look) return;
+      const gapL = Math.abs(l - p.off) - myW - eW;                        // le jour entre lui et nous, en travers
+      if (gapL >= 0.35) {
+        // il nous frôle (garé large le long du trottoir) : on s'écarte un peu, sans changer de voie
+        if (gapL < 0.9 && f - eL < 25) { const need = (0.9 - gapL) * (l < p.off ? 1 : -1); if (Math.abs(need) > Math.abs(nudge)) nudge = need; }
+        return;
+      }
+      const fe = Math.max(0, f - eL - myL);                               // l'espace libre jusqu'à lui
+      if (vq > v - 0.5 && fe > 3) return;                                 // il roule plus vite que nous : pas gênant
+      if (fe < bf) { bf = fe; block = { f: fe + 4.4, vq, far: f + eL }; }
     };
     for (const q of list) {
       if (q === car || !q.position || q.position.y > pos.y + 4) continue;
-      test(q.position.x, q.position.z, typeof q.yaw === 'number' ? (q.speed || 0) * (Math.sin(q.yaw) * tx + Math.cos(q.yaw) * tz) : 0, q.size ? Math.max(0.8, q.size[0] / 2) : 0.95);
+      const sz = q.size, bike = q.def && q.def.bike;
+      test(q.position.x, q.position.z, typeof q.yaw === 'number' ? (q.speed || 0) * (Math.sin(q.yaw) * tx + Math.cos(q.yaw) * tz) : 0,
+        bike ? 0.45 : sz ? Math.max(0.8, sz[0] / 2) + 0.15 : 0.95, sz ? Math.max(1, sz[2] / 2) : 2.2, q.yaw);
     }
-    for (const o of extraObs()) { const t = o[4] || {}; test(o[0], o[1], (t.vx || 0) * tx + (t.vz || 0) * tz, o[3] || 1.3); }   // les bus
-    if (ped) test(ped.x, ped.z, 0, 0.5);
+    for (const o of extraObs()) { const t = o[4] || {}; test(o[0], o[1], (t.vx || 0) * tx + (t.vz || 0) * tz, o[3] || 1.3, o[2] || 2, typeof t.vx === 'number' && (t.vx || t.vz) ? Math.atan2(t.vx, t.vz) : null); }   // les bus
+    if (ped) test(ped.x, ped.z, 0, 0.5, 0.5, null);
     if (block) {
       // derrière quelqu'un d'arrêté (une voiture garée en pleine voie, une épave, un bus à son arrêt) : on attend, puis on le contourne
       p.waitB = Math.abs(block.vq) < 0.6 && Math.abs(v) < 2 ? (p.waitB || 0) + dt : 0;
@@ -174,20 +187,24 @@
       const still = p.waitB > 1.5;
       if (p.offT === p.off && p.passing <= 0 && (still || p.wide(tr.X[k], tr.Z[k]))) {
         const alt = p.off > 1 ? 0 : still && !p.wide(tr.X[k], tr.Z[k]) ? 3.2 : 3.8;
-        if (laneClear(p, alt, -8, bf + 30, car, true, still ? 50 : 90)) { p.offT = alt; p.passing = still ? 4 : 2.5; }
+        if (laneClear(p, alt, -8, block.far + 25, car, true, still ? 50 : 90)) { p.offT = alt; p.passing = still ? 4 : 2.5; }
       }
       if (p.offT === p.off) vt = Math.min(vt, Math.max(0, block.vq) + Math.max(0, block.f - 7) * 0.55);
-      if (p.waitB > 9 && hop(p, bf)) return;                              // toujours coincé, et personne ne regarde
+      if (p.waitB > 9 && hop(p, block.far)) return;                       // toujours coincé, et personne ne regarde
     } else {
       p.waitB = 0;
       if (p.off > 1 && p.passing <= 0 && !p.merge && laneClear(p, 0, -7, 22, car, false)) p.offT = 0;   // on se rabat
     }
     p.passing -= dt;
     p.off += clamp(p.offT - p.off, -dt * 2.2, dt * 2.2);
+    p.nud = (p.nud || 0) + clamp(nudge - (p.nud || 0), -dt * 1.2, dt * 1.2);
+    // il n'avance plus (coincé contre quelque chose qu'il ne voit pas) : quand personne ne regarde, il se retrouve plus loin
+    if (p.s > (p.progS || 0) + 3) { p.progS = p.s; p.progT = 0; } else p.progT = (p.progT || 0) + dt;
+    if (p.progT > 10) { if (hop(p, 8)) return; p.progT = 8; }            // (sinon on réessaie dans 2 s)
     // le point visé
     const L = 6 + Math.abs(v) * 0.55, kt = Math.min(tr.N - 1, k + Math.max(1, Math.round(L / DS)));
-    const htx = Math.sin(tr.H[kt]), htz = Math.cos(tr.H[kt]);
-    const gx = tr.X[kt] - htz * p.off, gz = tr.Z[kt] + htx * p.off;
+    const htx = Math.sin(tr.H[kt]), htz = Math.cos(tr.H[kt]), offE = p.off + p.nud;
+    const gx = tr.X[kt] - htz * offE, gz = tr.Z[kt] + htx * offE;
     const ang = wrap(Math.atan2(gx - pos.x, gz - pos.z) - yaw);
     let steer = clamp(ang * 2.3, -1, 1);
     if (Math.abs(ang) > 1.1 && vt > 4) vt = 4;

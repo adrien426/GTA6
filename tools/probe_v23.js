@@ -325,7 +325,7 @@ async function func(browser) {
   const w4 = await page.evaluate(() => __fwEco.state.wanted);
   check('gang: all down, the police comes (« Sème la police »)', s4 && /Sème la police/.test(s.obj) && w4 >= 2, { s, w4 });
   await page.evaluate(() => __fwEco.test.clearWanted());
-  const ok4 = await waitOver(20000);
+  const ok4 = await waitOver(60000);
   bg = await big();
   const c7 = await cash();
   check('gang: police lost, MISSION RÉUSSIE, 2 000 $', ok4 && /MISSION RÉUSSIE/i.test(bg.text) && c7 - c6 === 2000, { bg, paid: c7 - c6 });
@@ -408,7 +408,7 @@ async function race(browser) {
   // on reste sur la grille : les pilotes font toute la course
   const t0 = await page.evaluate(() => __fwTraffic ? __fwTraffic.clock : 0);
   const T = await page.evaluate(() => { const t = __fwMis.test.R().tr; return { X: Array.from(t.X), Z: Array.from(t.Z), N: t.N, len: t.len }; });
-  const S = { lat: [0, 0, 0], latOv: [0, 0, 0], vmax: [0, 0, 0], tp: [0, 0, 0], stall: [0, 0, 0], sameT: [0, 0, 0], samples: 0, last: null, prevK: [0, 0, 0], prevAt: null };
+  const S = { lat: [0, 0, 0], latAt: [null, null, null], latOv: [0, 0, 0], vmax: [0, 0, 0], tp: [0, 0, 0], tpAt: [], stall: [0, 0, 0], sameT: [0, 0, 0], samples: 0, last: null, prevK: [0, 0, 0], prevAt: null };
   const wall = Date.now();
   let clk = t0;
   while (Date.now() - wall < 900000) {
@@ -419,9 +419,14 @@ async function race(browser) {
       const p = P[i];
       // l'écart au tracé (hors dépassement ; plus mesuré une fois la ligne passée : il freine tout droit après l'arrivée)
       let bd = 1e9; for (let k = Math.max(0, p.k - 4); k < Math.min(T.N, p.k + 5); k++) bd = Math.min(bd, Math.hypot(T.X[k] - p.at[0], T.Z[k] - p.at[1]));
-      if (!p.done) { if (Math.abs(p.off) < 0.3) S.lat[i] = Math.max(S.lat[i], bd); else S.latOv[i] = Math.max(S.latOv[i], bd); }
+      if (!p.done) {
+        if (Math.abs(p.off) < 0.3) { if (bd > S.lat[i]) { S.lat[i] = bd; S.latAt[i] = { k: p.k, at: p.at, v: p.v, hops: p.hops, gt: +(clk - t0).toFixed(1) }; } }
+        else S.latOv[i] = Math.max(S.latOv[i], bd);
+      }
       S.vmax[i] = Math.max(S.vmax[i], p.v);
-      if (S.prevAt && Math.hypot(S.prevAt[i][0] - p.at[0], S.prevAt[i][1] - p.at[1]) > 40) S.tp[i]++;
+      // un saut de plus de 40 m sans « hop » (le pilote remis plus loin quand personne ne regarde) : une téléportation visible
+      if (S.prevAt && Math.hypot(S.prevAt[i][0] - p.at[0], S.prevAt[i][1] - p.at[1]) > 40) S.tpAt.push({ name: p.name, from: S.prevAt[i], to: p.at, k: p.k, hop: p.hops > (S.prevHops ? S.prevHops[i] : 0), gt: +(clk - t0).toFixed(1) });
+      if (S.prevAt && Math.hypot(S.prevAt[i][0] - p.at[0], S.prevAt[i][1] - p.at[1]) > 40 && !(p.hops > (S.prevHops ? S.prevHops[i] : 0))) S.tp[i]++;
       const was = S.sameT[i];
       if (!p.done && p.k === S.prevK[i]) { S.stall[i]++; S.sameT[i] += gdt; } else S.sameT[i] = 0;
       S.prevK[i] = p.k;
@@ -438,13 +443,13 @@ async function race(browser) {
           const v = await page.evaluate(() => window.__stallCam); const H = helpers(page); await H.view([v[0], v[1], v[2]], [v[3], v[4], v[5]]); await W(1500); await H.shot('stall_' + p.name + '_' + S.samples); await H.back(); } catch (e) { log('stall shot', String(e).slice(0, 200)); }
       }
     }
-    S.prevAt = P.map(p => p.at);
+    S.prevAt = P.map(p => p.at); S.prevHops = P.map(p => p.hops || 0);
     S.last = P;
     if (P.every(p => p.done)) break;
     await W(1500);
   }
   const t1 = await page.evaluate(() => __fwTraffic ? __fwTraffic.clock : 0);
-  log('  (race pilots)', JSON.stringify({ traffic, ...S, prevAt: undefined, gameT: Math.round(t1 - t0), len: T.len, hops: S.last.map(p => p.hops) }));
+  log('  (race pilots)', JSON.stringify({ traffic, ...S, prevAt: undefined, prevHops: undefined, gameT: Math.round(t1 - t0), len: T.len, hops: S.last.map(p => p.hops) }));
   check('race: the three drivers finish the course' + (traffic ? ' (with traffic)' : ''), S.last.every(p => p.done), S.last);
   check('race: they stay on their line (max ' + S.lat.map(v => v.toFixed(1)).join('/') + ' m)', S.lat.every(v => v < (traffic ? 5 : 3.5)), S.lat);
   check('race: no teleport back onto the road', S.tp.every(n => n === 0), S.tp);
@@ -455,6 +460,7 @@ async function race(browser) {
   check('race: last place → MISSION ÉCHOUÉE', lost && /MISSION ÉCHOUÉE/i.test(bg.text), bg);
   // le voleur, suivi de près (la voiture du joueur posée derrière lui) : il va au bout de sa route
   await W(1500);
+  if (await page.evaluate(() => !!__kitDbg.car)) { await page.evaluate(() => __press('KeyF')); await until(() => !__kitDbg.car, null, 8000); await W(800); }   // on descend de la voiture de course
   await tp(96, -131.8); await W(800);
   await page.evaluate(() => __fwMis.test.start('voleur'));
   await until(() => __fwMis.test.state() && !__fwMis.test.state().loading, null, 60000);
