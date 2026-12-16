@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Monde Fusion · preview v23</title>
+  <script>
+    /* Réseau fragile (téléphone, wifi qui coupe) : le jeu télécharge environ 600 fichiers. Un fichier qui n'arrive pas
+       (coupure, serveur occupé) est redemandé jusqu'à 3 fois, de plus en plus tard, au lieu de bloquer le chargement.
+       Un fichier absent (404) n'est pas redemandé : le jeu sait quoi faire. Si le chargement échoue quand même, la page
+       se recharge une fois toute seule ; la fois suivante, un bouton « Recharger » s'affiche. */
+    (() => {
+      const F = window.fetch;
+      if (!F || window.__net) return;
+      const N = window.__net = { retries: 0, fails: 0, last: '', error: '' };
+      const ASSET = /\.(json|glb|gltf|bin|png|jpe?g|webp|ktx2?|env|dds|mp3|ogg|wav|wasm|js|txt)([?#]|$)/i;
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      window.fetch = async function (input, init) {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input && input.url;
+        const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+        let same = false;
+        try { same = new URL(url, location.href).origin === location.origin; } catch (e) {}
+        if (!url || method !== 'GET' || !same || !ASSET.test(url)) return F.call(window, input, init);
+        let last = null;
+        for (let i = 0; i < 4; i++) {
+          if (i) { N.retries++; N.last = String(url); await wait(400 * 2 ** i + Math.random() * 400); }
+          try {
+            const r = await F.call(window, input, init);
+            if (r.status >= 500 || r.status === 408 || r.status === 429) { last = new Error('HTTP ' + r.status + ' : ' + url); continue; }
+            if (!r.ok) return r;
+            const buf = await r.arrayBuffer();         // le fichier entier : une coupure pendant la lecture se rattrape aussi
+            const out = new Response(buf, { status: r.status, statusText: r.statusText, headers: r.headers });
+            try { Object.defineProperty(out, 'url', { value: r.url }); } catch (e) {}
+            return out;
+          } catch (e) { last = e; if (init && init.signal && init.signal.aborted) throw e; }
+        }
+        N.fails++;
+        throw last;
+      };
+      const KEY = 'fw-reload';
+      function watch() {
+        const t = document.getElementById('load-text');
+        if (!t) return;
+        let done = false;
+        new MutationObserver(() => {
+          if (done || !/^Erreur/.test(t.textContent || '')) return;
+          done = true; N.error = t.textContent;
+          console.warn('chargement : ' + N.error);
+          let at = 0;
+          try { at = +sessionStorage.getItem(KEY) || 0; } catch (e) {}
+          if (Date.now() - at > 120000) {
+            try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+            t.textContent = 'Un fichier n’est pas arrivé (réseau). Nouvel essai…';
+            setTimeout(() => location.reload(), 1500);
+            return;
+          }
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'reload'; b.textContent = '↻ Recharger';
+          b.addEventListener('click', () => location.reload());
+          t.after(b);
+        }).observe(t, { childList: true, characterData: true, subtree: true });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
+    })();
+  </script>
+  <script src="fusion/worlds.js"></script>
+  <script src="fusion/world.js"></script>
+  <script src="fusion/life.js"></script>
+  <script src="fusion/omega.js"></script>
+  <script src="fusion/perf.js"></script>
+  <script src="fusion/sky.js"></script>
+  <script src="fusion/fx.js"></script>
+  <script src="fusion/drive.js"></script>
+  <script src="fusion/traffic.js"></script>
+  <script src="fusion/eco.js"></script>
+  <script src="fusion/phone.js"></script>
+  <script src="fusion/missions.js"></script>
+  <script type="module" crossorigin src="./assets/index-8Lv7Xxo5.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DXSgsWWT.css">
+  <style>
+    /* fenêtre étroite (souris) : le message d'aide se centre à droite de la mini-carte au lieu de passer dessous */
+    @media (pointer: fine) and (max-width: 900px) {
+      #hint { left: calc(50% + 98px); width: max-content; max-width: calc(100vw - 236px); white-space: normal; text-align: center; }
+    }
+    /* les blessures : tout reste affiché (liste, silhouette, trajet de la balle), mais en beaucoup plus petit */
+    /* la liste devient de petites étiquettes posées à côté de la mini-carte (avant, elle remontait par-dessus) */
+    #hud #injuries { position: absolute; left: 256px; bottom: 0; flex-direction: row; flex-wrap: wrap; align-content: flex-end; gap: 2px 3px; width: 270px; max-width: calc(100vw - 290px); font-size: 9.5px; font-weight: 600; line-height: 1.2; color: #ffd6d6; text-shadow: none; }
+    #hud #injuries span { background: #000b; border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+    @media (pointer: coarse) { #hud #injuries { left: 124px; top: -128px; bottom: auto; align-content: flex-start; width: 230px; font-size: 8.5px; gap: 2px; } #hud #injuries span { padding: 0 4px; } }
+    #hud #bodyme { padding: 3px; border-radius: 6px; background: #0007; }
+    #hud #bodyme svg { width: 24px; height: 68px; }
+    #hud #xray { padding: 4px 6px; gap: 5px; border-radius: 7px; max-width: min(240px, 40vw); background: #000a; }
+    #hud #xray svg { width: 24px; height: 68px; }
+    #hud #xray ol { font-size: 9.5px; font-weight: 600; gap: 0; padding-left: 13px; line-height: 1.25; }
+    #hud #hitinfo { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; top: calc(50% + 32px); }
+    /* le chargement a échoué deux fois : un bouton pour recharger */
+    #loading .reload { margin-top: 14px; padding: 10px 22px; border: 0; border-radius: 999px; font: 600 16px system-ui, sans-serif; color: #0b1220; background: linear-gradient(90deg, #4fc3f7, #a78bfa); cursor: pointer; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <section id="loading">
+    <h1>Monde Fusion</h1>
+    <div class="bar"><div id="load-bar"></div></div>
+    <p id="load-text">Chargement…</p>
+  </section>
+
+  <div id="underwater" hidden></div>
+  <div id="hud" hidden>
+    <div id="hint"></div>
+    <div id="speed" hidden><b id="kmh">0</b> km/h<div id="nitro" hidden><span>NITRO</span><div class="tank"><div id="nitro-bar"></div></div><span>ÉTAT</span><div class="tank"><div id="state-bar"></div></div></div></div>
+    <div id="stats"></div>
+    <div id="minimap-wrap" title="Carte (M)">
+      <canvas id="minimap"></canvas>
+      <div id="gps-dist" hidden></div>
+    </div>
+    <div id="toast" hidden></div>
+    <div id="crosshair" hidden></div>
+    <div id="sight" hidden><i></i></div>
+    <div id="zoom-label" hidden></div>
+    <div id="hurt"></div>
+    <div id="status"><div class="health"><div id="health-bar"></div></div><div id="armour" hidden><span title="Gilet">🦺</span><div class="health armour"><div id="armour-bar"></div></div><span title="Casque">⛑️</span><div class="health armour"><div id="helmet-bar"></div></div></div><div id="weapon"></div><div id="injuries"></div></div>
+    <div id="hitinfo" hidden></div>
+    <div id="xray" hidden aria-label="Ce que la balle a traversé"><svg viewBox="50 12 300 848"></svg><ol></ol></div>
+    <div id="bodyme" hidden aria-label="Tes blessures"><svg viewBox="50 12 300 848"></svg></div>
+    <div id="blind-r" hidden></div><div id="blind-l" hidden></div><div id="ko-fx" hidden></div>
+    <div id="stars" hidden></div>
+    <button id="btn-help" aria-label="Aide">?</button>
+    <button id="btn-pause" aria-label="Pause">❚❚</button>
+  </div>
+
+  <section id="pause" hidden>
+    <h2>Pause</h2>
+    <button id="p-resume" class="primary">Reprendre</button>
+    <button id="p-worlds">🌍 Voyager : tous les jeux du monde</button>
+    <button id="p-char">Changer de personnage</button>
+    <h3>Réglages</h3>
+    <div class="row"><span>Qualité</span><div class="seg"><button data-q="auto" title="Le jeu règle lui-même ses effets pour rester fluide">Auto</button><button data-q="high">Haute</button><button data-q="low">Basse</button></div></div>
+    <div class="row"><span>Son</span><div class="seg"><button data-s="on">Oui</button><button data-s="off">Non</button></div></div>
+    <div class="row"><span>Bruit des tirs</span><div class="seg"><button data-shots="both">Les deux</button><button data-shots="sm">Square Mile</button><button data-shots="kit">Kit</button></div></div>
+    <div class="row"><span>Blessures du joueur</span><div class="seg"><button data-wounds="real">Réelles</button><button data-wounds="arcade">Arcade</button></div></div>
+    <div class="row"><span>Heure</span><div class="seg"><button data-tod="0">Jour</button><button data-tod="1">Soir</button><button data-tod="2">Nuit</button></div></div>
+    <div class="row"><span>Caméra</span><input id="p-sens" type="range" min="0.4" max="2" step="0.1" aria-label="Sensibilité de la caméra"></div>
+    <button id="p-help">Commandes</button>
+    <button id="p-body">Où tirer ? Le corps humain</button>
+  </section>
+
+  <section id="charsel" hidden>
+    <div class="cs-title">Choisis ton personnage</div>
+    <div class="cs-bar">
+      <button id="cs-prev" aria-label="Précédent">◀</button>
+      <b id="cs-name"></b>
+      <button id="cs-next" aria-label="Suivant">▶</button>
+    </div>
+    <button id="cs-ok">Jouer</button>
+  </section>
+
+  <section id="dressing" hidden>
+    <div class="dr-box">
+      <div class="dr-title">👕 Magasin de vêtements</div>
+      <div id="dr-rows"></div>
+      <button id="dr-ok">C'est bon</button>
+    </div>
+  </section>
+
+  <section id="wheel" hidden>
+    <div class="w-box">
+      <div class="w-head"><b id="w-title">Tes armes</b><button id="w-close" aria-label="Fermer">✕</button></div>
+      <div class="w-body">
+        <button id="w-prev" class="w-nav" aria-label="Précédent">◀</button>
+        <div id="w-grid"></div>
+        <button id="w-next" class="w-nav" aria-label="Suivant">▶</button>
+      </div>
+      <p class="w-tip">Glisse vers la gauche pour voir les autres</p>
+    </div>
+  </section>
+
+  <section id="minigame" hidden>
+    <iframe id="minigame-frame" title="Jeu" allow="autoplay; fullscreen; gamepad"></iframe>
+  </section>
+
+  <section id="bigmap" hidden>
+    <canvas id="bigmap-canvas"></canvas>
+    <div class="bm-top">
+      <span class="bm-title">Carte</span>
+      <span class="bm-tip">Touche la carte pour placer un repère</span>
+      <button id="bigmap-close" aria-label="Fermer la carte">✕</button>
+    </div>
+    <div class="bm-tools">
+      <button id="bigmap-plus" aria-label="Zoomer">+</button>
+      <button id="bigmap-minus" aria-label="Dézoomer">−</button>
+      <button id="bigmap-center" aria-label="Me retrouver">◎</button>
+    </div>
+    <button id="bigmap-clear" hidden>Supprimer le repère</button>
+  </section>
+
+  <section id="bodyhelp" hidden>
+    <h2>Où tirer ? Le corps humain</h2>
+    <p class="bh-lead">Chaque partie de l'atlas est dans le corps des personnages. La balle traverse tout ce qui est sur son chemin, dans l'ordre.</p>
+    <div class="bh-grid"><svg viewBox="50 12 300 848" aria-label="Les parties du corps"></svg><div id="bh-list"></div></div>
+    <button id="bh-close">OK</button>
+  </section>
+
+  <section id="help" hidden>
+    <h2>Commandes</h2>
+    <dl>
+      <dt>ZQSD / WASD / flèches</dt><dd>Marcher · conduire</dd>
+      <dt>Souris (clic pour la capturer)</dt><dd>Tourner la caméra</dd>
+      <dt>Maj</dt><dd>Sprinter · nitro en voiture et à moto</dd>
+      <dt>Espace</dt><dd>Sauter · frein à main</dd>
+      <dt>Clic gauche</dt><dd>Frapper · tirer</dd>
+      <dt>Clic droit</dt><dd>Viser</dd>
+      <dt>C</dt><dd>Coup de pied</dd>
+      <dt>1 2 3 / X</dt><dd>Poings, pistolet, fusil / arme suivante</dd>
+      <dt>Tab / « Arme » (garder)</dt><dd>Tes armes en grille (photos) : le jeu s'arrête, touche celle que tu veux, glisse pour voir les autres</dd>
+      <dt>Échap / P / ❚❚</dt><dd>Menu pause : personnage, qualité, son, caméra</dd>
+      <dt>R</dt><dd>Recharger · remettre la voiture sur ses roues</dd>
+      <dt>Missions de Marco 🎯</dt><dd>Comme dans un GTA, de vraies missions : Marco t'attend devant l'Atelier CHROME, à Palm Key (le M jaune sur la carte). Avance dans le cercle jaune et appuie sur F (« Aller » sur téléphone) : il te propose une mission. En bas de l'écran : l'objectif et le chrono ; le GPS et le « ! » jaune de la carte montrent où aller. 1. Le colis : un colis fragile à rapporter du fret de l'aéroport en 3 minutes, sans casse. 2. Sprint de Palm Key : une course contre trois pilotes, passe par les points bleus. 3. Le voleur : rattrape la Ferrari volée et percute-la jusqu'à ce qu'il la lâche, puis ramène-la. 4. Règlement de comptes : le gang du port, puis sème la police. 5. Le gros coup : le coffre du Crédit Palm Key. Chaque mission réussie débloque la suivante et se rejoue (la moitié de la récompense, le record de la course est gardé). Mort, arrêté ou trop tard : MISSION ÉCHOUÉE, et l'on recommence. L'appli 🎯 Missions du téléphone lance une mission où que tu sois, montre l'objectif et permet d'abandonner</dd>
+      <dt>Stade (⚽ sur la carte)</dt><dd>Entre dans le carré jaune : un match de foot commence (tu es les Rouges). Pause ⏸ puis « Retour à la ville » pour revenir</dd>
+      <dt>Un seul monde 🌍</dt><dd>Tous les jeux sont dans ce monde, chacun à sa place : la ville au centre et Londres au nord ; Port Ardent à l'ouest (pont) ; Néo Cité au sud, au bout de l'avenue ; à l'est, le pont de Palm Key puis la chaussée jusqu'à Palmera ; au nord de Palm Key, l'île des Jeux (grand stade FC 2027 et Foot Arena, stade FC27 de Roblox, Foot 4D, l'octogone de Fusion Fighters, le pavillon de l'Atlas, le parcours d'Hyperslice). Vas-y à pied, en voiture, en bateau ou en avion</dd>
+      <dt>Repères lumineux</dt><dd>Chaque jeu d'origine a son repère lumineux dans le monde : monte dessus puis F / « Aller » pour y jouer. Dans le jeu, le bouton globe te ramène dans le monde, là où tu étais</dd>
+      <dt>Habitants des jeux 🚶</dt><dd>Chaque quartier a les personnages de son jeu : passants et chiens à Palmera, à Port Ardent et sur l'île, gens de Néo Cité, équipes de foot qui s'échauffent sur les terrains (avec les célébrations de FC27), deux combattants dans l'octogone. Frappe-les ou renverse-les : ils tombent, se relèvent et s'enfuient ; un coup de feu les fait fuir. Le ballon de chaque terrain se frappe (clic ou C)</dd>
+      <dt>Passants 👥</dt><dd>Comme dans la vie réelle, il y a du monde partout où tu vas : des passants marchent sur les trottoirs et les places de tous les quartiers. Moins de monde la nuit et sous la pluie, personne dans la Base Omega. Ils s'arrêtent pour ne pas te foncer dedans, tombent si tu les frappes ou les renverses, et s'enfuient au moindre coup de feu</dd>
+      <dt>Matchs de foot ⚽</dt><dd>Sur les terrains FC 2027, Foot 4D et Roblox FC27, va au rond central et appuie sur F (« Aller » sur téléphone) : le match commence. Tu joues avec les X Bot contre l'Équipe 38, vers le but des x croissants. C : tirer (le tir part vers le but quand tu lui fais face) · clic : passe au coéquipier devant toi (sur téléphone : boutons Pied et Tir) · cours avec le ballon pour dribbler. Buts, touches, corners, six mètres, gardiens qui plongent, chrono et tableau des scores. Monter dans un véhicule ou quitter le terrain arrête le match</dd>
+      <dt>Combat dans l'octogone 🥊</dt><dd>Au milieu de l'octogone de Fusion Fighters, appuie sur F : le ninja du jeu vient se battre contre toi, l'autre combattant arbitre. Mets le ninja KO !</dd>
+      <dt>O / bouton 📱 Téléphone</dt><dd>Comme dans la vraie vie, tu as un téléphone (Échap ou O pour le ranger). 🗺️ Plans : les lieux les plus proches (essence, distributeur, banque, café, pharmacie, garage, hôtel, auto-école…), un appui trace l'itinéraire GPS. 🚕 Taxi : un taxi t'emmène au repère GPS, à un lieu ou au rendez-vous d'un copain ; prix au compteur (4 $ de prise en charge + 1,75 $ le km, 2,30 $ la nuit, 8 $ minimum), payé à l'arrivée, et le temps passe pendant le trajet. Pratique quand le permis est invalidé. 🛠️ Dépannage : panne d'essence ou voiture abîmée ? Le dépanneur arrive en quelques secondes et arrange la voiture sur place (reste près d'elle). 💬 Messages : avis de contravention des radars, alertes météo, et les copains (Léa, Sam, Noah, Inès) qui te proposent des sorties, avec « Y aller » ou « Taxi ». 🏦 Banque : liquide, compte et dernières opérations. 📰 Échos : le fil d'actualité de la ville, qui réagit à ce que tu fais. 📷 Photo : l'écran de jeu disparaît, tu cadres et tu prends la photo (bouton blanc ou Entrée) ; 🖼️ Galerie : enregistrer la photo, la publier sur Échos (les « j'aime » arrivent) ou la supprimer. 🌦️ Météo : température, prochaines heures, lever et coucher du soleil. 🪪 Papiers : ton permis à points, tes cartes grises (📍 pour retrouver un véhicule) et la police.</dd>
+      <dt>Ton appartement 🏠</dt><dd>La Résidence Les Palmiers, sur la grande route de l'ouest (📱 Plans → 🏠 Logement). À l'interphone, devant la porte : louer le loft (110 $ par jour, prélevés à minuit sur ton compte, plus 220 $ de dépôt de garantie rendu à la fin du bail), l'acheter (385 000 $, plus jamais de loyer, revente à 90 % du prix) ou le visiter gratuitement. Quand il est à toi, la porte s'ouvre toute seule devant toi. Dedans : 🛏️ le lit (dormir jusqu'à 7 h gratuitement, santé au maximum, partie sauvegardée, ou une sieste), 🧊 le frigo (un repas = +25 santé ; les épiceries vendent des courses pour ton frigo), 💻 l'ordinateur (courses livrées, banque, permis), 🔐 le coffre-fort (ton liquide et ton butin à l'abri : la police ne peut pas le saisir), 👔 le dressing (changer de tenue ou de personnage), 📺 la télé (les nouvelles de la ville, un film, le match), 🚿 la douche, et 🅿️ ta place de parking : tes voitures y sont amenées gratuitement. Attention : trois loyers impayés et le bail est résilié.</dd>
+      <dt>Manger et dormir 🍔 ⚡</dt><dd>Comme en vrai, il faut manger et dormir. Les deux petites jauges à côté de la mini-carte montrent la faim 🍔 (pleine = rassasié) et la forme ⚡ (pleine = en pleine forme) ; elles baissent au fil des heures de jeu. Pour manger : cafés, diner, épiceries, boutiques des stations-service, ton frigo, l'hôtel, et les distributeurs automatiques de la rue (devant l'hôpital, la clinique, l'auto-école, une station-service, à la station de taxis, à la marina, à l'aéroclub, à l'héliport ; l'appli Plans du téléphone 📱 les trouve, rubrique 🥤 Boissons, snacks). Chaque plat dit ce qu'il apporte (🍔 +35, ⚡ +15…). Pour la forme : un café, une boisson énergisante, une sieste, une nuit chez toi ou à l'hôtel. Le ventre vide, ta santé baisse jusqu'à 40 et ne remonte plus ; à bout de forces, tes paupières tombent un instant. Dans les distributeurs à spirales, un paquet reste parfois coincé : secoue la machine 👊</dd>
+      <dt>Bus 🚌</dt><dd>La ligne 1 PALM BUS relie l'Aéroport à Néo Cité par l'avenue (12 arrêts, deux bus). À l'arrêt, le panneau (F) donne les prochains passages et vend le pass journée (5 $, bus à volonté jusqu'à minuit). Quand le bus est là, portes ouvertes : F près d'une porte pour monter (ticket 2 $). Dans le bus : F pour demander l'arrêt ; tu descends quand les portes s'ouvrent. Au terminus, tout le monde descend. L'appli Plans du téléphone 📱 trouve l'arrêt le plus proche (🚏 Arrêts de bus).</dd>
+      <dt>J / bouton globe 🌍 en haut à droite</dt><dd>Voyager : la liste de tous les jeux et de tous les lieux, touche-en un pour y aller tout de suite (aussi dans Pause → Voyager)</dd>
+      <dt>Couleurs et ciel ☁️</dt><dd>Les vraies couleurs, comme dans la vie réelle : ciel bleu le jour avec de vrais nuages qui avancent avec le vent (quelques cumulus par beau temps, plus nombreux et gris quand le temps se gâte, ciel tout couvert sous la pluie), nuages dorés au coucher du soleil, nuit bleu sombre avec la lueur de la ville à l'horizon, les étoiles et la lune. Pause → Couleurs → « Tout en vert » pour tout passer en vert, « Vie réelle » pour revenir</dd>
+      <dt>Qualité « Auto » ⚙️</dt><dd>Pause → Qualité. « Auto » (conseillé) règle les effets tout seul pour que le jeu reste fluide : quand ça rame, il baisse d'abord l'occlusion ambiante, l'anticrénelage, le flou lumineux et les ombres, puis la définition, et il les remonte dès que ça va mieux. L'image n'est jamais calculée plus petite que l'écran (elle serait floue) : sur un téléphone ou un écran très fin, elle est même calculée plus finement, et un léger filtre de netteté et le filtrage des textures vues de biais gardent les routes, les façades et les panneaux nets jusqu'au loin. « Haute » garde tout au maximum, « Basse » coupe les effets lourds. Le compteur en haut à gauche montre le niveau choisi. Les personnages lointains bougent plus simplement et ceux que tu ne vois pas ne sont pas dessinés : tout reste dans le monde</dd>
+      <dt>Base Omega 🪖</dt><dd>Au sud de l'île des Jeux, juste après le pont (Voyager → Base Omega) : un stand de tir, un QG, une caserne, des tours de garde, un héliport et une zone de guerre. Les jeux d'origine Stand de tir Omega et Guerre Omega ont leurs repères devant la base</dd>
+      <dt>Stand de tir Omega 🎯</dt><dd>Au fond de l'abri, repère jaune du râtelier : F donne une arme (Glock, fusil d'assaut, M16, sniper, fusil à pompe ; encore F pour la suivante). Six couloirs : cible à zones à 10 m, silhouette à 15 m, plaques d'acier qui tombent et mannequin à 25 m, gong à 50 m, silhouette d'acier à 100 m. Trous dans le papier, « ding » sur l'acier, score sur l'écran de chaque table, record gardé</dd>
+      <dt>Bataille Omega ⚔️</dt><dd>Devant la porte de la zone de guerre, repère jaune : F lance la bataille. Niveau 1 : 2 soldats de ton escouade contre 3 ennemis, puis un de plus de chaque côté à chaque niveau, en vrais personnages qui avancent, visent et tirent. M16, gilet et casque fournis. Abats tous les ennemis pour passer au niveau suivant (gardé)</dd>
+      <dt>N / Pause → Heure 🕐</dt><dd>Le temps passe comme dans la vraie vie : 24 h en 48 minutes, le soleil se lève à l'est et se couche à l'ouest, crépuscule, nuit, lampadaires. N avance l'heure (matin, midi, soir, nuit). Pause : Jour / Soir / Nuit, « Le temps passe » Oui / Non, et la météo (Auto, Soleil, Nuages, Pluie). L'heure est en haut à droite</dd>
+      <dt>Garage</dt><dd>Entre dans le garage (G sur la carte) et arrête-toi : la voiture est réparée (de 150 à 2 500 $ selon les dégâts)</dd>
+      <dt>Conduite réaliste 🏎️</dt><dd>Chaque véhicule a son vrai moteur : puissance, couple, boîte de vitesses (le rapport et le compte-tours sont sous le compteur) et sa vraie vitesse max : Citadine 170 km/h, Compacte 216, Police 240, Ferrari 340, Superbike 400, Hypersport 299, Vespa 125, vélo 43, trottinette 30. Freinage réel (35 à 45 m de 100 à 0), moins d'adhérence sous la pluie, ESP sur les voitures modernes, Espace (frein à main) pour déraper : traces de pneus et fumée</dd>
+      <dt>Motos 🏍️</dt><dd>Elles se penchent vraiment dans les virages et les grosses lèvent la roue avant au départ. Freiner fort en pleine inclinaison ou percuter quelque chose : la moto tombe et tu es éjecté</dd>
+      <dt>Accidents 💥</dt><dd>La tôle se froisse vers l'intérieur selon la violence du choc, les roues se faussent (la voiture tire d'un côté), le moteur touché tousse et perd de la puissance, les phares et les vitres cassent. Le garage répare tout</dd>
+      <dt>Circulation 🚗</dt><dd>Des voitures roulent à droite dans la ville et sur les ponts (50 km/h en ville, 80 sur les ponts), gardent leurs distances, s'arrêtent au feu rouge et pour les passants, laissent passer en face avant de tourner à gauche, contournent une voiture mal garée et font demi-tour au bout des routes sans issue. Elles klaxonnent si tu bloques la route. F à côté d'une voiture : tu la prends</dd>
+      <dt>Rues 🚦</dt><dd>Feux tricolores au grand carrefour, passages piétons, lignes blanches, voitures garées le long du trottoir. Nouvelle rue avec trottoirs entre l'avenue et le pont de Palm Key</dd>
+      <dt>F (bouton Monter / Sortir)</dt><dd>Monter dans un véhicule ou en sortir, même en roulant (ça fait mal si ça va vite)</dd>
+      <dt>Hélicoptère</dt><dd>Espace monter, Maj descendre, ZQSD avancer et tourner</dd>
+      <dt>Molette</dt><dd>Zoom caméra</dd>
+      <dt>V / « 🎯 Viser »</dt><dd>Avec une arme à feu : viser à la première personne (petit carré au milieu). Encore une fois pour revenir. En visant : molette de la souris, touche E ou bouton « 🔍 » pour zoomer (x2, x4, x8)</dd>
+      <dt>Avion (aéroport ✈ au nord-ouest)</dt><dd>Z/W ou avancer : plus de gaz ; S : moins de gaz puis frein. Vers 150 km/h, Espace / « Monter » lève le nez et il décolle ; Maj / « Desc. » baisse le nez ; Q/D : virer. Lâche tout : il revient à plat. R : le remettre en état après un crash</dd>
+      <dt>G / « 🛡️ Garde »</dt><dd>À mains nues : garder appuyé lève les poings devant le visage, les coups de face sont parés : tu prends environ 3 fois moins, un peu moins sur le côté, rien de paré dans le dos</dd>
+      <dt>T / « 🧱 Couvert »</dt><dd>Près d'une voiture ou d'un mur : tu t'accroupis derrière, les balles le touchent au lieu de toi. Vise pour te relever et tirer, recule pour sortir</dd>
+      <dt>🦺 Gilet et casque</dt><dd>À l'armurerie, sur les tapis bleus. Le gilet arrête les balles de pistolet sur le torse, le casque sur le crâne (pas sur le visage). On a quand même mal, ils s'usent, et on les perd quand on meurt. Les fusils passent à travers un gilet abîmé. Gilet 1 200 $, casque 450 $ (moins cher s'il est juste abîmé)</dd>
+      <dt>🔇 Silencieux</dt><dd>À l'armurerie (tapis bleu près de l'entrée) : avec un pistolet, un fusil ou une mitraillette en main, F pour visser ou enlever le silencieux. Le tir fait « pfft » : seuls les gens tout près l'entendent. 750 $ par arme, payé une seule fois</dd>
+      <dt>🦈 Requins</dt><dd>Au large, en eau profonde, des requins tournent autour des nageurs puis attaquent. Sors de l'eau, monte dans un bateau, ou tire-leur dessus</dd>
+      <dt>👕 Vêtements</dt><dd>Magasin au nord de la maison : monte sur le tapis rose. Couleur du haut, du pantalon, des chaussures, casquette, chapeau, lunettes. Chaque personnage garde ses habits</dd>
+      <dt>Salle de boxe 🥊</dt><dd>À l'ouest de la piscine : mets-toi sur le carré rouge devant le ring, « Aller » : combat aux poings contre le ninja. Mets-le KO !</dd>
+      <dt>Police ⭐</dt><dd>Frapper ou tirer sur quelqu'un donne des étoiles. 1 étoile : la police vient t'arrêter (reste près d'eux = commissariat). 2 étoiles : elle tire. Éloigne-toi de la police assez longtemps pour perdre les étoiles. Arrêté : amende de 500 $ par étoile, et le butin d'un braquage est saisi</dd>
+      <dt>Argent 💵</dt><dd>En haut à droite : ton liquide (en vert) et ton compte en banque (🏦). Tout se paie, comme dans la vraie vie : armes, munitions, gilet, casque, silencieux, réparations, cafés, courses, soins et amendes. On paie d'abord en liquide, puis avec la carte. Au départ : 5 000 $ en liquide et 25 000 $ à la banque</dd>
+      <dt>Banques 🏦</dt><dd>Quatre banques (🏦 sur la carte) : la Banque Centrale sur l'avenue, au nord (un coffre de 250 millions de dollars), la Banque Atlas en face, le Crédit Palm Key dans la rue de Palm Key et la Banque de l'Ouest sur la grande route de l'ouest (beaucoup moins riches). Au guichet : retire ou dépose la somme que tu veux. Distributeurs 24h/24 devant les banques, dans les épiceries et dans la rue (3 000 $ au plus par retrait)</dd>
+      <dt>Braquages 💰</dt><dd>Arme en main : au guichet d'une banque ou à la caisse d'un café ou d'une épicerie (« Braquer »), ou au coffre-fort, derrière les guichets. Le coffre se perce en 10 secondes (l'alarme sonne, la police arrive), puis tu choisis combien prendre et tu remplis le sac dans la salle forte : plus tu prends, plus c'est long et plus il y a d'étoiles. Sème la police : le butin devient ton liquide. Arrêté ou mort, tu le perds. Les coffres et les caisses se remplissent avec le temps</dd>
+      <dt>Cafés ☕ et épiceries 🛒</dt><dd>Cinq cafés et quatre épiceries (sur la carte). Au comptoir ou à la caisse, F : boissons, viennoiseries, sandwichs, plats, bandages et trousses de secours. Manger et boire rend de la santé</dd>
+      <dt>Livreur 📦</dt><dd>Un vrai travail pour gagner de l'argent honnêtement : au comptoir d'un café ou à la caisse d'une épicerie, F puis « Travailler : livrer une commande ». Le GPS montre la route (à pied, en voiture ou à moto) et le temps restant s'affiche sous ton argent. Payé à l'arrivée selon la distance, avec un pourboire si tu es rapide ; trop tard, le client annule</dd>
+      <dt>Armureries 🔫</dt><dd>L'armurerie de la ville (à côté du stand de tir) et trois autres : au nord de l'avenue, sur la grande route de l'ouest et dans la rue de Palm Key. Armes, munitions, gilet, casque et silencieux se paient, à des prix proches des vrais (Glock 550 $, fusil d'assaut 3 800 $, sniper 9 500 $…). Le prix est écrit sur chaque arme</dd>
+      <dt>Hôpital 🏥</dt><dd>L'Hôpital Central (au nord de l'avenue, avec les urgences et un héliport sur le toit) et la Clinique de l'Ouest : à l'accueil, soins payants (santé, fractures, brûlures, saignements). Si tu meurs, tu te réveilles à l'hôpital le plus proche, avec une facture de 2 500 $</dd>
+      <dt>Pharmacies 💊</dt><dd>Deux pharmacies (croix verte, 💊 sur la carte) : sur l'avenue, au nord, et sur la grande route de l'ouest. Au comptoir, F : paracétamol, ibuprofène, pansements, crème pour les brûlures, attelle, trousse complète… moins cher que l'hôpital pour les petits bobos</dd>
+      <dt>Hôtel 🛏️</dt><dd>Le Grand Hôtel, sur la grande route de l'ouest. À la réception : une chambre (139 $) ou une suite (690 $) pour dormir jusqu'à 7 h du matin et récupérer (la suite soigne tout), petit-déjeuner et café. Impossible de dormir avec la police aux trousses</dd>
+      <dt>Véhicules 🔑</dt><dd>Les voitures et motos du showroom, les bateaux de la marina, les avions de l'aéroclub et l'hélicoptère de l'héliport sont à vendre, à des prix proches des vrais (le prix s'affiche quand tu t'approches). Achète-les au bureau du vendeur (F). Monter dans un véhicule qui n'est pas à toi, c'est un vol : la police arrive. Les véhicules de la police et de l'armée ne sont pas à vendre. Touche K ou bouton 🔑 : tes véhicules (te le faire livrer près de toi pour 150 $, GPS, assurance si elle est détruite, revente à moitié prix)</dd>
+      <dt>Stations-service ⛽</dt><dd>Les voitures et les motos ont un vrai réservoir (35 L pour la citadine, 86 L pour la Ferrari, 8,5 L pour la Vespa…) et consomment selon la puissance demandée au moteur : pied au plancher, la jauge (sous le compteur) baisse vite. Trois stations ÉNERGIA (⛽ sur la carte) : au nord de l'avenue, sur la grande route de l'ouest et dans la rue de Palm Key. Gare-toi le long d'une pompe, descends et appuie sur F : le plein ou quelques litres, au prix affiché (SP95 1,89 $/L, SP98 1,99 $/L, gazole 1,79 $/L). En panne sèche, le moteur se coupe : achète un bidon de 10 L à la boutique, puis F près du véhicule pour le verser (attention au carburant : essence ou gazole), ou, pour tes véhicules, le dépannage (touche K)</dd>
+      <dt>Atelier CHROME 🔧</dt><dd>Dans la rue de Palm Key, à côté de la supérette (🔧 sur la carte). Entre avec un de tes véhicules par une des deux grandes portes et arrête-toi : le chef d'atelier te propose la peinture (14 teintes métallisées), le moteur (3 niveaux : +10, +20, +30 % de puissance), les freins, les pneus, une boîte à passages rapides et la réparation. Le prix dépend de la valeur du véhicule. À pied, parle-lui au comptoir. Ce que tu installes reste sur le véhicule (même après l'assurance) ; « Tout remettre d'origine » enlève tout.</dd>
+      <dt>Taxi 🚕</dt><dd>Un autre vrai métier : la station de taxis de l'avenue (🚕 sur la carte), sur le trottoir ouest. Monte dans un des deux taxis jaunes de la file : tu prends le service (la compagnie garde 30 % des courses et paie l'essence : à la pompe, c'est sa carte ; en panne sèche, touche K, elle t'apporte 10 L). Le lumineux TAXI du toit reste allumé tant que tu es libre et s'éteint quand un client monte. Le central t'envoie une course (même jusqu'à l'aéroport, devant la tour de contrôle) : un client attend au bord du trottoir (GPS). Arrête-toi tout près de lui : il marche jusqu'à la portière arrière et monte. Le compteur tourne (40 $ de prise en charge + 600 $ le km, +25 % la nuit). Conduis en douceur : les chocs, les freinages brusques, les excès de vitesse et les feux rouges font baisser la note (étoiles) et le pourboire (+20 % à 5 ★, +10 % à 4 ★). Renverser quelqu'un ou avoir la police aux trousses : le client descend sans payer. À l'arrivée, arrête-toi le long du trottoir : il paie et s'en va à pied. Avec ta voiture (4 portes : citadine, compacte, berline, camionnette…) : touche K, « Courses VTC » (la plateforme garde 20 %) ; avec ton propre taxi (concession, 32 000 $) : aucune commission. K ou la borne de la station pour finir le service</dd>
+      <dt>Radars 📸 et permis à points 🪪</dt><dd>Comme en France : des radars automatiques (📸 sur la carte) sur l'avenue, au sud et au nord, et sur les ponts de Palm Key et de Port Ardent, annoncés par un panneau « Contrôle radar ». Ils flashent dans les deux sens. La limite est de 50 km/h en ville et de 80 km/h sur les ponts ; elle s'affiche au compteur, avec 📸 quand un radar approche. On retire 5 km/h à ta vitesse (5 % au-dessus de 100). Moins de 20 km/h de trop : 135 $ et 1 point (68 $ quand la limite dépasse 50) ; 20 à 29 : 2 points ; 30 à 39 : 3 ; 40 à 49 : 4 ; 50 et plus : 1 500 $, 6 points et la police. Au grand carrefour, griller le feu rouge coûte 135 $ et 4 points. Ton permis a 12 points (touche K pour les voir) ; une journée sans infraction en rend un. À l'Auto-école de l'Avenue (🚦, au sud du grand carrefour), un stage rend 4 points (250 $, un par jour). À 0 point, le permis est invalidé : il faut le repasser (1 200 $, permis probatoire de 6 points), et un flash sans permis fait venir la police. Vélos, BMX et trottinettes ne sont pas flashés.</dd>
+      <dt>Police 👮 et armée 🪖</dt><dd>Des policiers gardent le commissariat, des militaires le portail, le QG et la caserne de la Base Omega. L'armée prête ses armes au stand de tir et pendant la bataille : elles sont rendues quand tu quittes la base. Primes : bataille Omega gagnée (1 500 $ par niveau), match de foot gagné (2 000 $ et plus)</dd>
+      <dt>Stand de tir</dt><dd>Dans l'armurerie, carré orange à droite : « Aller ». Vise les cibles (🎯 Viser + zoom) : elles cassent et reviennent, tu gagnes des points</dd>
+      <dt>Piscine 🏊</dt><dd>Au nord-ouest (sur la carte) : monte l'escalier, saute dans l'eau, Sprint pour nager plus vite, Espace / « Saut » contre le bord pour sortir</dd>
+      <dt>Dans l'eau</dt><dd>Sur place : il fait du sur-place la tête hors de l'eau. Contre le ponton : Espace / « Saut » pour sortir de l'eau</dd>
+      <dt>Sous-marin (bout du ponton)</dt><dd>Maj / « Plonger » descend, Espace / « Monter » remonte ; va loin à l'est, la mer est profonde (épave 💰 sur la carte)</dd>
+      <dt>Blessures</dt><dd>Les balles traversent le vrai corps (l'atlas : os, organes, vaisseaux, nerfs, muscles, ligaments, sens). Cerveau, cervelet, tronc cérébral, cœur, moelle du cou = mort sur le coup ; carotide, aorte, artère fémorale = hémorragie massive ; poumon = souffle court ; œil = aveugle de ce côté ; oreille = sourd ; nerf du bras ou main = lâche l'arme ; os de la jambe = boite ; colonne = jambes paralysées ; coup sur la tête = assommé. Une radiographie montre ce que ta balle a traversé ; tes propres blessures s'affichent en petit : la silhouette en bas à gauche et de petites étiquettes à côté de la mini-carte (rien ne la recouvre). Menu pause : « Où tirer ? Le corps humain »</dd>
+      <dt>Katana, batte, couteau</dt><dd>Clic / « Coup » : un vrai coup d'épée ou de batte (plusieurs clics : coups dans un sens puis dans l'autre)</dd>
+      <dt>M / toucher la mini-carte</dt><dd>Grande carte : touche un endroit pour poser un repère, le GPS trace la route</dd>
+    </dl>
+    <p>Sur téléphone : joystick à gauche, glisser à droite pour tourner la caméra.</p>
+    <button id="btn-close-help">OK</button>
+  </section>
+
+  <div id="touch">
+    <div class="stick"><div class="knob"></div></div>
+    <div class="actions">
+      <button data-key="Mouse0">Tir</button>
+      <button data-key="KeyC">Pied</button>
+      <button data-key="KeyX">Arme</button>
+      <button data-key="Space">Saut</button>
+      <button data-key="ShiftLeft">Sprint</button>
+      <button data-key="KeyF">Monter</button>
+    </div>
+    <button class="aim-btn" data-key="KeyV">🎯 Viser</button>
+    <button class="zoom-btn">🔍 x1</button>
+    <button class="guard-btn" data-key="KeyG">🛡️ Garde</button>
+    <button class="cover-btn" data-key="KeyT">🧱 Couvert</button>
+  </div>
+
+</body>
+</html>
