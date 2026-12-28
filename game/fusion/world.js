@@ -40,6 +40,7 @@
   const SEA0 = [100, -450, 1000, 450];              // la mer d'origine de la ville
   const BOUNDS = [-1780, -1100, 2330, 1440];        // tout le monde
   const ISLAND = [470, 40, 1040, 410];              // île des Jeux
+  const DOME = [580, 470, 960, 1030];               // île du Dôme (le Dôme Scarabolide, fusion/scarab.js), au nord de l'île des Jeux
   const SAND = 14;                                  // plage autour de l'île
   const ROBLOX = [920, 320];                        // centre du stade Roblox FC27
   const ATLAS = [775, 121];                         // centre du pavillon de l'Atlas
@@ -48,6 +49,7 @@
     { name: 'Pont de Palm Key', axis: 'x', a: 100, b: 440, c: -143.5, w: 14, openN: 107 },   // openN : pas de parapet nord avant x = 107 (entrée de l'Atelier CHROME, sur la terre ferme)
     { name: 'Pont de Port Ardent', axis: 'x', a: -662, b: -298, c: 0, w: 14 },
     { name: "Pont de l'île des Jeux", axis: 'z', a: -42, b: 46, c: 600, w: 12 },
+    { name: 'Pont du Dôme', axis: 'z', a: 404, b: 476, c: 805, w: 14 },   // de l'île des Jeux à l'île du Dôme
   ];
   // les mondes 3D exportés : position dans la carte (le chargeur glTF retourne l'axe x : x monde = at.x - x)
   const PACKS = [
@@ -77,7 +79,7 @@
 
   /* ---------------------------------------------------------------- l'eau -------------------- */
   function isLand(x, z) {
-    if (inR(ISLAND, x, z, SAND)) return true;
+    if (inR(ISLAND, x, z, SAND) || inR(DOME, x, z, SAND)) return true;
     for (const id in masks) {
       const m = masks[id];
       if (!inR(m.rect, x, z)) continue;
@@ -94,6 +96,7 @@
   }
   function placeAt(x, z) {
     if (inR(ISLAND, x, z, SAND)) return '🎮 Île des Jeux';
+    if (inR(DOME, x, z, SAND)) return '🪲 Île du Dôme';
     if (inR(CITY, x, z)) return '🏙️ La ville';
     if (inR(LONDON, x, z)) return '🏛️ Square Mile';
     for (const p of PACKS) if (p.mask && landOf(p.id, x, z)) return p.emoji + ' ' + p.name;
@@ -249,18 +252,28 @@
       [x0 + 10, 174, x1 - 10, 186],        // l'allée est-ouest
       [924, 186, 936, 246],                // vers le stade Roblox
       [924, 100, 936, 174], [694, 108, 706, 174], [769, 100, 781, 174],
+      [798, 186, 812, z1 + SAND],          // vers le pont du Dôme (entre le grand stade et le stade Roblox)
     ];
     for (const r of paths) {
       box('fwPath', r[0], 0, r[1], r[2], 0.015, r[3], road, { tile: 8, physics: false, shadow: false });
       B.ar.roads.push(r);
     }
     B.ar.lanes.push([600, z0 - SAND, 600, 180], [x0 + 10, 180, x1 - 10, 180]);
+    // la route du Dôme : de l'allée est-ouest, par le pont, jusqu'au parvis du Dôme (cul-de-sac : les voitures y font demi-tour)
+    B.ar.lanes.push([805, 180, 805, 540]);
     // l'arche d'entrée, au-dessus du chemin qui vient du pont
     sign('fwTitle', 'ÎLE DES JEUX', 18, 3.4, 600, 8.6, 34, '#0b2e17', '#b9f6ca', false);
     const post = color('post', '#1b3b2a', 0.4);
     box('fwTitlePost', 589.6, 0, 33.4, 590.8, 10.4, 34.6, post, { shadow: false });
     box('fwTitlePost', 609.2, 0, 33.4, 610.4, 10.4, 34.6, post, { shadow: false });
     box('fwTitleBeam', 589.6, 10.4, 33.4, 610.4, 11, 34.6, post, { physics: false, shadow: false });
+  }
+
+  // l'île du Dôme : la plage et l'herbe ; le Dôme, son parvis, son parking et ses supporters sont dans fusion/scarab.js
+  function buildDomeIsland() {
+    const [x0, z0, x1, z1] = DOME;
+    box('fwDomeSand', x0 - SAND, -3.2, z0 - SAND, x1 + SAND, -0.12, z1 + SAND, B.hi('sand', '#d9c59b', 0.95), { shadow: false, friction: 0.9 });
+    box('fwDomeIsland', x0, -3, z0, x1, 0, z1, B.Gx('grass', 'grass.jpg', { rough: 1 }), { tile: 6, shadow: false, friction: 0.9 });
   }
 
   /* ---------------------------------------------------------------- stade Roblox FC27 -------- */
@@ -693,6 +706,8 @@
     c.setTransform(VH, 0, 0, -VH, -b[0] * VH, b[3] * VH);
     c.fillStyle = '#a8976c'; c.fillRect(ISLAND[0] - SAND, ISLAND[1] - SAND, ISLAND[2] - ISLAND[0] + 2 * SAND, ISLAND[3] - ISLAND[1] + 2 * SAND);
     c.fillStyle = '#33402f'; c.fillRect(ISLAND[0], ISLAND[1], ISLAND[2] - ISLAND[0], ISLAND[3] - ISLAND[1]);
+    c.fillStyle = '#a8976c'; c.fillRect(DOME[0] - SAND, DOME[1] - SAND, DOME[2] - DOME[0] + 2 * SAND, DOME[3] - DOME[1] + 2 * SAND);
+    c.fillStyle = '#33402f'; c.fillRect(DOME[0], DOME[1], DOME[2] - DOME[0], DOME[3] - DOME[1]);
     c.fillStyle = '#8a8f96';
     for (const br of BRIDGES) {
       const a = Math.min(br.a, br.b), bb = Math.max(br.a, br.b);
@@ -700,6 +715,8 @@
     }
     c.fillRect(-7.5, -378, 15, 79);
     c.fillRect(594, ISLAND[1] - SAND, 12, 200 - ISLAND[1] + SAND); c.fillRect(ISLAND[0] + 10, 174, ISLAND[2] - ISLAND[0] - 20, 12);
+    c.fillRect(798, 186, 14, ISLAND[3] + SAND - 186);
+    if (window.__fwScarab && window.__fwScarab.drawMap) { try { window.__fwScarab.drawMap(c); } catch (e) {} }
     // stade Roblox et pavillon de l'Atlas
     c.fillStyle = '#2e6e34'; c.fillRect(ROBLOX[0] - 87.5, ROBLOX[1] - 69, 175, 138);
     c.fillStyle = '#409640'; c.fillRect(ROBLOX[0] - 56.5, ROBLOX[1] - 38, 113, 76);
@@ -749,6 +766,9 @@
     if (G.miniGameOpen && G.miniGameOpen()) G.closeMiniGame();
     const EB = window.__fwEco;
     if (EB && EB.busRiding) { try { EB.busLeave(); } catch (e) {} await sleep(300); }
+    // en plein match au Dôme : on quitte le match (et la voiture du Dôme) avant de partir
+    const SC = window.__fwScarab;
+    if (SC && SC.busy) { try { SC.quit('travel'); } catch (e) {} await sleep(300); }
     if (G.driving) {
       try { G.exitCar(); } catch (e) {}
       await sleep(300);
@@ -917,7 +937,7 @@
   });
 
   /* ---------------------------------------------------------------- branchement à la ville --- */
-  let lastSched = 0, gbDone = null, welcome = '', lifeErr = 0, omegaErr = 0, ecoErr = 0, misErr = 0;
+  let lastSched = 0, gbDone = null, welcome = '', lifeErr = 0, omegaErr = 0, ecoErr = 0, misErr = 0, scErr = 0;
   window.__fwWater = water;
   window.__fw = {
     async build(kit) {
@@ -928,6 +948,7 @@
       step('ocean', buildOcean);
       step('bridges', buildBridges);
       step('island', buildIsland);
+      step('dome-island', buildDomeIsland);
       step('roblox', buildRoblox);
       step('atlas', buildAtlas);
       // Base Omega : stand de tir, base militaire, zone de guerre, et le temps qui passe (jour, nuit, météo)
@@ -936,6 +957,8 @@
       if (window.__fwEco) step('eco', () => window.__fwEco.init(B));
       // les missions de Marco (fusion/missions.js) : le cercle jaune devant l'Atelier CHROME
       if (window.__fwMis) step('missions', () => window.__fwMis.init(B));
+      // le Dôme Scarabolide (fusion/scarab.js) : la vraie physique de Scarabolide, des matchs contre des bots
+      if (window.__fwScarab) step('scarab', () => window.__fwScarab.init(B));
       step('markers', buildMarkers);
       PACKS.filter(p => p.mask).forEach(loadMask);
       loadMapImages();
@@ -989,6 +1012,9 @@
       if (window.__fwMis && !trip) {
         try { window.__fwMis.update(pos, hud, dt); } catch (e) { if (misErr++ < 5) console.warn('fusion: missions', e); }
       }
+      if (window.__fwScarab && !trip) {
+        try { window.__fwScarab.update(pos, hud, dt); } catch (e) { if (scErr++ < 5) console.warn('fusion: scarab', e); }
+      }
       // bienvenue en arrivant dans un autre monde (une fois par changement de lieu)
       const where = placeAt(x, z);
       if (where && where !== welcome && !trip) {
@@ -1002,9 +1028,14 @@
       // assis dans un bus : F sert au bus (demander l'arrêt, descendre), pas aux repères qu'on longe
       const EB = window.__fwEco;
       if (EB && EB.busRiding) return EB.spotAt ? EB.spotAt(x, z) : null;
+      // en plein match au Dôme : pas de repère (F ne sert à rien d'autre)
+      const SC = window.__fwScarab;
+      if (SC && SC.busy) return null;
       for (const m of markers) if (Math.abs(x - m.x) < 1.7 && Math.abs(z - m.z) < 1.7) return m;
       const MI = window.__fwMis, mi = MI && MI.spotAt ? MI.spotAt(x, z) : null;
       if (mi) return mi;
+      const sc = SC && SC.spotAt ? SC.spotAt(x, z) : null;
+      if (sc) return sc;
       const E = window.__fwEco, es = E && E.spotAt ? E.spotAt(x, z) : null;
       if (es) return es;
       const O = window.__fwOmega, os = O && O.spotAt ? O.spotAt(x, z) : null;
@@ -1012,7 +1043,7 @@
       const L = window.__fwLife;
       return L && L.spotAt ? L.spotAt(x, z) : null;
     },
-    isLabel(l) { return !!l && (markers.some(m => m.label === l) || !!(window.__fwLife && window.__fwLife.isSpot && window.__fwLife.isSpot(l)) || !!(window.__fwOmega && window.__fwOmega.isSpot && window.__fwOmega.isSpot(l)) || !!(window.__fwEco && window.__fwEco.isSpot && window.__fwEco.isSpot(l)) || !!(window.__fwMis && window.__fwMis.isSpot && window.__fwMis.isSpot(l))); },
+    isLabel(l) { return !!l && (markers.some(m => m.label === l) || !!(window.__fwLife && window.__fwLife.isSpot && window.__fwLife.isSpot(l)) || !!(window.__fwOmega && window.__fwOmega.isSpot && window.__fwOmega.isSpot(l)) || !!(window.__fwEco && window.__fwEco.isSpot && window.__fwEco.isSpot(l)) || !!(window.__fwMis && window.__fwMis.isSpot && window.__fwMis.isSpot(l)) || !!(window.__fwScarab && window.__fwScarab.isSpot && window.__fwScarab.isSpot(l))); },
     enter(m) { if (m && typeof m.go === 'function') return m.go(); return enter(m); },
     travel, goToGame, setGreen,
     get tiles() { return tiles; }, get markers() { return markers; },

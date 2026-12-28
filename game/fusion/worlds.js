@@ -32,6 +32,8 @@ window.FUSION_WORLDS = [
     desc: "Le jeu d'origine : mannequin, zones touchées, rafales, duel et épreuve. Le vrai stand (six couloirs, 10 à 100 m) est juste à côté, dans la base." },
   { id: 'guerre-omega', name: 'Guerre Omega', sub: 'Base Omega, île des Jeux', emoji: '🪖', url: 'guerre-omega/index.html', color: '#3b5323', kind: 'Guerre', spot: [812, 100],
     desc: "Le jeu d'origine, niveau après niveau. La bataille en vrais personnages 3D se lance aussi dans la base, au repère jaune de la zone de guerre." },
+  { id: 'scarabolide', name: 'Scarabolide', sub: 'le jeu complet, devant le Dôme', emoji: '🪲', url: 'scarabolide/index.html', color: '#ae0618', kind: 'Football de voitures', spot: [745, 552],
+    desc: "Le foot en voitures : sauts, pirouettes, boost, bots malins, coupe, championnat, garage et 21 voitures. Au Dôme Scarabolide, juste à côté, on joue aussi en vrai dans la ville (cercle jaune de la billetterie)." },
   { id: 'roblox', name: 'FC27 sur Roblox', sub: 'son stade est sur l’île des Jeux', emoji: '🎮', href: 'https://www.roblox.com/games/105666546746601', color: '#4a6b52', kind: 'Roblox', spot: [920, 236], external: true,
     desc: "Le stade de la version Roblox est reconstruit sur l'île des Jeux. Le match lui-même se joue sur roblox.com (nouvel onglet)." }
 ];
@@ -45,5 +47,6 @@ window.FUSION_PLACES = [
   { id: 'neo-cite', name: 'Néo Cité', emoji: '🌃', sub: "Au sud, dans le prolongement de l'avenue", at: [0, -345] },
   { id: 'port-ardent', name: 'Port Ardent', emoji: '⚓', sub: "À l'ouest, au bout du pont", at: [-690, 0] },
   { id: 'ile-jeux', name: 'Île des Jeux', emoji: '🎮', sub: 'Stades, octogone, Atlas et Hyperslice', at: [600, 62] },
+  { id: 'dome', name: 'Dôme Scarabolide', emoji: '🪲', sub: "L'île du Dôme, au nord de l'île des Jeux", at: [770, 520] },
   { id: 'base-omega', name: 'Base Omega', emoji: '🪖', sub: 'Stand de tir et zone de guerre, île des Jeux', at: [816, 66] }
 ];

@@ -228,7 +228,7 @@
     for (const r of ROADS) if (x > r[0] && x < r[2] && z > r[1] && z < r[3]) return true;
     return false;
   }
-  const noWalk = (x, z) => !!(window.__fwOmega && window.__fwOmega.noWalk && window.__fwOmega.noWalk(x, z)) || onRoad(x, z);
+  const noWalk = (x, z) => !!(window.__fwOmega && window.__fwOmega.noWalk && window.__fwOmega.noWalk(x, z)) || !!(window.__fwScarab && window.__fwScarab.noWalk && window.__fwScarab.noWalk(x, z)) || onRoad(x, z);
   function makePath(cx, cz, r) {
     for (let tries = 0; tries < 40; tries++) {
       const x = cx + (rand() * 2 - 1) * r, z = cz + (rand() * 2 - 1) * r, y0 = ground(x, z);
@@ -1651,6 +1651,12 @@
       return Object.assign({}, xStats, { now });
     },
     client: clientApi,
+    // (pour les essais) où sont les gens en ce moment (passants des quartiers et foule)
+    peopleAt() {
+      const out = [];
+      for (const P of POPS.concat([CROWD])) { if (P.state !== 'on') continue; for (const p of P.people || []) if (!p.parked && p.holder) out.push([Math.round(p.holder.position.x * 10) / 10, Math.round(p.holder.position.z * 10) / 10]); }
+      return out;
+    },
     get carHits() { return carHits; },
     get match() { return M ? { id: M.P.id, phase: M.phase, score: [M.score[-1], M.score[1]], left: Math.round(M.left * 10) / 10, touches: M.touchN, shots: [M.shots[-1], M.shots[1]], held: !!M.held, restart: M.restart ? M.restart.kind + ':' + M.restart.side : null, last: M.lastTouch, msg: M.msgT > M.time ? M.msg : '', time: Math.round(M.time * 10) / 10, log: M.log.slice(-25) } : null; },
     // pour les essais automatiques : comme si le joueur frappait ou tirait
