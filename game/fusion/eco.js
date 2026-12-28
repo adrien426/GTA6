@@ -4915,6 +4915,19 @@
     G.push({ kind: 'yield', s: busNearest(-10.2, -329), at: [-1, -326], box: [-8.6, -352, 8.6, -286] });
     G.push({ kind: 'yield', s: busNearest(-176, 255), at: [-174, 267], box: [-252, 263, -150, 270.3] });
     G.push({ kind: 'yield', s: busNearest(-207, 271.9), at: [-221, 268], box: [-252, 263, -212, 270.3] });
+    // les passages piétons du trajet : le bus s'arrête avant les bandes pour quelqu'un qui traverse (et laisse passer
+    // quelqu'un qui attend au bord, s'il peut s'arrêter en douceur)
+    if (T && T.xings) {
+      for (const X of T.xings(0, 0, 1e7)) {
+        const inZ = i => { const rx = BP.X[i] - X.x, rz = BP.Z[i] - X.z; return Math.abs(rx * X.dx + rz * X.dz) < X.half && Math.abs(rx * X.ax + rz * X.az) < X.hw; };
+        let inside = inZ(BP.N - 1);
+        for (let i = 0; i < BP.N; i++) {
+          const now = inZ(i);
+          if (now && !inside) G.push({ kind: 'xing', id: X.id, s: ((i * BP.ds - BUS.FO - 0.9) % BP.L + BP.L) % BP.L });
+          inside = now;
+        }
+      }
+    }
     BP.gates = G;
   }
 
@@ -5563,6 +5576,9 @@
       } else if (gt.kind === 'yield') {
         if (dd < -0.5 || dd > 32) continue;
         if (busYieldBusy(gt)) { if (dd < lim) { lim = Math.max(0, dd); why = 'yield'; } }
+      } else if (gt.kind === 'xing') {
+        if (dd < -2 || dd > 45 || !T || !T.xingStop) continue;
+        if (T.xingStop(gt.id, dd, b.v, b.tok)) { if (dd < lim) { lim = Math.max(0, dd); why = 'ped'; } }
       }
     }
     // la vitesse : celle du trajet (virages), et de quoi s'arrêter en douceur avant la limite
@@ -5641,7 +5657,7 @@
     for (const b of BUSES) { b.v = 8; busSignSet(b); }
     if (T && T.addObstacles) T.addObstacles(busObstacles);
     busOk = true;
-    console.log('fusion eco: bus ' + BUSES.length + ' · ligne ' + Math.round(BP.L) + ' m · ' + BUS_STOPS.length + ' arrêts · ' + BP.gates.length + ' carrefours');
+    console.log('fusion eco: bus ' + BUSES.length + ' · ligne ' + Math.round(BP.L) + ' m · ' + BUS_STOPS.length + ' arrêts · ' + BP.gates.filter(g => g.kind !== 'xing').length + ' carrefours · ' + BP.gates.filter(g => g.kind === 'xing').length + ' passages piétons');
     return true;
   }
   let busPeopleT = 0;

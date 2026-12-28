@@ -7,7 +7,8 @@
      X Bot contre l'équipe du personnage 38, gardiens compris ;
    - l'octogone de Fusion Fighters : deux combattants.
    Les passants marchent sur le sol du monde (chemins trouvés avec les collisions), s'arrêtent quand on vient
-   près d'eux et tombent si une voiture les touche, puis se relèvent. Tout est créé seulement près du joueur
+   près d'eux et tombent si une voiture les touche, puis se relèvent. Ils traversent la rue aux passages piétons :
+   au petit bonhomme vert au grand carrefour, ailleurs quand les voitures s'arrêtent pour eux. Tout est créé seulement près du joueur
    et retiré quand il s'éloigne. Animations : celles des jeux (clips de Palmera / Néo Cité, mouvements des jeux de
    foot, animations des chiens). */
 (function () {
@@ -280,6 +281,7 @@
     return null;
   }
   function crowdPlace(p, path) {
+    p.xg = null; if (p.speed0) { p.speed = p.speed0; p.speed0 = 0; }
     p.path = path; p.s = rand() * (path.length - 1); p.dir = rand() < 0.5 ? 1 : -1;
     p.state = 'walk'; p.timer = 0; p.parked = false; p.anim = null; setAnim(p, 'walk');
     p.holder.setEnabled(true); placeNow(p);
@@ -324,9 +326,8 @@
     }
   }
   // au bout de sa rue, le passant de la foule continue : tout droit, à gauche, à droite… sinon il fait demi-tour
-  function turnPath(p) {
-    const P = p.path, L = P.length - 1, end = p.dir > 0 ? P[L] : P[0], prev = p.dir > 0 ? P[L - 1] : P[1];
-    const h0 = Math.atan2(end[0] - prev[0], end[2] - prev[2]), side = rand() < 0.5 ? 1 : -1;
+  function contPath(end, h0) {
+    const side = rand() < 0.5 ? 1 : -1;
     const turns = rand() < 0.4 ? [1.57 * side, -1.57 * side, 0, 0.6 * side, -0.6 * side] : [0, 0.5 * side, 1.57 * side, -1.57 * side, -0.5 * side];
     for (const t of turns) {
       const a = h0 + t, dx = Math.sin(a), dz = Math.cos(a), pts = [end.slice()];
@@ -335,9 +336,80 @@
         if (!okY(ny) || noWalk(nx, nz) || busyAt(nx, nz) || Math.abs(ny - lp[1]) > 0.32 || !clear(lp[0], lp[2], nx, nz, Math.max(ny, lp[1]))) break;
         pts.push([nx, ny, nz]);
       }
-      if (pts.length >= 5) { p.path = pts; p.s = 0.02; p.dir = 1; return true; }
+      if (pts.length >= 5) return pts;
+    }
+    return null;
+  }
+  function turnPath(p) {
+    const P = p.path, L = P.length - 1, end = p.dir > 0 ? P[L] : P[0], prev = p.dir > 0 ? P[L - 1] : P[1];
+    const pts = contPath(end, Math.atan2(end[0] - prev[0], end[2] - prev[2]));
+    if (pts) { p.path = pts; p.s = 0.02; p.dir = 1; return true; }
+    return false;
+  }
+
+  // les passages piétons (fusion/traffic.js) : au bout de sa rue, près d'un passage, le passant va au bord du trottoir,
+  // attend son tour (le petit bonhomme vert au grand carrefour ; ailleurs, que les voitures s'arrêtent pour lui ou
+  // soient encore loin), traverse sur les bandes, un peu plus vite, puis continue sa promenade de l'autre côté
+  const XING_WAIT = 40;                                  // au bout de 40 s, il renonce (une voiture garée sur les bandes…)
+  const xStats = { plans: 0, starts: 0, done: 0, back: 0, gaveUp: 0, maxWait: 0 };
+  // du point a ([x, y, z]) jusqu'à (bx, bz) sur le trottoir : des points tous les 2 m environ, ou null si l'on ne passe pas
+  function sideLine(a, bx, bz) {
+    const L = Math.hypot(bx - a[0], bz - a[2]), n = Math.max(1, Math.round(L / 2)), pts = [a.slice()];
+    for (let k = 1; k <= n; k++) {
+      const f = k / n, x = a[0] + (bx - a[0]) * f, z = a[2] + (bz - a[2]) * f, y = ground(x, z), lp = pts[pts.length - 1];
+      if (!okY(y) || noWalk(x, z) || busyAt(x, z) || Math.abs(y - lp[1]) > 0.32 || !clear(lp[0], lp[2], x, z, Math.max(y, lp[1]))) return null;
+      pts.push([x, y, z]);
+    }
+    return pts;
+  }
+  // la traversée elle-même, sur la chaussée (le sol sous les pieds ; pas le toit d'une voiture)
+  function roadLine(a, b) {
+    const L = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.max(1, Math.round(L / 2)), pts = [a.slice()];
+    for (let k = 1; k <= n; k++) {
+      const f = k / n, x = a[0] + (b[0] - a[0]) * f, z = a[2] + (b[2] - a[2]) * f, yl = a[1] + (b[1] - a[1]) * f, y = ground(x, z);
+      pts.push([x, y != null && Math.abs(y - yl) < 0.4 ? y : yl, z]);
+    }
+    return pts;
+  }
+  // le plan d'une traversée du passage X par le côté side (+1 / -1) ; from : d'où il part (sinon il est déjà au bord)
+  function crossPlan(X, side, from) {
+    const off = X.hw + 0.9;
+    const ax = X.x + X.ax * off * side, az = X.z + X.az * off * side, bx = X.x - X.ax * off * side, bz = X.z - X.az * off * side;
+    const ya = ground(ax, az), yb = ground(bx, bz);
+    if (!okY(ya) || !okY(yb) || noWalk(ax, az) || noWalk(bx, bz) || busyAt(ax, az) || busyAt(bx, bz)) return null;
+    const cont = contPath([bx, yb, bz], Math.atan2(-X.ax * side, -X.az * side));      // de l'autre côté, il faut pouvoir repartir
+    if (!cont) return null;
+    const go = from ? sideLine(from, ax, az) : [[ax, ya, az], [ax + X.ax * side * 0.01, ya, az + X.az * side * 0.01]];
+    if (!go) return null;
+    return { go, xg: { id: X.id, A: [ax, ya, az], B: [bx, yb, bz], ph: 'go', w: 0, sig: X.sig, hw: X.hw, x: X.x, z: X.z, dx: X.dx, dz: X.dz, half: X.half, cont } };
+  }
+  function planCross(p) {
+    const T = window.__fwTraffic; if (!T || !T.ready || !T.xings) return false;
+    const P = p.path, end = p.dir > 0 ? P[P.length - 1] : P[0], now = performance.now();
+    const list = T.xings(end[0], end[2], 18).sort((a, b) => Math.hypot(a.x - end[0], a.z - end[2]) - Math.hypot(b.x - end[0], b.z - end[2]));
+    let tries = 0;
+    for (const X of list) {
+      if (p.xLast === X.id && now - p.xLastT < 60000) continue;             // il vient de traverser là
+      if (tries++ >= 2) break;
+      const l0 = (end[0] - X.x) * X.ax + (end[2] - X.z) * X.az;
+      if (Math.abs(l0) < X.hw) continue;                                      // (déjà au milieu de la route ?)
+      const pl = crossPlan(X, l0 >= 0 ? 1 : -1, end);
+      if (!pl) continue;
+      p.path = pl.go; p.s = 0; p.dir = 1; p.xg = pl.xg;
+      xStats.plans++;
+      return true;
     }
     return false;
+  }
+  // au bout du chemin d'une traversée : arrivé au bord (il attend), ou de l'autre côté (il continue), ou revenu au départ
+  function xingArrive(p) {
+    const X = p.xg;
+    if ((X.ph === 'go' || X.ph === 'curb') && p.s > 0) { X.ph = 'curb'; X.w = 0; p.state = 'curb'; setAnim(p, 'idle'); return; }
+    p.xLast = X.id; p.xLastT = performance.now(); p.xg = null;
+    if (p.speed0) { p.speed = p.speed0; p.speed0 = 0; }
+    if (X.ph === 'cross' && p.s > 0) { xStats.done++; p.path = X.cont; p.s = 0.02; p.dir = 1; return; }
+    xStats.back++;                                                            // (il a fait demi-tour en fuyant)
+    if (!turnPath(p)) { p.dir = 1; p.state = 'wait'; p.timer = 1.5; setAnim(p, 'idle'); }
   }
 
   /* ------------------------------------------------------------ quartiers ---------------- */
@@ -480,7 +552,7 @@
   function step(p, dt, pos) {
     const h = p.holder;
     // une voiture fonce sur une personne qui attend : elle est renversée comme un passant
-    if (p.stander && p.fixed && window.__game && window.__game.driving && speed > 3.5 && (p.client ? underCar(p.fixed[0], p.fixed[2], pos) : Math.hypot(pos.x - p.fixed[0], pos.z - p.fixed[2]) < 2.4) && unfix(p)) { hit(p, pos); carHits++; }
+    if (p.stander && p.fixed && window.__game && window.__game.driving && speed > 3.5 && (p.client ? underCar(p.fixed[0], p.fixed[2], pos) : Math.hypot(pos.x - p.fixed[0], pos.z - p.fixed[2]) < 2.4) && unfix(p)) { hit(p, pos); carHits++; runOver(p); }
     if (p.fixed) {
       h.position.set(p.fixed[0], p.fixed[1], p.fixed[2]);
       if (p.state === 'goto') {                        // un client de taxi : marche jusqu'à la portière (ou du taxi au trottoir)
@@ -533,9 +605,10 @@
     // passants et chiens : le long de leur chemin
     let P = p.path, L = P.length - 1;
     const d = Math.hypot(pos.x - h.position.x, pos.z - h.position.z), near = d < 1.4;
-    const G = window.__game;
+    const G = window.__game, TR = window.__fwTraffic;
+    if (p.xg && p.xg.ph === 'cross' && TR) TR.xingFlag(p.xg.id, 'on');      // sur les bandes (même tombé) : les voitures attendent
     // un client qui vient de descendre du taxi marche à côté de la portière : renversé seulement sous la carrosserie
-    if (p.state !== 'fall' && p.state !== 'yelp' && G && G.driving && (p.leaving ? underCar(h.position.x, h.position.z, pos) : d < 2.4) && speed > 3.5) { hit(p, pos); carHits++; }
+    if (p.state !== 'fall' && p.state !== 'yelp' && G && G.driving && (p.leaving ? underCar(h.position.x, h.position.z, pos) : d < 2.4) && speed > 3.5) { hit(p, pos); carHits++; runOver(p); }
     if (p.state === 'fall') {
       p.timer -= dt;
       if (p.timer <= 0 && p.anim === 'fallen') { setAnim(p, 'getUp'); p.timer = clips.getUp.duration; }
@@ -554,18 +627,40 @@
         p.s += p.dir * p.speed * dt / 2;
         if (p.s >= L || p.s <= 0) {
           p.s = Math.max(0, Math.min(L, p.s));
-          if (p.roam && rand() < 0.9 && turnPath(p)) { P = p.path; L = P.length - 1; }      // il continue dans une autre rue
+          if (p.xg) { xingArrive(p); P = p.path; L = P.length - 1; }
+          else if (p.roam && rand() < 0.9 && ((rand() < 0.6 && planCross(p)) || turnPath(p))) { P = p.path; L = P.length - 1; }      // il traverse, ou continue dans une autre rue
           else { p.dir = -p.dir; p.state = 'wait'; p.timer = 1.5 + rand() * 3.5; setAnim(p, p.kind === 'dog' && rand() < 0.4 ? 'sit' : 'idle'); }
         }
       }
     } else if (p.state === 'wait') {
       p.timer -= dt;
       if (p.timer <= 0 && !near) { p.state = 'walk'; setAnim(p, 'walk'); }
+    } else if (p.state === 'curb') {
+      // au bord du trottoir, face à la rue : il attend son tour
+      const X = p.xg;
+      if (!X) { p.state = 'walk'; setAnim(p, 'walk'); }
+      else {
+        X.w += dt;
+        if (TR) TR.xingFlag(X.id, 'want');
+        const secs = 2 * (X.hw + 0.9) / Math.max(1.4, p.speed) + 1;
+        if (!near && TR && X.w > 0.8 && TR.xingOK(X.id, secs)) {
+          xStats.starts++; xStats.maxWait = Math.max(xStats.maxWait, Math.round(X.w * 10) / 10);
+          X.ph = 'cross'; TR.xingFlag(X.id, 'on');
+          p.path = roadLine(X.A, X.B); P = p.path; L = P.length - 1; p.s = 0; p.dir = 1;
+          p.speed0 = p.speed; p.speed = Math.max(p.speed, 1.4);
+          p.state = 'walk'; setAnim(p, 'walk');
+        } else if (X.w > XING_WAIT) {
+          xStats.gaveUp++; p.xLast = X.id; p.xLastT = performance.now(); p.xg = null;
+          if (turnPath(p)) { P = p.path; L = P.length - 1; }
+          else p.dir = -p.dir;
+          p.state = 'walk'; setAnim(p, 'walk');
+        }
+      }
     }
     const i = Math.min(L - 1, Math.floor(p.s)), f = p.s - i, a = P[i], b = P[i + 1];
     h.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
-    const calm = p.state === 'walk' || p.state === 'wait';
-    const head = near && calm ? Math.atan2(pos.x - h.position.x, pos.z - h.position.z) : Math.atan2((b[0] - a[0]) * p.dir, (b[2] - a[2]) * p.dir);
+    const calm = p.state === 'walk' || p.state === 'wait' || p.state === 'curb';
+    const head = near && calm ? Math.atan2(pos.x - h.position.x, pos.z - h.position.z) : p.state === 'curb' && p.xg ? Math.atan2(p.xg.B[0] - p.xg.A[0], p.xg.B[2] - p.xg.A[2]) : Math.atan2((b[0] - a[0]) * p.dir, (b[2] - a[2]) * p.dir);
     if (p.state !== 'fall' && p.state !== 'yelp') h.rotation.y = angle(h.rotation.y, head, Math.min(1, dt * (p.state === 'flee' ? 10 : 6)));
   }
   // touché (voiture, poing, pied) : la personne tombe puis se relève, le chien sursaute ; ensuite ils s'enfuient
@@ -584,6 +679,14 @@
       if (pts.length >= 4) { p.path = pts; p.s = 0; p.dir = 1; p.speed = 1.25 + rand() * 0.25; p.roam = true; p.fixed = null; p.stander = false; return true; }
     }
     return false;
+  }
+  // renverser quelqu'un en voiture, c'est un délit : la police arrive (une étoile), comme dans la vraie vie
+  let runT = -1e9;
+  function runOver(p) {
+    if (p.kind !== 'human' || !window.__fwEco || !__fwEco.setWanted) return;
+    const now = performance.now();
+    if (now - runT > 4000) { runT = now; toast('🚨 Tu as renversé un passant : la police arrive'); }
+    try { __fwEco.setWanted(1); } catch (e) {}
   }
   function hit(p, pos) {
     if (p.kind === 'human') { p.state = 'fall'; p.timer = 1.3 + 1.2; setAnim(p, 'fallen'); }
@@ -1527,7 +1630,26 @@
     addPops(list) { let n = 0; for (const P of list || []) if (P && P.id && P.c && !POPS.some(q => q.id === P.id)) { POPS.push(P); n++; } return n; },
     get crowd() { return { max: CROWD_MAX, want: crowdWanted(), n: CROWD.people.length, active: CROWD.people.filter(p => !p.parked).length, fail: CROWD.fail }; },
     // (pour les essais) les passants qui marchent, et ceux qui sont sur la chaussée
-    onRoadCount() { let n = 0, on = 0; const at = []; for (const P of POPS) { if (P.state !== 'on') continue; for (const p of P.people || []) { if (p.parked || p.benched || !p.path || p.state !== 'walk') continue; n++; const q = p.holder.position; if (onRoad(q.x, q.z)) { on++; if (at.length < 8) at.push([Math.round(q.x), Math.round(q.z), P.id]); } } } return { n, on, at }; },
+    // (ceux qui traversent sur un passage piéton sont comptés à part : xs ; hors des bandes : xbad)
+    onRoadCount() {
+      let n = 0, on = 0, xs = 0, xbad = 0; const at = [];
+      for (const P of POPS) {
+        if (P.state !== 'on') continue;
+        for (const p of P.people || []) {
+          if (p.parked || p.benched || !p.path || p.state !== 'walk') continue;
+          n++; const q = p.holder.position;
+          if (p.xg && p.xg.ph === 'cross') { xs++; const X = p.xg; if (Math.abs((q.x - X.x) * X.dx + (q.z - X.z) * X.dz) > X.half + 0.3) xbad++; continue; }
+          if (onRoad(q.x, q.z)) { on++; if (at.length < 8) at.push([Math.round(q.x), Math.round(q.z), P.id]); }
+        }
+      }
+      return { n, on, at, xs, xbad };
+    },
+    // les traversées : combien de passants ont prévu, commencé, fini, renoncé ; qui attend ou traverse en ce moment
+    get xing() {
+      const now = [];
+      for (const p of CROWD.people) if (!p.parked && p.xg) now.push({ id: p.xg.id, ph: p.xg.ph, st: p.state, w: Math.round(p.xg.w * 10) / 10, at: [Math.round(p.holder.position.x * 10) / 10, Math.round(p.holder.position.z * 10) / 10] });
+      return Object.assign({}, xStats, { now });
+    },
     client: clientApi,
     get carHits() { return carHits; },
     get match() { return M ? { id: M.P.id, phase: M.phase, score: [M.score[-1], M.score[1]], left: Math.round(M.left * 10) / 10, touches: M.touchN, shots: [M.shots[-1], M.shots[1]], held: !!M.held, restart: M.restart ? M.restart.kind + ':' + M.restart.side : null, last: M.lastTouch, msg: M.msgT > M.time ? M.msg : '', time: Math.round(M.time * 10) / 10, log: M.log.slice(-25) } : null; },
@@ -1546,6 +1668,18 @@
       octo() { const P = POPS.find(q => q.id === 'octogone'); return P ? { state: P.state, busy: !!P.busy, people: (P.people || []).map(p => ({ state: p.state, anim: p.anim, bench: !!p.benched, on: p.holder.isEnabled(), at: [Math.round(p.fixed[0] * 10) / 10, Math.round(p.fixed[2] * 10) / 10] })) } : null; },
       punch() { hitAt = performance.now(); }, shot() { shotAt = performance.now(); },
       party(id, name) { const P = POPS.find(q => q.id === id); let n = 0; for (const p of (P && P.people) || []) if (p.kind === 'fc' && p.c27) { party(p, name || (p.gk ? 'gkCatch' : 'dance')); n++; } return n; },
+      // un passant de la foule va tout de suite au bord du passage id (côté side), pour attendre et traverser
+      cross(id, side) {
+        const T = window.__fwTraffic, X = T && T.xings ? T.xings(0, 0, 1e7).find(q => q.id === id) : null;
+        if (!X) return 'no xing';
+        const p = CROWD.people.find(q => !q.parked && !q.xg && q.state === 'walk') || CROWD.people.find(q => !q.parked && !q.xg);
+        if (!p) return 'no walker';
+        const pl = crossPlan(X, side || 1, null);
+        if (!pl) return 'no plan';
+        p.path = pl.go; p.s = 1; p.dir = 1; p.xg = pl.xg; p.xg.ph = 'curb'; p.state = 'curb'; setAnim(p, 'idle'); placeNow(p);
+        return { at: pl.xg.A.map(v => Math.round(v * 10) / 10), to: pl.xg.B.map(v => Math.round(v * 10) / 10), i: CROWD.people.indexOf(p) };
+      },
+      walker(i) { const p = CROWD.people[i]; if (!p) return null; const q = p.holder.position; return { st: p.state, ph: p.xg ? p.xg.ph : null, w: p.xg ? Math.round(p.xg.w * 10) / 10 : null, at: [q.x, q.y, q.z].map(v => Math.round(v * 100) / 100), parked: !!p.parked, road: onRoad(q.x, q.z) }; },
       broken() { let n = 0; for (const P of POPS) for (const p of P.people || []) for (const m of p.meshes) if (m.material && scene.materials.indexOf(m.material) < 0) n++; return n; },
     },
   };

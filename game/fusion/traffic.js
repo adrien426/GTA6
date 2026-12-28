@@ -5,6 +5,9 @@
 //  · circulation : des voitures roulent à droite, à 50 km/h en ville et 80 sur les ponts, gardent leurs
 //    distances, s'arrêtent au feu rouge et pour les passants, laissent passer en face avant de tourner
 //    à gauche, contournent une voiture garée en double file ou une épave, klaxonnent si on bloque la route.
+//  · passages piétons : les passants y traversent (au petit bonhomme vert au grand carrefour, ailleurs quand les
+//    voitures les laissent passer) ; une voiture s'arrête avant les bandes pour quelqu'un qui traverse, et laisse
+//    passer quelqu'un qui attend au bord quand elle peut s'arrêter en douceur, comme dans la vraie vie.
 //    Ce sont de vrais véhicules du jeu : on peut les prendre (F), les abîmer, les faire exploser.
 //  · les voitures du jeu posées au milieu de la chaussée sont garées le long du trottoir (aucune n'est retirée).
 // ?traffic=off : pas de voitures (les marquages et les feux restent) ; ?traffic=N : en vouloir N.
@@ -18,9 +21,10 @@
   const inCity = (x, z) => x > -300 && x < 110 && z > -300 && z < 300;      // la ville (fusion/world.js : CITY)
   const STOP = 13;                         // centre d'une voiture arrêtée : 13 m avant le centre du carrefour
   const ZEB0 = 7.6, ZEB1 = 10.6, SLINE = 11.2;   // passage piéton et ligne d'arrêt (distance au centre)
+  const XW = (ZEB0 + ZEB1) / 2, XH = (ZEB1 - ZEB0) / 2;   // milieu des bandes (distance au centre), demi-largeur des bandes
   const SIG = { G: 14, A: 3, AR: 2 };      // durées des feux (s)
   const SIG_T = 2 * (SIG.G + SIG.A + SIG.AR);
-  const st = { nodes: 0, edges: 0, cars: 0, active: 0, spawned: 0, recycled: 0, taken: 0, want: 0, err: null, waits: 0, parked: 0, passes: 0, honks: 0, rescued: 0, marks: 0, lights: 0, reds: 0 };
+  const st = { nodes: 0, edges: 0, cars: 0, active: 0, spawned: 0, recycled: 0, taken: 0, want: 0, err: null, waits: 0, parked: 0, passes: 0, honks: 0, rescued: 0, marks: 0, lights: 0, reds: 0, xings: 0, pedLights: 0, pedStops: 0, pedYields: 0 };
   let B = null, K = null, D = null, scene = null, G = null, cars = [], creating = false, tick = 0, lastSpawn = 0, clock = 0;
   const resv = new Map();                  // carrefour sans feux → voiture qui le traverse
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -90,6 +94,131 @@
     return { nodes, edges, segs };
   }
   let graph = null;
+
+  // ---------- passages piétons ----------
+  // un passage par branche de carrefour (là où sont peintes les bandes) : au milieu des bandes, en travers de la route.
+  // Les passants (fusion/life.js) disent qu'ils attendent au bord (wantT) ou qu'ils traversent (onT) ; les voitures le voient.
+  const XINGS = [];
+  function buildXings() {
+    XINGS.length = 0;
+    for (const n of graph.nodes) {
+      if (!n.jct) continue;
+      for (const o of n.out) {
+        const X = { id: XINGS.length, n, o, x: n.x + o.dx * XW, z: n.z + o.dz * XW, dx: o.dx, dz: o.dz, ax: o.rx, az: o.rz, hw: o.hw, sig: !!n.sig, grp: grpOf(o), wantT: -1, onT: -1, busBy: null, busT: -1, used: 0 };
+        XINGS.push(X);
+        o.xA = X;                              // en quittant le carrefour par o : le passage juste après
+        if (o.rev) o.rev.xB = X;               // en arrivant au carrefour par l'autre sens : le passage juste avant
+      }
+    }
+    st.xings = XINGS.length;
+  }
+  // le petit bonhomme d'un passage à feux : vert quand les voitures de la route traversée ont le rouge
+  // (1 s après le début du rouge, jusqu'à 7 s avant la fin) ; left : ce qui reste de rouge (s)
+  function pedPhase(X) {
+    const n = X.n, k = (clock + n.sigOff) % SIG_T, half = SIG_T / 2;
+    const ph = X.grp === 0 ? k : (k + half) % SIG_T, r0 = SIG.G + SIG.A, left = SIG_T - ph;
+    return { walk: ph >= r0 + 1 && left > 7, left: ph >= r0 ? left : 0 };
+  }
+  // peut-on s'engager maintenant (secs : le temps qu'il faut pour traverser) ? personne sur les bandes, et chaque
+  // véhicule qui arrive s'arrête pour nous (il nous a vus) ou arrivera bien après que l'on soit passé
+  function xingOK(X, secs) {
+    if (X.sig) { const q = pedPhase(X); if (!q.walk || q.left < secs + 1) return false; }
+    const ok = (px, pz, hl, vx, vz, yielding) => {
+      const rx = px - X.x, rz = pz - X.z, s = rx * X.dx + rz * X.dz, l = rx * X.ax + rz * X.az;
+      if (Math.abs(s) > 75 || (Math.abs(l) > X.hw + 3 && Math.abs(s) > 14)) return true;       // loin, ou sur une autre route
+      const ds = Math.abs(s) - XH - hl;
+      if (ds < -.6 && Math.abs(l) < X.hw + 1.2) return false;                                    // sur les bandes
+      const vs = -(s < 0 ? -1 : 1) * (vx * X.dx + vz * X.dz);                                     // vitesse vers le passage
+      if (vs < .5 || yielding) return true;
+      return ds / vs > secs + 2;
+    };
+    // (aux feux, les voitures de la circulation et les bus obéissent : rouge pour eux, ou ils s'arrêtent devant quelqu'un
+    // qui traverse ; on se méfie seulement du joueur et des pilotes des missions, et de qui est déjà sur les bandes)
+    for (const v of D.vehicles) {
+      if (!v || !v.position || !v.size) continue;
+      const sp = v.speed || 0, y = v.yaw || 0, c = v._fwC, ai = !!(c && cars.includes(c) && !c.parked && D.car !== v);
+      if (!ok(v.position.x, v.position.z, v.size[2] / 2, Math.sin(y) * sp, Math.cos(y) * sp, ai && (X.sig || c.yx === X))) return false;
+    }
+    for (const o of EXTRA) {
+      const tg = o[4] || {};
+      if (!ok(o[0], o[1], o[2], tg.vx || 0, tg.vz || 0, !!tg.isBus && (X.sig || !!(X.busBy && X.busBy.bus === tg.bus && X.busT > clock)))) return false;
+    }
+    return true;
+  }
+  // le petit bonhomme, dessiné : debout (rouge) ou qui marche (vert), en blanc sur fond noir (le matériau le colore)
+  function pedTex(name, walk) {
+    const t = new B.zo(name, { width: 64, height: 64 }, scene, true), c = t.getContext();
+    c.fillStyle = '#000'; c.fillRect(0, 0, 64, 64);
+    c.fillStyle = '#fff'; c.strokeStyle = '#fff'; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.arc(walk ? 34 : 32, 11, 6, 0, Math.PI * 2); c.fill();
+    if (walk) {
+      c.lineWidth = 8; c.beginPath(); c.moveTo(33, 21); c.lineTo(30, 37); c.stroke();
+      c.lineWidth = 6;
+      c.beginPath(); c.moveTo(30, 36); c.lineTo(24, 46); c.lineTo(19, 58); c.stroke();
+      c.beginPath(); c.moveTo(30, 36); c.lineTo(37, 46); c.lineTo(45, 56); c.stroke();
+      c.lineWidth = 5;
+      c.beginPath(); c.moveTo(33, 22); c.lineTo(25, 30); c.lineTo(22, 38); c.stroke();
+      c.beginPath(); c.moveTo(33, 22); c.lineTo(40, 29); c.lineTo(45, 35); c.stroke();
+    } else {
+      c.fillRect(25, 19, 14, 22);
+      c.fillRect(26, 40, 5, 19); c.fillRect(33, 40, 5, 19);
+      c.fillRect(19, 20, 5, 18); c.fillRect(40, 20, 5, 18);
+    }
+    t.update(); t.hasAlpha = false;
+    return t;
+  }
+  const PED = { R: [[1, .12, .08], [.07, .012, .008]], G: [[.18, 1, .55], [.01, .06, .03]] };
+  const pedMeshes = [];                    // { X0 : un passage du groupe, grp, col, mat, on }
+  // aux carrefours à feux : un feu pour piétons à chaque bout de chaque passage, tourné vers l'autre bout
+  // (au bord du trottoir, à la hauteur des feux des voitures ; du côté des feux des voitures, sur le même poteau)
+  function buildPedLights() {
+    const MB = B.yi, Mesh = B.Re;
+    if (!MB || !Mesh || !Mesh.MergeMeshes || !B.zo) return;
+    let texR = null, texG = null;
+    const dark = scene.getMaterialByName('fwSigBody') || new B.ms('fwPedBody', scene);
+    for (const n of graph.nodes) {
+      if (!n.sig) continue;
+      if (!texR) { texR = pedTex('fwPedStop', false); texG = pedTex('fwPedWalk', true); }
+      const body = [], lamps = { 0: { R: [], G: [] }, 1: { R: [], G: [] } };
+      for (const X of XINGS) {
+        if (X.n !== n) continue;
+        const o = X.o;
+        for (const side of [-1, 1]) {
+          const lat = side * (o.hw + .7), px = n.x + o.dx * (SLINE + .6) + o.rx * lat, pz = n.z + o.dz * (SLINE + .6) + o.rz * lat;
+          const fx = -o.rx * side, fz = -o.rz * side;                  // vers l'autre bout du passage
+          const yaw = Math.atan2(-fx, -fz);                            // (la face avant d'un plan regarde vers -z)
+          if (side > 0) {                                              // (de l'autre côté, le poteau des feux des voitures)
+            const pole = MB.CreateCylinder('fwPedPole', { height: 2.6, diameter: .11, tessellation: 8 }, scene);
+            pole.position.set(px, 1.3, pz); body.push(pole);
+          }
+          const hx = px + fx * .16, hz = pz + fz * .16;
+          const head = MB.CreateBox('fwPedHead', { width: .34, height: .7, depth: .2 }, scene);
+          head.position.set(hx, 2.15, hz); head.rotation.y = yaw; body.push(head);
+          [['R', 2.33], ['G', 1.97]].forEach(([col, y]) => {
+            const d = MB.CreatePlane('fwPedLamp', { size: .26 }, scene);
+            d.position.set(hx + fx * .105, y, hz + fz * .105); d.rotation.y = yaw;
+            lamps[X.grp][col].push(d);
+          });
+        }
+      }
+      for (const m of body) m.material = dark;
+      const bm = body.length ? Mesh.MergeMeshes(body, true, true) : null;
+      if (bm) { bm.name = 'fwSignals'; bm.isPickable = false; bm.receiveShadows = true; try { B.shadow && B.shadow.addShadowCaster(bm, false); } catch (e) { } bm.freezeWorldMatrix(); }
+      for (const grp of [0, 1]) for (const col of ['R', 'G']) {
+        const list = lamps[grp][col]; if (!list.length) continue;
+        const mat = new B.ms('fwPedLamp' + grp + col, scene);
+        mat.diffuseTexture = col === 'R' ? texR : texG;
+        mat.diffuseColor = new B.Ie(0, 0, 0); mat.specularColor = new B.Ie(0, 0, 0); mat.disableLighting = true; mat.backFaceCulling = false;
+        mat.emissiveColor = new B.Ie(...PED[col][1]);
+        for (const d of list) d.material = mat;
+        const lm = list.length > 1 ? Mesh.MergeMeshes(list, true, true) : list[0];
+        if (!lm) continue;
+        lm.name = 'fwSigLamp'; lm.isPickable = false; lm.freezeWorldMatrix();
+        pedMeshes.push({ X0: XINGS.find(X => X.n === n && X.grp === grp), col, mat, on: null });
+        st.pedLights += list.length;
+      }
+    }
+  }
 
   // virage dans le carrefour : une courbe (Bézier) de la voie d'arrivée à la voie de sortie, par le coin
   // formé par les deux voies — la voiture reste dans sa file au lieu de couper ou d'élargir
@@ -188,6 +317,11 @@
     for (const s of sigMeshes) {
       const on = sigPhase(s.n, s.grp) === s.col;
       if (on !== s.on) { s.on = on; s.mat.emissiveColor.set(...LAMP[s.col][on ? 0 : 1]); }
+    }
+    for (const s of pedMeshes) {
+      if (!s.X0) continue;
+      const walk = pedPhase(s.X0).walk, on = s.col === 'G' ? walk : !walk;
+      if (on !== s.on) { s.on = on; s.mat.emissiveColor.set(...PED[s.col][on ? 0 : 1]); }
     }
   }
 
@@ -514,11 +648,12 @@
     // vitesse voulue
     let vt = e.speed, why = 'free';
     const toEnd = e.len - t, turn = c.next.dx * e.dx + c.next.dz * e.dz, n = e.b;
+    const STOPc = Math.max(STOP, SLINE + car.size[2] / 2 + .3);     // l'avant juste avant la ligne d'arrêt
     if (deadEnd) { const v2 = Math.sqrt(5 * Math.max(0, toEnd - 6)); if (v2 < vt) { vt = v2; why = 'deadend'; } }
     else if (turn < .8) { const v2 = 4.5 + Math.sqrt(5 * Math.max(0, toEnd - 8)); if (v2 < vt) { vt = v2; why = 'turn'; } }
     if (n.sig) {
       // feu : rouge → arrêt à la ligne ; orange → arrêt seulement si on peut s'arrêter sans piler
-      const s = sigPhase(n, grpOf(e)), stopAt = toEnd - STOP;
+      const s = sigPhase(n, grpOf(e)), stopAt = toEnd - STOPc;
       if (s !== 'G' && stopAt > -1.5 && (s === 'R' || stopAt > v * v / 7)) {
         const v2 = Math.sqrt(6 * Math.max(0, stopAt)); if (v2 < vt) { vt = v2; why = 'red'; }
         if (Math.abs(v) < .3 && stopAt < 3) st.reds++;
@@ -530,7 +665,28 @@
       const r = resv.get(n);
       const valid = r && r.c !== c && (r.c.isBus ? clock - r.t < 14 : cars.includes(r.c) && !r.c.parked && (r.c.e.b === n || r.c.leaving === n) && clock - r.t < 9);
       if (!valid) resv.set(n, { c, t: r && r.c === c ? r.t : clock });
-      else { const v2 = Math.sqrt(6 * Math.max(0, toEnd - STOP)); if (v2 < vt) { vt = v2; why = 'junction'; } st.waits++; }
+      else { const v2 = Math.sqrt(6 * Math.max(0, toEnd - STOPc)); if (v2 < vt) { vt = v2; why = 'junction'; } st.waits++; }
+    }
+    // passages piétons : quelqu'un traverse → on s'arrête avant les bandes ; quelqu'un attend au bord (sans feux) → on le
+    // laisse passer si l'on peut encore s'arrêter en douceur (sinon on passe, et il attend la voiture suivante)
+    {
+      const hl = car.size[2] / 2 + .9;
+      let yx = null, stopP = false;
+      const chk = (X, d) => {
+        if (!X || d > 48) return;
+        const on = X.onT > clock, want = !X.sig && X.wantT > clock;
+        if (!on && !want) return;
+        if (d < (on ? -1.4 : -.6)) return;                     // déjà sur les bandes : on dégage
+        if (!on && c.yx !== X && d < v * v / 5 + 1) return;
+        if (!on) yx = X;
+        const v2 = Math.sqrt(5 * Math.max(0, d)); if (v2 < vt) { vt = v2; why = 'ped'; stopP = true; }
+      };
+      chk(e.xA, XW - XH - t - hl);
+      chk(e.xB, e.len - XW - XH - t - hl);
+      if (c.next && c.next !== e.rev) chk(c.next.xA, e.len - t + XW - XH - hl);
+      if (yx && c.yx !== yx) st.pedYields++;
+      c.yx = yx;
+      if (stopP && Math.abs(v) < .3 && !c.pedStop) { c.pedStop = true; st.pedStops++; } else if (!stopP) c.pedStop = false;
     }
     if (tick % 3 === 0 || c.gap === undefined) c.gap = gapAhead(c, hx, hz);
     // quelqu'un nous fait face sur notre voie (à contresens, ou qui manœuvre pour la quitter) : on s'arrête à bonne
@@ -623,7 +779,7 @@
   function place(c, sp) {
     for (const [n, r] of resv) if (r.c === c) resv.delete(n);
     c.e = sp.e; c.next = pickNext(sp.e); c.t = sp.u; c.stuck = 0; c.gap = undefined; c.leaving = null;
-    c.avoid = null; c.off = c.offT = 0; c.waitT = 0; c.blockedT = 0; c.lastB = null; c.why = 'free'; c.ut = null;
+    c.avoid = null; c.off = c.offT = 0; c.waitT = 0; c.blockedT = 0; c.lastB = null; c.why = 'free'; c.ut = null; c.yx = null; c.pedStop = false;
     const car = c.car;
     try { car.repair && car.repair(); } catch (e) { }
     car.teleport(sp.x, sp.z, sp.yaw);
@@ -692,8 +848,10 @@
     B = kb; K = kv; D = kd; scene = kb.scene; G = kd.g;
     graph = buildGraph(kb.ar.lanes, kb.ar.roads || []);
     if (!graph.edges.length) { st.err = 'no lanes'; return true; }
+    try { buildXings(); } catch (e) { st.err = 'xings ' + e; }
     try { buildMarks(); } catch (e) { st.err = 'marks ' + e; }
     try { buildLights(); } catch (e) { st.err = 'lights ' + e; }
+    try { buildPedLights(); updateLights(); } catch (e) { st.err = 'pedlights ' + e; }
     // (même sans la circulation : les bus, les pilotes des missions et le voleur roulent sur ces voies)
     try { parkKitCars(); } catch (e) { st.err = 'park ' + e; }
     scene.onBeforeStepObservable.add(() => {
@@ -719,6 +877,7 @@
   function blkInfo(c) {
     const b = c.blk; if (!b) return null;
     if (typeof b === 'string') return b;
+    if (!b.position) return { kind: b.isBus ? 'bus' : 'obj', key: b.isBus ? 'bus' + b.bus : '?', kmh: Math.round((b.speed || 0) * 3.6) };   // un bus (point d'obstacle d'eco.js)
     return { kind: b._fwTraffic ? 'traffic' : (b === D.car ? 'playercar' : 'kit'), key: (b._fw && b._fw.key) || '?', at: [Math.round(b.position.x), Math.round(b.position.z)], kmh: Math.round((b.speed || 0) * 3.6), wrecked: !!b.wrecked };
   }
   window.__fwTraffic = {
@@ -735,6 +894,30 @@
     seen(x, y, z) { try { return !!scene && inView({ x, y, z }); } catch (e) { return true; } },
     get ready() { return !!graph; },
     get clock() { return clock; },
+    // ---- pour les passants (fusion/life.js) ----
+    // les passages piétons à moins de r mètres d'un point (centre des bandes, sens de la route, sens de la traversée)
+    xings(x, z, r) {
+      const out = [];
+      for (const X of XINGS) if (Math.hypot(X.x - x, X.z - z) < r) out.push({ id: X.id, x: X.x, z: X.z, dx: X.dx, dz: X.dz, ax: X.ax, az: X.az, hw: X.hw, half: XH, sig: X.sig });
+      return out;
+    },
+    // un passant attend au bord ('want') ou traverse ('on') : les voitures le savent pendant 0,7 s (à redire)
+    xingFlag(id, kind) { const X = XINGS[id]; if (!X) return; if (kind === 'on') { X.onT = clock + .7; X.used++; } else X.wantT = clock + .7; },
+    xingOK(id, secs) { const X = XINGS[id]; return !!X && !!graph && xingOK(X, secs || 9); },
+    // le feu pour piétons d'un passage : 'walk' (vert), 'stop' (rouge) ou null (pas de feu)
+    pedLight(id) { const X = XINGS[id]; return X && X.sig ? (pedPhase(X).walk ? 'walk' : 'stop') : null; },
+    // un bus (fusion/eco.js) à d mètres des bandes, à la vitesse v : doit-il s'arrêter ? (quelqu'un traverse, ou attend
+    // au bord et le bus peut s'arrêter en douceur ; who : le bus, qui garde sa décision)
+    xingStop(id, d, v, who) {
+      const X = XINGS[id]; if (!X) return false;
+      const on = X.onT > clock;
+      if (d < (on ? -1.4 : -.6)) { if (X.busBy === who) X.busBy = null; return false; }   // déjà sur les bandes : il dégage
+      if (on) return true;
+      if (X.sig || !(X.wantT > clock)) { if (X.busBy === who) X.busBy = null; return false; }
+      if (X.busBy === who || d > v * v / 4 + 1) { X.busBy = who; X.busT = clock + .4; return true; }
+      return false;
+    },
+    get xingList() { return XINGS.map(X => ({ id: X.id, at: [Math.round(X.x * 10) / 10, Math.round(X.z * 10) / 10], node: X.n.id, hw: X.hw, sig: X.sig, grp: X.grp, used: X.used, want: X.wantT > clock, on: X.onT > clock })); },
     // le carrefour le plus proche d'un point (à moins de r mètres) : son numéro, ou -1
     nodeNear(x, z, r) {
       if (!graph) return -1;
