@@ -943,8 +943,7 @@
             sound('cp'); toast('🏃 Les convoyeurs sautent du fourgon et s’enfuient !');
             return;
           }
-          if (r.p.done) return fail('Le fourgon est arrivé à la banque');
-          if (d > 450) return fail('Tu as laissé filer le fourgon');
+          if (r.p.done) return fail('Le fourgon est arrivé à la banque');      // (il part de Port Ardent, loin : on a le temps)
           return;
         }
         const fw = [Math.sin(f.yaw), Math.cos(f.yaw)], back = (f.size ? f.size[2] / 2 : 2.6) + 1.3;

@@ -663,137 +663,144 @@ async function v24(browser) {
     return until(() => __fwMis.test.state() && !__fwMis.test.state().loading, null, 180000);
   };
   const out = async () => { if (await page.evaluate(() => !!__kitDbg.car)) { await leaveCar(); await W(500); } };
+  // ONLY=fourgon : seulement le fourgon (le reste de la deuxième série est sauté)
+  const ONLY = process.env.ONLY || '';
+  let ok, s, car, c0, c1, bg;
+  if (!ONLY) {
 
-  // --- la liste : 9 missions ; la deuxième série s'ouvre après « Le colis »
-  let L = await page.evaluate(() => __fwMis.list.map(m => m.id + (m.open ? '+' : '-')));
-  check('v24: 9 missions, only « Le colis » open at first', L.length === 9 && L.filter(x => x.endsWith('+')).length === 1 && L[0] === 'colis+', L);
-  await page.evaluate(() => __fwMis.test.setDone('colis', 1));
-  L = await page.evaluate(() => __fwMis.list.map(m => m.id + (m.open ? '+' : '-')));
-  check('v24: after « Le colis »: the race and « Contre la montre » open, the rest locked', L[1] === 'sprint+' && L[5] === 'chrono+' && L[2] === 'voleur-' && L[6] === 'filature-' && L[7] === 'import-' && L[8] === 'fourgon-', L);
-  await tp(96, -130.3); await W(1200);
-  await page.evaluate(() => __press('KeyF')); await W(800);
-  let p = await panel();
-  check('v24: Marco’s panel lists 9 missions, « La filature » locked behind « Contre la montre »', !!p && p.items.length === 9 && /🎯 6\. Contre la montre/.test(p.items[5]) && /🔒 7\. La filature/.test(p.items[6]), p && p.items);
-  await page.evaluate(() => __fwEco.test.close()); await W(400);
+    // --- la liste : 9 missions ; la deuxième série s'ouvre après « Le colis »
+    let L = await page.evaluate(() => __fwMis.list.map(m => m.id + (m.open ? '+' : '-')));
+    check('v24: 9 missions, only « Le colis » open at first', L.length === 9 && L.filter(x => x.endsWith('+')).length === 1 && L[0] === 'colis+', L);
+    await page.evaluate(() => __fwMis.test.setDone('colis', 1));
+    L = await page.evaluate(() => __fwMis.list.map(m => m.id + (m.open ? '+' : '-')));
+    check('v24: after « Le colis »: the race and « Contre la montre » open, the rest locked', L[1] === 'sprint+' && L[5] === 'chrono+' && L[2] === 'voleur-' && L[6] === 'filature-' && L[7] === 'import-' && L[8] === 'fourgon-', L);
+    await tp(96, -130.3); await W(1200);
+    await page.evaluate(() => __press('KeyF')); await W(800);
+    let p = await panel();
+    check('v24: Marco’s panel lists 9 missions, « La filature » locked behind « Contre la montre »', !!p && p.items.length === 9 && /🎯 6\. Contre la montre/.test(p.items[5]) && /🔒 7\. La filature/.test(p.items[6]), p && p.items);
+    await page.evaluate(() => __fwEco.test.close()); await W(400);
 
-  // --- 6. contre la montre : le parcours d'un pilote, pour les médailles (sans circulation)
-  if (!traffic) {
-    for (const key of ['h2r', 'sport']) {
-      await tp(60, -128); await W(500);
-      const g = await page.evaluate(([k, pts]) => __fwMis.test.ghost(k, pts, { max: 240 }), [key, C.CHRONO.pts]);
-      log('  (ghost ' + key + ')', JSON.stringify(g));
-      check('chrono: a pilot rides the whole course on the ' + key + ' (time ' + g.t + ' s, medals ' + [C.CHRONO.or, C.CHRONO.argent, C.CHRONO.bronze].join('/') + ')', g.done && !g.wrecked && g.hops === 0, g);
+    // --- 6. contre la montre : le parcours d'un pilote, pour les médailles (sans circulation)
+    if (!traffic) {
+      for (const key of ['h2r', 'sport']) {
+        await tp(60, -128); await W(500);
+        const g = await page.evaluate(([k, pts]) => __fwMis.test.ghost(k, pts, { max: 240 }), [key, C.CHRONO.pts]);
+        log('  (ghost ' + key + ')', JSON.stringify(g));
+        check('chrono: a pilot rides the whole course on the ' + key + ' (time ' + g.t + ' s, medals ' + [C.CHRONO.or, C.CHRONO.argent, C.CHRONO.bronze].join('/') + ')', g.done && !g.wrecked && g.hops === 0, g);
+      }
     }
-  }
-  let ok = await startM('chrono');
-  let s = await st(), car = await misCar();
-  check('chrono: the superbike at the kerb, « Monte sur le superbike »', ok && !!car && /superbike/.test(s.obj), { s, car });
-  let c0 = await cash();
-  await enter(car.x, car.z, car.yaw);
-  check('chrono: on the bike: « Va sur la ligne de départ »', await until(() => /ligne de départ/.test(__fwMis.test.state().obj), null, 8000), await st());
-  await carTo(C.CHRONO.pts[0][0], C.CHRONO.pts[0][1], -Math.PI / 2); await W(300);
-  ok = await waitStep(2, 60000);                                         // (3 s de jeu : ici, plus de 20 s)
-  check('chrono: on the line: 3, 2, 1, go', ok, await st());
-  const cps = await page.evaluate(() => __fwMis.test.R().cps.map(c => [c.x, c.z]));
-  // par chaque point, dans l'ordre : on attend que le jeu l'ait compté avant d'aller au suivant (une image peut durer
-  // plus d'une demi-seconde ici, quand un quartier se charge)
-  const viaCps = async (list, i0) => {
-    for (let i = 0; i < list.length; i++) {
-      await carTo(list[i][0], list[i][1], -Math.PI / 2);
-      await until(n => { const R = __fwMis.test.R(); return !R || R.over || R.cp > n; }, i0 + i, 10000);
-    }
-  };
-  await viaCps(cps, 0);
-  ok = await waitOver(120000);
-  let bg = await big(), c1 = await cash();
-  const best = await page.evaluate(() => __fwMis.test.save().best.chrono);
-  check('chrono: every point in time: MISSION RÉUSSIE 🥇 Or, 1 000 $, record saved', ok && /🥇 Or/.test(bg.text) && c1 - c0 === 1000 && best > 0, { bg, paid: c1 - c0, best, n: cps.length });
-  await out();
-  // rejouer : l'argent (la moitié de 500 $), puis trop lent (échec)
-  for (const [t, want] of [[C.CHRONO.or + 2, 'argent'], [C.CHRONO.bronze + 4, 'lent']]) {
-    await startM('chrono');
-    car = await misCar(); c0 = await cash();
+    let ok = await startM('chrono');
+    let s = await st(), car = await misCar();
+    check('chrono: the superbike at the kerb, « Monte sur le superbike »', ok && !!car && /superbike/.test(s.obj), { s, car });
+    let c0 = await cash();
     await enter(car.x, car.z, car.yaw);
+    check('chrono: on the bike: « Va sur la ligne de départ »', await until(() => /ligne de départ/.test(__fwMis.test.state().obj), null, 8000), await st());
     await carTo(C.CHRONO.pts[0][0], C.CHRONO.pts[0][1], -Math.PI / 2); await W(300);
-    await waitStep(2, 60000);
-    await viaCps(cps.slice(0, -1), 0);
-    await page.evaluate(t => { __fwMis.test.R().t = t; }, t);
-    const lc = cps[cps.length - 1]; await carTo(lc[0], lc[1], -Math.PI / 2);
+    ok = await waitStep(2, 60000);                                         // (3 s de jeu : ici, plus de 20 s)
+    check('chrono: on the line: 3, 2, 1, go', ok, await st());
+    const cps = await page.evaluate(() => __fwMis.test.R().cps.map(c => [c.x, c.z]));
+    // par chaque point, dans l'ordre : on attend que le jeu l'ait compté avant d'aller au suivant (une image peut durer
+    // plus d'une demi-seconde ici, quand un quartier se charge)
+    const viaCps = async (list, i0) => {
+      for (let i = 0; i < list.length; i++) {
+        await carTo(list[i][0], list[i][1], -Math.PI / 2);
+        await until(n => { const R = __fwMis.test.R(); return !R || R.over || R.cp > n; }, i0 + i, 10000);
+      }
+    };
+    await viaCps(cps, 0);
+    ok = await waitOver(120000);
+    let bg = await big(), c1 = await cash();
+    const best = await page.evaluate(() => __fwMis.test.save().best.chrono);
+    check('chrono: every point in time: MISSION RÉUSSIE 🥇 Or, 1 000 $, record saved', ok && /🥇 Or/.test(bg.text) && c1 - c0 === 1000 && best > 0, { bg, paid: c1 - c0, best, n: cps.length });
+    await out();
+    // rejouer : l'argent (la moitié de 500 $), puis trop lent (échec)
+    for (const [t, want] of [[C.CHRONO.or + 2, 'argent'], [C.CHRONO.bronze + 4, 'lent']]) {
+      await startM('chrono');
+      car = await misCar(); c0 = await cash();
+      await enter(car.x, car.z, car.yaw);
+      await carTo(C.CHRONO.pts[0][0], C.CHRONO.pts[0][1], -Math.PI / 2); await W(300);
+      await waitStep(2, 60000);
+      await viaCps(cps.slice(0, -1), 0);
+      await page.evaluate(t => { __fwMis.test.R().t = t; }, t);
+      const lc = cps[cps.length - 1]; await carTo(lc[0], lc[1], -Math.PI / 2);
+      ok = await waitOver(120000); bg = await big(); c1 = await cash();
+      if (want === 'argent') check('chrono replay: 🥈 Argent, half the reward (250 $)', ok && /🥈 Argent/.test(bg.text) && c1 - c0 === 250, { bg, paid: c1 - c0 });
+      else check('chrono: too slow: MISSION ÉCHOUÉE « Trop lent »', ok && /MISSION ÉCHOUÉE/i.test(bg.text) && /Trop lent/.test(bg.text), bg);
+      await W(1200); await out();
+    }
+
+    // --- 7. la filature : aller à l'aéroport, le suivre de loin, l'observer
+    await page.evaluate(() => __fwMis.test.setDone('chrono', 1));
+    ok = await startM('filature');
+    car = await misCar(); c0 = await cash();
+    let t0 = await pilot();
+    s = await st();
+    check('filature: Marco’s Compacte, Tony’s car parked at the airport, « Monte dans la Compacte »', ok && !!car && !!t0 && Math.hypot(t0.at[0] - C.TONY.spots[0][0], t0.at[1] - C.TONY.spots[0][1]) < 30 && /Compacte/.test(s.obj), { s, t0, car });
+    await enter(car.x, car.z, car.yaw);
+    check('filature: « Va à l’aéroport »', await until(() => /aéroport/.test(__fwMis.test.state().obj), null, 8000), await st());
+    await carTo(t0.at[0] - 62, 268.3, Math.PI / 2); await W(500);
+    ok = await waitStep(1, 30000);
+    check('filature: close enough: Tony drives off (« suis-le »)', ok && await toastSeen(/Tony démarre/, 5000), await toasts());
+    const T3 = await page.evaluate(() => { const t = __fwMis.test.R().tr; return { X: Array.from(t.X), Z: Array.from(t.Z), H: Array.from(t.H), N: t.N }; });
+    let maxS = 0, w0 = Date.now(), lat = 0, last = null;
+    while (Date.now() - w0 < 600000) {
+      const q = await page.evaluate(() => ({ p: __fwMis.test.pilots()[0], s: __fwMis.test.state() }));
+      if (!q.s || q.s.step === 2) { last = q; break; }
+      const sm = /👁️ (\d+) %/.exec(q.s.extra || ''); if (sm) maxS = Math.max(maxS, +sm[1]);
+      const pp = q.p; let bd = 1e9; for (let k = Math.max(0, pp.k - 4); k < Math.min(T3.N, pp.k + 5); k++) bd = Math.min(bd, Math.hypot(T3.X[k] - pp.at[0], T3.Z[k] - pp.at[1]));
+      if (Math.abs(pp.off) < 0.3 && !pp.done) lat = Math.max(lat, bd);
+      const kb = pp.k - 20;                                               // 40 m derrière lui, sur son tracé
+      if (kb >= 1) await page.evaluate(([x, z, h]) => { const c = __kitDbg.car; if (c) c.teleport(x, z, h); }, [T3.X[kb], T3.Z[kb], T3.H[kb]]);
+      await W(1500);
+      last = q;
+    }
+    s = await st();
+    check('filature: 40 m behind him all the way: not spotted, he parks at the Diner du Sud', !!s && s.step === 2 && maxS < 60, { s, maxS, last: last && last.p });
+    check('filature: Tony stays on his line (max ' + lat.toFixed(1) + ' m)', lat < (traffic ? 5 : 3.5), lat);
     ok = await waitOver(120000); bg = await big(); c1 = await cash();
-    if (want === 'argent') check('chrono replay: 🥈 Argent, half the reward (250 $)', ok && /🥈 Argent/.test(bg.text) && c1 - c0 === 250, { bg, paid: c1 - c0 });
-    else check('chrono: too slow: MISSION ÉCHOUÉE « Trop lent »', ok && /MISSION ÉCHOUÉE/i.test(bg.text) && /Trop lent/.test(bg.text), bg);
+    // (+1 800 $ ; une amende de 135 $ peut s'y retrancher : la voiture déplacée d'un coup derrière Tony grille parfois un feu)
+    check('filature: watched from afar: MISSION RÉUSSIE, 1 800 $', ok && /Tony retrouve Vlad/.test(bg.text) && /\+1 800 \$/.test(bg.text) && (c1 - c0 === 1800 || c1 - c0 === 1800 - 135), { bg, paid: c1 - c0 });
     await W(1200); await out();
-  }
+    // trop près : il te repère
+    await startM('filature');
+    car = await misCar(); await enter(car.x, car.z, car.yaw);
+    t0 = await pilot();
+    await carTo(t0.at[0] - 62, 268.3, Math.PI / 2); await W(500);
+    await waitStep(1, 30000);
+    for (const w1 = Date.now(); Date.now() - w1 < 240000;) {              // (jusqu'à ce qu'il te repère)
+      const q = await page.evaluate(() => ({ p: __fwMis.test.pilots()[0], s: __fwMis.test.state() }));
+      if (!q.s || !q.p) break;
+      const kb = Math.max(0, q.p.k - 4);                                   // collé à son pare-chocs
+      if (q.p.k >= 6) await page.evaluate(([x, z, h]) => { const c = __kitDbg.car; if (c) c.teleport(x, z, h); }, [T3.X[kb], T3.Z[kb], T3.H[kb]]);
+      await W(700);
+    }
+    ok = await waitOver(120000); bg = await big();
+    check('filature: glued to his bumper: MISSION ÉCHOUÉE « Tony t’a repéré »', ok && /repéré/.test(bg.text), bg);
+    await W(1200); await out();
 
-  // --- 7. la filature : aller à l'aéroport, le suivre de loin, l'observer
-  await page.evaluate(() => __fwMis.test.setDone('chrono', 1));
-  ok = await startM('filature');
-  car = await misCar(); c0 = await cash();
-  let t0 = await pilot();
-  s = await st();
-  check('filature: Marco’s Compacte, Tony’s car parked at the airport, « Monte dans la Compacte »', ok && !!car && !!t0 && Math.hypot(t0.at[0] - C.TONY.spots[0][0], t0.at[1] - C.TONY.spots[0][1]) < 30 && /Compacte/.test(s.obj), { s, t0, car });
-  await enter(car.x, car.z, car.yaw);
-  check('filature: « Va à l’aéroport »', await until(() => /aéroport/.test(__fwMis.test.state().obj), null, 8000), await st());
-  await carTo(t0.at[0] - 62, 268.3, Math.PI / 2); await W(500);
-  ok = await waitStep(1, 30000);
-  check('filature: close enough: Tony drives off (« suis-le »)', ok && await toastSeen(/Tony démarre/, 5000), await toasts());
-  const T3 = await page.evaluate(() => { const t = __fwMis.test.R().tr; return { X: Array.from(t.X), Z: Array.from(t.Z), H: Array.from(t.H), N: t.N }; });
-  let maxS = 0, w0 = Date.now(), lat = 0, last = null;
-  while (Date.now() - w0 < 600000) {
-    const q = await page.evaluate(() => ({ p: __fwMis.test.pilots()[0], s: __fwMis.test.state() }));
-    if (!q.s || q.s.step === 2) { last = q; break; }
-    const sm = /👁️ (\d+) %/.exec(q.s.extra || ''); if (sm) maxS = Math.max(maxS, +sm[1]);
-    const pp = q.p; let bd = 1e9; for (let k = Math.max(0, pp.k - 4); k < Math.min(T3.N, pp.k + 5); k++) bd = Math.min(bd, Math.hypot(T3.X[k] - pp.at[0], T3.Z[k] - pp.at[1]));
-    if (Math.abs(pp.off) < 0.3 && !pp.done) lat = Math.max(lat, bd);
-    const kb = pp.k - 20;                                               // 40 m derrière lui, sur son tracé
-    if (kb >= 1) await page.evaluate(([x, z, h]) => { const c = __kitDbg.car; if (c) c.teleport(x, z, h); }, [T3.X[kb], T3.Z[kb], T3.H[kb]]);
-    await W(1500);
-    last = q;
-  }
-  s = await st();
-  check('filature: 40 m behind him all the way: not spotted, he parks at the Diner du Sud', !!s && s.step === 2 && maxS < 60, { s, maxS, last: last && last.p });
-  check('filature: Tony stays on his line (max ' + lat.toFixed(1) + ' m)', lat < (traffic ? 5 : 3.5), lat);
-  ok = await waitOver(120000); bg = await big(); c1 = await cash();
-  check('filature: watched from afar: MISSION RÉUSSIE, 1 800 $', ok && /Tony retrouve Vlad/.test(bg.text) && c1 - c0 === 1800, { bg, paid: c1 - c0 });
-  await W(1200); await out();
-  // trop près : il te repère
-  await startM('filature');
-  car = await misCar(); await enter(car.x, car.z, car.yaw);
-  t0 = await pilot();
-  await carTo(t0.at[0] - 62, 268.3, Math.PI / 2); await W(500);
-  await waitStep(1, 30000);
-  for (const w1 = Date.now(); Date.now() - w1 < 240000;) {              // (jusqu'à ce qu'il te repère)
-    const q = await page.evaluate(() => ({ p: __fwMis.test.pilots()[0], s: __fwMis.test.state() }));
-    if (!q.s || !q.p) break;
-    const kb = Math.max(0, q.p.k - 4);                                   // collé à son pare-chocs
-    if (q.p.k >= 6) await page.evaluate(([x, z, h]) => { const c = __kitDbg.car; if (c) c.teleport(x, z, h); }, [T3.X[kb], T3.Z[kb], T3.H[kb]]);
-    await W(700);
-  }
-  ok = await waitOver(120000); bg = await big();
-  check('filature: glued to his bumper: MISSION ÉCHOUÉE « Tony t’a repéré »', ok && /repéré/.test(bg.text), bg);
-  await W(1200); await out();
+    // --- 8. import-export : la Concept devant l'hôtel, l'alarme, semer la police, la livrer
+    await page.evaluate(() => __fwMis.test.setDone('filature', 1));
+    ok = await startM('import');
+    car = await misCar(); c0 = await cash();
+    s = await st();
+    check('import: the Concept parked in front of the Grand Hôtel', ok && !!car && Math.hypot(car.x - C.HOTEL.spots[0][0], car.z - C.HOTEL.spots[0][1]) < 25 && /Grand Hôtel/.test(s.obj), { s, car });
+    await enter(car.x, car.z, car.yaw);
+    ok = await waitStep(1, 30000);
+    const w8 = await page.evaluate(() => __fwEco.state.wanted);
+    check('import: in the Concept: the alarm, the police (2 stars), « Sème la police »', ok && w8 >= 2 && await toastSeen(/alarme/, 4000) && /Sème la police/.test((await st()).obj), { w8, s: await st() });
+    await page.evaluate(() => __fwEco.test.clearWanted());
+    ok = await waitStep(2, 30000);
+    check('import: police lost: « Livre la Concept »', ok && /Livre la Concept/.test((await st()).obj), await st());
+    await page.evaluate(() => { const r = __fwMis.test.R(); r.car.damage = Math.min(1, (r.d0 || 0) + 0.35); });
+    await W(600);
+    s = await st();
+    check('import: a crash: the car is worth less (50 %)', /🏎️ 50 %/.test(s.extra), s.extra);
+    await carTo(96, -137.6, -Math.PI / 2); await W(300);
+    ok = await waitOver(120000); bg = await big(); c1 = await cash();
+    check('import: delivered: MISSION RÉUSSIE, 2 100 $ (70 % of 3 000 $)', ok && /Concept livrée à 50 %/.test(bg.text) && c1 - c0 === 2100, { bg, paid: c1 - c0 });
+    await W(1200); await out();
 
-  // --- 8. import-export : la Concept devant l'hôtel, l'alarme, semer la police, la livrer
-  await page.evaluate(() => __fwMis.test.setDone('filature', 1));
-  ok = await startM('import');
-  car = await misCar(); c0 = await cash();
-  s = await st();
-  check('import: the Concept parked in front of the Grand Hôtel', ok && !!car && Math.hypot(car.x - C.HOTEL.spots[0][0], car.z - C.HOTEL.spots[0][1]) < 25 && /Grand Hôtel/.test(s.obj), { s, car });
-  await enter(car.x, car.z, car.yaw);
-  ok = await waitStep(1, 30000);
-  const w8 = await page.evaluate(() => __fwEco.state.wanted);
-  check('import: in the Concept: the alarm, the police (2 stars), « Sème la police »', ok && w8 >= 2 && await toastSeen(/alarme/, 4000) && /Sème la police/.test((await st()).obj), { w8, s: await st() });
-  await page.evaluate(() => __fwEco.test.clearWanted());
-  ok = await waitStep(2, 30000);
-  check('import: police lost: « Livre la Concept »', ok && /Livre la Concept/.test((await st()).obj), await st());
-  await page.evaluate(() => { const r = __fwMis.test.R(); r.car.damage = Math.min(1, (r.d0 || 0) + 0.35); });
-  await W(600);
-  s = await st();
-  check('import: a crash: the car is worth less (50 %)', /🏎️ 50 %/.test(s.extra), s.extra);
-  await carTo(96, -137.6, -Math.PI / 2); await W(300);
-  ok = await waitOver(120000); bg = await big(); c1 = await cash();
-  check('import: delivered: MISSION RÉUSSIE, 2 100 $ (70 % of 3 000 $)', ok && /Concept livrée à 50 %/.test(bg.text) && c1 - c0 === 2100, { bg, paid: c1 - c0 });
-  await W(1200); await out();
+  }
 
   // --- 9. le fourgon : il roule, on le percute, les sacs, la police
   await page.evaluate(() => __fwMis.test.setDone('import', 1));
@@ -804,9 +811,14 @@ async function v24(browser) {
   await enter(car.x, car.z, car.yaw);
   const v0 = await pilot();
   ok = await until(() => { const p = __fwMis.test.pilots()[0]; return p && p.v > 4; }, null, 60000);
-  await W(3000);
+  // (sur ce serveur de test, le jeu tourne au ralenti : on attend qu'il ait fait quelques mètres)
+  ok = ok && await until(k0 => { const p = __fwMis.test.pilots()[0]; return p && p.k > k0 + 3; }, v0.k, 120000);
   const v1 = await pilot();
   check('fourgon: the van drives along its route', ok && v1.k > v0.k + 3, { v0, v1 });
+  check('fourgon: far from the van (it left Port Ardent), the mission goes on', (await st()) && (await st()).id === 'fourgon', await st());
+  // on le rattrape : la Muscle juste derrière lui, sur son tracé, puis on le percute
+  await page.evaluate(() => { const r = __fwMis.test.R(), t = r.tr, k = Math.max(0, r.p.k - 9), c = __kitDbg.car; if (c) c.teleport(t.X[k], t.Z[k], t.H[k]); });
+  await W(800);
   await page.evaluate(() => { const r = __fwMis.test.R(); r.f.damage = Math.min(1, r.dmg0 + 0.55); });
   ok = await waitStep(1, 30000);
   check('fourgon: rammed hard: the guards run away', ok && await toastSeen(/convoyeurs/, 4000), await toasts());
