@@ -104,6 +104,36 @@
     if (!clipsP) clipsP = loadSet(CLIPS).then(c => (clips = c));
     return clipsP;
   }
+  // assis (tables de jeu, machines à sous, salons) : la pose assise du kit (« SeatedIdle », celle du joueur au volant),
+  // recopiée au format des clips de la vie ; les hanches ramenées à l'échelle des clips de Néo Cité (0,991 debout)
+  let seatClip = null;
+  function sitClip() {
+    if (seatClip || !scene) return seatClip;
+    const gs = scene.animationGroups, g = gs.find(a => a.name === 'SeatedIdle' && a.targetedAnimations.length > 20);
+    if (!g) return null;
+    const idle = gs.find(a => a.name === 'Idle' && a.targetedAnimations.length > 20);
+    const hp = idle && idle.targetedAnimations.find(t => norm(t.target && t.target.name) === 'Hips' && t.animation.targetProperty === 'position');
+    const rest = hp && hp.animation.getKeys().length ? hp.animation.getKeys()[0].value.y || 0.9727 : 0.9727;
+    const tracks = []; let dur = 0;
+    for (const ta of g.targetedAnimations) {
+      const an = ta.animation, keys = an.getKeys(), fps = an.framePerSecond || 60, bone = norm(ta.target && ta.target.name), prop = an.targetProperty;
+      if (!keys.length || !(prop === 'rotationQuaternion' || (prop === 'position' && bone === 'Hips'))) continue;
+      const q = prop === 'rotationQuaternion', times = new Float32Array(keys.length), values = new Float32Array(keys.length * (q ? 4 : 3));
+      keys.forEach((k, i) => { times[i] = k.frame / fps; const v = k.value; if (q) values.set([v.x, v.y, v.z, v.w], i * 4); else values.set([v.x, v.y * 0.991 / rest, v.z], i * 3); });
+      tracks.push({ bone, q, times, values }); dur = Math.max(dur, times[keys.length - 1]);
+    }
+    return (seatClip = { duration: dur || 1, tracks, loop: true });
+  }
+  function sitDown(p) {
+    const c = sitClip(); if (!c) return false;
+    p.clip = c; p.t = rand() * c.duration; p.sitting = true; p.anim = 'sit';
+    return true;
+  }
+  function standUp(p) {
+    if (!p.sitting) return;
+    p.sitting = false; p.clip = null; p.anim = null;
+    const hips = p.nodes.get('Hips'); if (hips && p.hipsY) hips.position.y = p.hipsY;
+  }
 
   /* ------------------------------------------------------------ une personne ------------- */
   function spawn(cont, height) {
@@ -439,6 +469,8 @@
         p.kind = 'human'; p.fixed = [st.x, st.y != null ? st.y : y != null && y > -1 && y < 4 ? y : 0, st.z];
         p.face = Array.isArray(st.look) ? Math.atan2(st.look[0] - st.x, st.look[1] - st.z) : st.look === 'open' ? openSide(st.x, p.fixed[1], st.z) : (st.face || 0);
         p.state = 'stand'; p.stander = true; setAnim(p, 'idle');
+        if (st.sit) sitDown(p);
+        if (st.tag) p.tag = st.tag;
         people.push(p);
       }
       // combattants de l'octogone
@@ -668,6 +700,7 @@
   // comme les autres (elle tombe, se relève, s'enfuit, puis reprend sa marche dans les rues)
   function unfix(p) {
     if (!p.stander || !p.fixed) return !!p.path;
+    if (p.sitting) standUp(p);
     const x = p.fixed[0], z = p.fixed[2], y0 = p.fixed[1];
     for (let tries = 0; tries < 12; tries++) {
       const a = rand() * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a), pts = [[x, y0, z]];
@@ -750,7 +783,7 @@
   function animate(p, dt) {
     if (p.kind === 'fc') { if (p.clip) { p.t += dt; pose(p, p.clip, Math.min(p.t, p.clip.duration)); } return; }
     if (p.kind !== 'human') return;
-    if (p.clip) { p.t += dt; pose(p, p.clip, Math.min(p.t, p.clip.duration)); return; }
+    if (p.clip) { p.t += dt; pose(p, p.clip, p.clip.loop ? p.t % p.clip.duration : Math.min(p.t, p.clip.duration)); return; }
     if (!clips) return;
     const c = clips[p.anim] || clips.idle;
     if (!c) return;

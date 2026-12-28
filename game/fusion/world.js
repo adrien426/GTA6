@@ -769,6 +769,9 @@
     // en plein match au Dôme : on quitte le match (et la voiture du Dôme) avant de partir
     const SC = window.__fwScarab;
     if (SC && SC.busy) { try { SC.quit('travel'); } catch (e) {} await sleep(300); }
+    // assis à une table du casino : on se lève (les jetons misés sont réglés) avant de partir
+    const CA = window.__fwCasino;
+    if (CA && CA.seated) { try { CA.leave('travel'); } catch (e) {} await sleep(300); }
     if (G.driving) {
       try { G.exitCar(); } catch (e) {}
       await sleep(300);
@@ -937,7 +940,7 @@
   });
 
   /* ---------------------------------------------------------------- branchement à la ville --- */
-  let lastSched = 0, gbDone = null, welcome = '', lifeErr = 0, omegaErr = 0, ecoErr = 0, misErr = 0, scErr = 0;
+  let lastSched = 0, gbDone = null, welcome = '', lifeErr = 0, omegaErr = 0, ecoErr = 0, misErr = 0, scErr = 0, caErr = 0;
   window.__fwWater = water;
   window.__fw = {
     async build(kit) {
@@ -1015,6 +1018,10 @@
       if (window.__fwScarab && !trip) {
         try { window.__fwScarab.update(pos, hud, dt); } catch (e) { if (scErr++ < 5) console.warn('fusion: scarab', e); }
       }
+      // le casino (fusion/casino.js) : les tables tournent quand on est là, la caméra quand on est assis
+      if (window.__fwCasino && !trip) {
+        try { window.__fwCasino.update(pos, hud, dt); } catch (e) { if (caErr++ < 5) console.warn('fusion: casino', e); }
+      }
       // bienvenue en arrivant dans un autre monde (une fois par changement de lieu)
       const where = placeAt(x, z);
       if (where && where !== welcome && !trip) {
@@ -1031,6 +1038,8 @@
       // en plein match au Dôme : pas de repère (F ne sert à rien d'autre)
       const SC = window.__fwScarab;
       if (SC && SC.busy) return null;
+      // assis à une table du casino : les touches servent au jeu
+      if (window.__fwCasino && window.__fwCasino.seated) return null;
       for (const m of markers) if (Math.abs(x - m.x) < 1.7 && Math.abs(z - m.z) < 1.7) return m;
       const MI = window.__fwMis, mi = MI && MI.spotAt ? MI.spotAt(x, z) : null;
       if (mi) return mi;

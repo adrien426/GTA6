@@ -1043,6 +1043,10 @@
     // la Résidence Les Palmiers : la grande route de l'ouest, côté sud (entrée au nord) ; ton loft au rez-de-chaussée
     // (à louer ou à acheter), les voisins aux étages (leur hall B à droite), la place de parking privée à gauche
     { id: 'residence', kind: 'home', name: 'Résidence Les Palmiers', r: [-146, -24, -128, -12], door: 'n', edge: -9, h: 16.4, style: 'white', cl: 'w' },
+    // le casino : la grande route de l'ouest, côté sud (entrée au nord), à l'est de la Résidence ; marquise et tapis rouge
+    // sur le parvis ; dedans la caisse, le bar, les machines à sous, le blackjack, la roulette et la salle de cartes (poker)
+    // (le bâtiment, les tables et les jeux : fusion/casino.js)
+    { id: 'casino', kind: 'casino', name: 'Casino Le Trèfle d’Or', r: [-114, -50, -74, -16], door: 'n', edge: -9, h: 12.6, style: 'dark', cl: 'w' },
   ];
   // distributeurs de billets dans la rue (en plus de ceux des banques et des épiceries)
   // (sur le bord extérieur des trottoirs : avenue x = ±6..9, grande route z = 6..9)
@@ -1052,7 +1056,7 @@
     bank: { icon: '🏦', color: '#1565c0' }, cafe: { icon: '☕', color: '#6d4c41' }, grocery: { icon: '🛒', color: '#2e7d32' },
     guns: { icon: '🔫', color: '#6d4c41' }, hospital: { icon: '🏥', color: '#c62828' }, pharmacy: { icon: '💊', color: '#2e7d32' },
     hotel: { icon: '🛏️', color: '#6d4c41' }, fuel: { icon: '⛽', color: '#e65100' }, tuning: { icon: '🔧', color: '#37474f' },
-    school: { icon: '🚦', color: '#0d47a1' }, home: { icon: '🏠', color: '#00897b' },
+    school: { icon: '🚦', color: '#0d47a1' }, home: { icon: '🏠', color: '#00897b' }, casino: { icon: '🎰', color: '#b8860b' },
   };
   const FLOOR = 0.15, T = 0.3;
   function setupPlace(b) {
@@ -1127,7 +1131,7 @@
 
   /* --- la coque : sol, murs, vitrines, étages, toit, enseigne, auvent, parvis --- */
   function shell(b, o) {
-    const U = b.U, D = b.D, H0 = b.h > 5.8 ? ((b.kind === 'bank' && b.h > 12) || b.kind === 'hotel' ? 5.6 : 4.4) : b.h;
+    const U = b.U, D = b.D, H0 = b.H0 || (b.h > 5.8 ? ((b.kind === 'bank' && b.h > 12) || b.kind === 'hotel' ? 5.6 : 4.4) : b.h);
     b.H0 = H0;
     const ST = STY[b.style], ext = ST.plain, int = o.int || MAT.inWall;
     // parvis (au niveau du trottoir) et sol intérieur
@@ -1883,9 +1887,22 @@
   }
 
   /* --- un bâtiment complet --- */
+  // les outils de construction prêtés à d'autres modules (le casino, fusion/casino.js)
+  function kitTools() {
+    return {
+      kit: B, MAT, STY, FLOOR, T, L, ldir, lbox, lcol, lplane, lcyl, lquad, wall, seg, pane, shell, ceiling, roof, mainSign, signTex, boardTex,
+      atlas, sgn, fit, spot, staff, plant, sofaPair, tableSet, atm, counter, lampsOut, pbr, glowMat, canvasTex, tiles, marble, woodTex,
+      carpetTex, speckle, plaster, panels, stone, addBox, addPlane, addCyl, addCol, rnd, hex2,
+      setCur: b => { CUR = b; }, get cur() { return CUR; },
+      panel: PANEL, pay: (p, what) => pay(p, what), canPay: p => canPay(Math.round(p)), earn: (p, toBank) => earn(p, toBank),
+      sound: (k, v) => sound(k, v), money, toast, later, feed: (f, e) => feed(f, e), get S() { return S; }, changed: d => changed(d || 0),
+      wanted: () => wanted(), setWanted: n => setWanted(n), KIND,
+    };
+  }
   function build(b) {
     setupPlace(b);
     if (b.kind === 'tuning') { garageBuild(b); placeTail(b); return; }
+    if (b.kind === 'casino') { const CA = window.__fwCasino; if (CA && CA.build) CA.build(b, kitTools()); placeTail(b); return; }
     const U = b.U;
     const dwid = b.kind === 'bank' ? (b.bank === 'centrale' ? 3.6 : 2.8) : b.kind === 'hospital' ? (b.small ? 3 : 4.4) : b.kind === 'hotel' ? 4.2 : 2.2;
     b.du0 = U / 2 - dwid / 2; b.du1 = U / 2 + dwid / 2;
