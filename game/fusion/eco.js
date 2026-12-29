@@ -1067,6 +1067,10 @@
     { id: 'brasserie', kind: 'resto', name: 'Brasserie La Belle Époque', r: [-161, 12, -139, 30], door: 's', edge: 9, h: 7.6, style: 'stone', awning: ['#1b3a2f', '#f3e9d2'], cl: 'w' },
     // la boulangerie : côté sud (entrée au nord), entre la station ÉNERGIA et la Résidence ; la file devant la vitrine
     { id: 'boulangerie', kind: 'bakery', name: 'Boulangerie Le Fournil', r: [-176, -30, -162, -14], door: 'n', edge: -9, h: 7.6, style: 'plaster', awning: ['#8d5524', '#fff3e0'], cl: 'w' },
+    // la salle d'arcade : côté sud (entrée au nord), entre la pharmacie et la station ÉNERGIA ; des bornes pour tous les
+    // jeux du monde (Scarabolide en borne Deluxe), nos jeux d'arcade, les pinces à peluches, le comptoir des lots
+    // (le bâtiment, les machines et les jeux : fusion/arcade.js et fusion/arcade-games.js)
+    { id: 'arcade', kind: 'arcade', name: 'Néon Arcade', r: [-221.5, -44, -205.5, -14], door: 'n', edge: -9, h: 7.4, style: 'dark', cl: 'w' },
   ];
   // distributeurs de billets dans la rue (en plus de ceux des banques et des épiceries)
   // (sur le bord extérieur des trottoirs : avenue x = ±6..9, grande route z = 6..9)
@@ -1077,7 +1081,7 @@
     guns: { icon: '🔫', color: '#6d4c41' }, hospital: { icon: '🏥', color: '#c62828' }, pharmacy: { icon: '💊', color: '#2e7d32' },
     hotel: { icon: '🛏️', color: '#6d4c41' }, fuel: { icon: '⛽', color: '#e65100' }, tuning: { icon: '🔧', color: '#37474f' },
     school: { icon: '🚦', color: '#0d47a1' }, home: { icon: '🏠', color: '#00897b' }, casino: { icon: '🎰', color: '#b8860b' },
-    resto: { icon: '🍽️', color: '#2e5d4b' }, bakery: { icon: '🥐', color: '#a0522d' },
+    resto: { icon: '🍽️', color: '#2e5d4b' }, bakery: { icon: '🥐', color: '#a0522d' }, arcade: { icon: '🕹️', color: '#7b1fa2' },
   };
   const FLOOR = 0.15, T = 0.3;
   function setupPlace(b) {
@@ -2055,6 +2059,7 @@
     setupPlace(b);
     if (b.kind === 'tuning') { garageBuild(b); placeTail(b); return; }
     if (b.kind === 'casino') { const CA = window.__fwCasino; if (CA && CA.build) CA.build(b, kitTools()); placeTail(b); return; }
+    if (b.kind === 'arcade') { const AR = window.__fwArcade; if (AR && AR.build) AR.build(b, kitTools()); placeTail(b); return; }
     const U = b.U;
     const dwid = b.kind === 'bank' ? (b.bank === 'centrale' ? 3.6 : 2.8) : b.kind === 'hospital' ? (b.small ? 3 : 4.4) : b.kind === 'hotel' ? 4.2 : 2.2;
     b.du0 = U / 2 - dwid / 2; b.du1 = U / 2 + dwid / 2;

@@ -774,6 +774,9 @@
     // assis à une table du casino : on se lève (les jetons misés sont réglés) avant de partir
     const CA = window.__fwCasino;
     if (CA && CA.seated) { try { CA.leave('travel'); } catch (e) {} await sleep(300); }
+    // devant une borne de la salle d'arcade : on la quitte
+    const AR = window.__fwArcade;
+    if (AR && AR.on) { try { AR.close('travel'); } catch (e) {} }
     if (G.driving) {
       try { G.exitCar(); } catch (e) {}
       await sleep(300);
@@ -942,7 +945,7 @@
   });
 
   /* ---------------------------------------------------------------- branchement à la ville --- */
-  let lastSched = 0, gbDone = null, welcome = '', lifeErr = 0, omegaErr = 0, ecoErr = 0, misErr = 0, scErr = 0, caErr = 0;
+  let lastSched = 0, gbDone = null, welcome = '', lifeErr = 0, omegaErr = 0, ecoErr = 0, misErr = 0, scErr = 0, caErr = 0, arErr = 0;
   window.__fwWater = water;
   window.__fw = {
     async build(kit) {
@@ -1024,6 +1027,10 @@
       if (window.__fwCasino && !trip) {
         try { window.__fwCasino.update(pos, hud, dt); } catch (e) { if (caErr++ < 5) console.warn('fusion: casino', e); }
       }
+      // la salle d'arcade (fusion/arcade.js) : les écrans des bornes bougent quand on est là
+      if (window.__fwArcade && !trip) {
+        try { window.__fwArcade.update(pos, hud, dt); } catch (e) { if (arErr++ < 5) console.warn('fusion: arcade', e); }
+      }
       // bienvenue en arrivant dans un autre monde (une fois par changement de lieu)
       const where = placeAt(x, z);
       if (where && where !== welcome && !trip) {
@@ -1042,6 +1049,8 @@
       if (SC && SC.busy) return null;
       // assis à une table du casino : les touches servent au jeu
       if (window.__fwCasino && window.__fwCasino.seated) return null;
+      // devant l'écran d'une borne d'arcade : les touches sont à la borne
+      if (window.__fwArcade && window.__fwArcade.on) return null;
       // à table à la brasserie : F fait se lever
       if (EB && EB.mealOn) return null;
       for (const m of markers) if (Math.abs(x - m.x) < 1.7 && Math.abs(z - m.z) < 1.7) return m;

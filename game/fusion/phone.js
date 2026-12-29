@@ -109,7 +109,7 @@
     { k: 'cafe', i: '☕', n: 'Cafés' }, { k: 'grocery', i: '🛒', n: 'Épiceries' }, { k: 'vend', i: '🥤', n: 'Boissons, snacks' }, { k: 'resto', i: '🍽️', n: 'Restaurants' }, { k: 'bakery', i: '🥐', n: 'Boulangeries' }, { k: 'pharmacy', i: '💊', n: 'Pharmacies' },
     { k: 'hospital', i: '🏥', n: 'Hôpitaux' }, { k: 'garage', i: '🔧', n: 'Garages' }, { k: 'lot', i: '🔑', n: 'Concessions' },
     { k: 'home', i: '🏠', n: 'Logement' }, { k: 'hotel', i: '🛏️', n: 'Hôtel' }, { k: 'school', i: '🚦', n: 'Auto-école' }, { k: 'taxi', i: '🚕', n: 'Taxis' }, { k: 'bus', i: '🚏', n: 'Arrêts de bus' },
-    { k: 'guns', i: '🔫', n: 'Armureries' }, { k: 'casino', i: '🎰', n: 'Casino' }, { k: 'world', i: '🌍', n: 'Quartiers et jeux' },
+    { k: 'guns', i: '🔫', n: 'Armureries' }, { k: 'casino', i: '🎰', n: 'Casino' }, { k: 'arcade', i: '🕹️', n: 'Salle d’arcade' }, { k: 'world', i: '🌍', n: 'Quartiers et jeux' },
   ];
   const ICON = Object.fromEntries(CATS.map(c => [c.k, c.i]));
   ICON.tuning = '🔧';
