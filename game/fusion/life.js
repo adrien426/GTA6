@@ -438,7 +438,7 @@
   function planCross(p) {
     const T = window.__fwTraffic; if (!T || !T.ready || !T.xings) return false;
     const P = p.path, end = p.dir > 0 ? P[P.length - 1] : P[0], now = performance.now();
-    const list = T.xings(end[0], end[2], 18).sort((a, b) => Math.hypot(a.x - end[0], a.z - end[2]) - Math.hypot(b.x - end[0], b.z - end[2]));
+    const list = T.xings(end[0], end[2], navAt(end[0], end[2]) ? 42 : 18).sort((a, b) => Math.hypot(a.x - end[0], a.z - end[2]) - Math.hypot(b.x - end[0], b.z - end[2]));
     let tries = 0;
     for (const X of list) {
       if (p.xLast === X.id && now - p.xLastT < 60000) continue;             // il vient de traverser là

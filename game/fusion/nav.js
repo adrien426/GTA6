@@ -122,13 +122,13 @@
     if (pts.length < 2) return null;
     pts.nav = true; pts.len = len; return pts;
   }
-  // une promenade depuis a : un but à 25-70 m, plutôt devant soi (h : direction, ou null), qu'on peut vraiment atteindre
+  // une promenade depuis a : un but à 15-45 m, plutôt devant soi (h : direction, ou null), qu'on peut vraiment atteindre
   function wander(a, h, bad) {
     if (!query) return null;
     for (let t = 0; t < 7; t++) {
       const side = Math.random() < 0.5 ? 1 : -1;
       const an = h == null ? Math.random() * Math.PI * 2 : h + side * (t < 4 ? Math.random() * 1.4 : Math.random() * 2.4);
-      const d = (25 + Math.random() * 45) * (t < 4 ? 1 : 0.55), x = a[0] + Math.sin(an) * d, z = a[2] + Math.cos(an) * d;
+      const d = (15 + Math.random() * 30) * (t < 4 ? 1 : 0.55), x = a[0] + Math.sin(an) * d, z = a[2] + Math.cos(an) * d;
       const r = query.findNearestPoly({ x, y: a[1], z }, { halfExtents: { x: 5, y: 1.5, z: 5 } });
       if (!r.success || !r.nearestRef) continue;
       const q = r.nearestPoint; if (Math.hypot(q.x - a[0], q.z - a[2]) < 8) continue;
