@@ -41,6 +41,7 @@ Tant que Pages publie `main`, le site principal fonctionne (grâce au `index.htm
 | --- | --- |
 | `game/index.html` | la page d'entrée du jeu, publiée telle quelle, sans compilation |
 | `game/fusion/` | les modules du monde : ville, habitants, économie, circulation, conduite, ciel et météo… |
+| `game/lib/recast/` | Recast / Detour (recast-navigation-js 0.44.0, licence MIT) : les chemins et la foule, utilisés par `game/fusion/nav.js` |
 | `game/assets/`, `game/lib/` | le moteur 3D (Babylon.js) |
 | `game/kj/`, `game/models/`, `game/palmera/`, `game/fc27/`… | les modèles 3D de nos jeux |
 | `game/scarabolide/` | Scarabolide, le jeu complet ; sa physique (`physics.js`, `bots.js`) sert aussi au Dôme de la ville (`game/fusion/scarab.js`) |
@@ -84,6 +85,7 @@ node tools/probe_v26.js v26 8960    # le Dôme Scarabolide 🪲 : la vraie physi
 node tools/probe_v27.js v27 8999    # le casino Le Trèfle d'Or 🎰 : caisse, bar, blackjack, roulette, machines à sous, poker, le vigile
 node tools/probe_v28.js v28 9010    # des clients partout, la Brasserie La Belle Époque 🍽️ (repas assis) et la Boulangerie Le Fournil 🥐
 node tools/probe_v29.js v29 9020    # la salle d'arcade Néon Arcade 🕹️ : les bornes de tous les jeux, nos 9 jeux d'arcade, jetons, tickets, lots
+node tools/probe_recast.js 60          # les passants avec Recast (?nav=recast) et sans (?nav=old) : murs, croisements, temps par image
 ```
 
 L'image est nette sur tous les écrans : elle n'est jamais calculée plus petite que l'écran puis agrandie (c'est ce qui la rendait floue sur téléphone). Sur un téléphone ou un écran très fin, elle est même calculée plus finement que l'écran, avec un léger filtre de netteté. En qualité « Auto », quand le jeu rame, il coupe d'abord les effets lourds et baisse la définition en dernier.

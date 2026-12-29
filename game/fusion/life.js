@@ -259,7 +259,16 @@
     return false;
   }
   const noWalk = (x, z) => !!(window.__fwOmega && window.__fwOmega.noWalk && window.__fwOmega.noWalk(x, z)) || !!(window.__fwScarab && window.__fwScarab.noWalk && window.__fwScarab.noWalk(x, z)) || onRoad(x, z);
+  // la navigation Recast (fusion/nav.js), quand le quartier autour de ce point est prêt ; sinon les lignes droites d'avant
+  const navAt = (x, z) => { const N = window.__fwNav; return N && N.on && N.has(x, z) ? N : null; };
+  const navEnv = { ground, okY: y => okY(y), clear: (ax, az, bx, bz, y) => clear(ax, az, bx, bz, y), noWalk: (x, z) => noWalk(x, z) || busyAt(x, z), areaLoaded: (x, z, r) => areaLoaded(x, z, r) };
   function makePath(cx, cz, r) {
+    if (navAt(cx, cz)) for (let t = 0; t < 8; t++) {
+      const x = cx + (rand() * 2 - 1) * r, z = cz + (rand() * 2 - 1) * r, y = ground(x, z), N = navAt(x, z);
+      if (!N || !okY(y) || noWalk(x, z)) continue;
+      const w = N.wander([x, y, z], null, null);
+      if (w) return w;
+    }
     for (let tries = 0; tries < 40; tries++) {
       const x = cx + (rand() * 2 - 1) * r, z = cz + (rand() * 2 - 1) * r, y0 = ground(x, z);
       if (!okY(y0) || noWalk(x, z)) continue;
@@ -312,6 +321,8 @@
   }
   function crowdPlace(p, path) {
     p.xg = null; if (p.speed0) { p.speed = p.speed0; p.speed0 = 0; }
+    if (p.ag) window.__fwNav.release(p);
+    p.ox = p.oz = 0; p.stuckT = 0;
     p.path = path; p.s = rand() * (path.length - 1); p.dir = rand() < 0.5 ? 1 : -1;
     p.state = 'walk'; p.timer = 0; p.parked = false; p.anim = null; setAnim(p, 'walk');
     p.holder.setEnabled(true); placeNow(p);
@@ -357,6 +368,8 @@
   }
   // au bout de sa rue, le passant de la foule continue : tout droit, à gauche, à droite… sinon il fait demi-tour
   function contPath(end, h0) {
+    const N = navAt(end[0], end[2]), w = N && N.wander(end, h0, null);
+    if (w) return w;
     const side = rand() < 0.5 ? 1 : -1;
     const turns = rand() < 0.4 ? [1.57 * side, -1.57 * side, 0, 0.6 * side, -0.6 * side] : [0, 0.5 * side, 1.57 * side, -1.57 * side, -0.5 * side];
     for (const t of turns) {
@@ -384,6 +397,15 @@
   const xStats = { plans: 0, starts: 0, done: 0, back: 0, gaveUp: 0, maxWait: 0 };
   // du point a ([x, y, z]) jusqu'à (bx, bz) sur le trottoir : des points tous les 2 m environ, ou null si l'on ne passe pas
   function sideLine(a, bx, bz) {
+    const s = straightLine(a, bx, bz), N = s ? null : navAt(bx, bz);
+    if (s || !N) return s;
+    const y = ground(bx, bz), w = okY(y) && N.path(a, [bx, y, bz]);          // un obstacle entre les deux : on le contourne
+    if (!w || w.len > 45) return null;
+    const e = w[w.length - 1];
+    if (Math.hypot(e[0] - bx, e[2] - bz) > 0.05) w.push([bx, y, bz]);
+    return w;
+  }
+  function straightLine(a, bx, bz) {
     const L = Math.hypot(bx - a[0], bz - a[2]), n = Math.max(1, Math.round(L / 2)), pts = [a.slice()];
     for (let k = 1; k <= n; k++) {
       const f = k / n, x = a[0] + (bx - a[0]) * f, z = a[2] + (bz - a[2]) * f, y = ground(x, z), lp = pts[pts.length - 1];
@@ -568,6 +590,7 @@
     if (M && M.P === P) finishMatch('');
     P.busy = false;
     const was = P.state;
+    if (window.__fwNav) for (const p of P.people || []) window.__fwNav.release(p);
     P.state = 'off'; P.tok = (P.tok || 0) + 1;
     if (was === 'on') { (P.people || []).forEach(dispose); P.people = []; disposeBall(P.ballObj); P.ballObj = null; }
   }
@@ -581,6 +604,27 @@
     const fw = dx * Math.sin(yaw) + dz * Math.cos(yaw), lat = dx * Math.cos(yaw) - dz * Math.sin(yaw);
     return Math.abs(lat) < c.size[0] / 2 + 0.35 && Math.abs(fw) < c.size[2] / 2 + 0.35;
   }
+  // longueur du morceau de chemin sous ses pieds (2 m pour les lignes droites, moins près des coins d'un chemin Recast)
+  function segLen(p) {
+    const P = p.path; if (!P.nav) return 2;
+    const n = P.length - 1, i = Math.max(0, Math.min(n - 1, p.dir > 0 ? Math.floor(p.s) : Math.ceil(p.s) - 1));
+    return Math.max(0.1, Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][2] - P[i][2]));
+  }
+  // un pas avec Recast : la foule (Detour Crowd) a déjà déplacé ce passant en évitant les autres
+  function navStep(p, fo, dt) {
+    const N = window.__fwNav, c = N.at(p.path, fo.s);
+    p.s = fo.s; p.ox = fo.x - c[0]; p.oz = fo.z - c[2];
+    // bloqué (un attroupement, une voiture garée depuis) : au bout de 4 s il choisit un autre chemin
+    if (!p.sk || Math.hypot(fo.x - p.sk[0], fo.z - p.sk[1]) > 0.6) { p.sk = [fo.x, fo.z]; p.stuckT = 0; return; }
+    p.stuckT = (p.stuckT || 0) + dt;
+    if (p.stuckT < 4) return;
+    p.stuckT = 0; p.sk = null; navStat.replans++;
+    const y = p.holder.position.y, w = !p.xg && p.roam && N.wander([fo.x, y, fo.z], null, null);
+    if (w) { p.path = w; p.s = 0; p.dir = 1; p.ox = p.oz = 0; }
+    else if (!p.xg) p.dir = -p.dir;
+    else { N.release(p); p.ox = p.oz = 0; }
+  }
+  const navStat = { replans: 0 };
   const angle = (a, b, k) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
   function step(p, dt, pos) {
     const h = p.holder;
@@ -651,13 +695,15 @@
       if (p.timer <= 0) flee(p, pos, 4 + rand() * 2);
     } else if (p.state === 'flee') {
       p.timer -= dt;
-      p.s += p.dir * p.run * dt / 2;
+      p.s += p.dir * p.run * dt / segLen(p);
       if (p.s >= L || p.s <= 0) { p.s = Math.max(0, Math.min(L, p.s)); p.dir = -p.dir; }
       if (p.timer <= 0) { p.state = 'walk'; setAnim(p, 'walk'); }
     } else if (p.state === 'walk') {
       if (near) { p.state = 'wait'; p.timer = 2.5; setAnim(p, 'idle'); }
       else {
-        p.s += p.dir * p.speed * dt / 2;
+        const fo = p.ag ? window.__fwNav.follow(p) : null;
+        if (fo) navStep(p, fo, dt);
+        else p.s += p.dir * p.speed * dt / segLen(p);
         if (p.s >= L || p.s <= 0) {
           p.s = Math.max(0, Math.min(L, p.s));
           if (p.xg) { xingArrive(p); P = p.path; L = P.length - 1; }
@@ -691,9 +737,14 @@
       }
     }
     const i = Math.min(L - 1, Math.floor(p.s)), f = p.s - i, a = P[i], b = P[i + 1];
-    h.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
+    if (p.ox || p.oz) {                                  // écarté de son chemin pour éviter quelqu'un : il y revient en marchant
+      if (!p.ag && (p.state === 'walk' || p.state === 'flee')) { const k = Math.exp(-1.5 * dt); p.ox *= k; p.oz *= k; if (Math.abs(p.ox) + Math.abs(p.oz) < 0.01) p.ox = p.oz = 0; }
+    }
+    const hx = h.position.x, hz = h.position.z;
+    h.position.set(a[0] + (b[0] - a[0]) * f + (p.ox || 0), a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f + (p.oz || 0));
+    const mx = h.position.x - hx, mz = h.position.z - hz, moved = p.ag && p.state === 'walk' && dt > 0 && Math.hypot(mx, mz) > 0.25 * dt;
     const calm = p.state === 'walk' || p.state === 'wait' || p.state === 'curb';
-    const head = near && calm ? Math.atan2(pos.x - h.position.x, pos.z - h.position.z) : p.state === 'curb' && p.xg ? Math.atan2(p.xg.B[0] - p.xg.A[0], p.xg.B[2] - p.xg.A[2]) : Math.atan2((b[0] - a[0]) * p.dir, (b[2] - a[2]) * p.dir);
+    const head = near && calm ? Math.atan2(pos.x - h.position.x, pos.z - h.position.z) : p.state === 'curb' && p.xg ? Math.atan2(p.xg.B[0] - p.xg.A[0], p.xg.B[2] - p.xg.A[2]) : moved ? Math.atan2(mx, mz) : Math.atan2((b[0] - a[0]) * p.dir, (b[2] - a[2]) * p.dir);
     if (p.state !== 'fall' && p.state !== 'yelp') h.rotation.y = angle(h.rotation.y, head, Math.min(1, dt * (p.state === 'flee' ? 10 : 6)));
   }
   // touché (voiture, poing, pied) : la personne tombe puis se relève, le chien sursaute ; ensuite ils s'enfuient
@@ -1621,6 +1672,7 @@
       react(now, pos);
       try { crowdTick(now, pos); } catch (e) { if (CROWD.fail++ < 3) console.warn('fusion: foule', e); }
       clientsTick(now, pos);
+      if (window.__fwNav) { const all = []; for (const P of POPS) if (P.people) for (const p of P.people) if (p.path || p.ag) all.push(p); window.__fwNav.tick(navEnv, pos, all, dt); }
       for (const P of POPS) {
         const d = Math.hypot(pos.x - P.c[0], pos.z - P.c[1]);
         if (P.state === 'on' || P.state === 'loading') { if (d > P.act + 120) deactivate(P); }
@@ -1685,6 +1737,23 @@
       return Object.assign({}, xStats, { now });
     },
     client: clientApi,
+    // (pour les essais, tools/probe_recast.js) chaque passant de la foule : place exacte, état, sur un passage piéton ou non
+    walkers() {
+      return CROWD.people.map((p, i) => ({ i, on: !p.parked, x: p.holder.position.x, y: p.holder.position.y, z: p.holder.position.z, st: p.state, xg: p.xg ? p.xg.ph : null, ag: !!p.ag, nav: !!(p.path && p.path.nav), dir: p.dir }));
+    },
+    get navStat() { return navStat; },
+    // des paires de passants face à face sur le même trottoir : [i, j] de chaque paire
+    faceOff() {
+      const L = CROWD.people.filter(p => !p.parked), out = [];
+      for (let k = 0; k + 1 < L.length; k += 2) {
+        const a = L[k], b = L[k + 1], h = a.holder.position, N = navAt(h.x, h.z), path = a.path && a.path.length > 6 && !a.xg ? a.path : null;
+        if (!path || (window.__fwNav && window.__fwNav.on && !N)) continue;
+        crowdPlace(a, path); a.s = 0; a.dir = 1; placeNow(a);
+        crowdPlace(b, path); b.s = path.length - 1; b.dir = -1; placeNow(b);
+        out.push([CROWD.people.indexOf(a), CROWD.people.indexOf(b)]);
+      }
+      return out;
+    },
     // (pour les essais) où sont les gens en ce moment (passants des quartiers et foule)
     peopleAt() {
       const out = [];
