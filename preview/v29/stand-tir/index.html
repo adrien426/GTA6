@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stand de tir Omega</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion : un jeu de stand de tir et d'atelier, net et militaire
+   IDEA un banc d'essai balistique : établi de matériaux classés par époque, mannequin de test, registre des impacts
+   PICTURE le mannequin équipé de la fusion, sur lequel on tire en cliquant
+   COLOUR sable coyote, encre presque noire, acier, orange signal pour la fusion et les perforations
+   TYPE Saira Condensed (lettrage de marquage) + Barlow
+   LAYOUT laptop : titre + bouton max et prix, mannequin à gauche, attaque + jauges à droite ; puis la Machine Omega (dessin, prix, combat) et l'arsenal en grille ; atelier du soldat en grille ; téléphone : empilé */
+:root{color-scheme:light dark;--bg:light-dark(#e9dcc4,#15130f);--panel:light-dark(#f6efe1,#201d17);--ink:light-dark(#1b1a17,#efe6d4);--mute:light-dark(#5e574a,#a89f8c);--line:light-dark(#cdbb9b,#3a342a);--booth:light-dark(#2b2a26,#0b0a08);--acc:#ff5a1f;--ok:light-dark(#2f6f4f,#62b58a);--steel:#5a6470}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Saira Condensed",Impact,sans-serif;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px)}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:6px}
+h3{font-size:22px}
+.sub{color:var(--mute);margin:6px 0 0;max-width:72ch}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.max{font:800 22px "Saira Condensed",sans-serif;min-height:56px;padding:0 26px;border-radius:10px;background:var(--acc);border:0;color:#fff;cursor:pointer;box-shadow:0 4px 0 #b33a0e}
+.max:active{transform:translateY(3px);box-shadow:0 1px 0 #b33a0e}
+.game{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:18px}
+.booth{background:var(--booth);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-height:560px}
+.booth svg{flex:1;width:100%;min-height:480px;cursor:crosshair;display:block;touch-action:manipulation}
+.hint{color:#d8ccb4;font-size:14px;padding:10px 14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid #3b3830}
+.hint b{color:#fff}
+.side{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+label.f{display:block;font-weight:600;font-size:14px;margin:0 0 4px}
+select,.inp{width:100%;font:16px Barlow,sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.hot{background:var(--acc);border-color:var(--acc);color:#fff}
+.res{font-family:"Saira Condensed",sans-serif;font-size:clamp(26px,3vw,34px);font-weight:800;line-height:1.1;margin:0 0 6px}
+.res.pen{color:var(--acc)}.res.stop{color:var(--ok)}
+.ms{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) 3.6em;gap:6px 10px;align-items:center;font-size:14px}
+.ms .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ms small{color:var(--mute)}
+.bar{height:11px;background:color-mix(in srgb,var(--line) 60%,transparent);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;transition:width .35s}
+.log{list-style:none;margin:10px 0 0;padding:0;max-height:170px;overflow:auto;font-size:14px}
+.log li{padding:4px 0;border-top:1px solid var(--line)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:8px;font-size:13px;color:var(--mute)}
+.sum b{display:block;color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tools{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:14px;max-width:640px}
+.shop{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px;margin-top:16px}
+.cat header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.cat header div{display:flex;gap:6px}
+.cat header button{min-height:36px;font-size:14px;padding:0 10px}
+.cat .fu{font-size:14px;color:var(--mute);margin:4px 0 8px}
+.cat .fu b{color:var(--acc)}
+.list{max-height:340px;overflow:auto;border-top:1px solid var(--line)}
+.list label{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
+.list input{width:20px;height:20px;accent-color:var(--acc);margin:0}
+.list small{color:var(--mute);font-size:13px;text-align:right;max-width:13em;font-variant-numeric:tabular-nums}
+.eg{font:800 16px "Saira Condensed",sans-serif;color:var(--acc);padding:12px 2px 4px;border-bottom:1px solid var(--line)}
+.addf{margin-top:16px}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:10px;align-items:end;margin-top:8px}
+.ag .wide{grid-column:span 2}
+.go button{width:100%}
+.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:14px}
+.clw{max-height:620px;overflow:auto;margin-top:10px;padding-right:6px;border-block:1px solid var(--line)}
+.cl{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) max-content;gap:4px 10px;align-items:center;font-size:14px;padding-block:8px}
+.cl .n{font-weight:600}.cl .n small{display:block;color:var(--mute);font-weight:400}
+.cl .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cl .b{height:14px;background:color-mix(in srgb,var(--line) 50%,transparent);border-radius:4px;overflow:hidden}
+.cl .b i{display:block;height:100%}
+.om{color:var(--acc)}
+.note{font-size:13px;color:var(--mute);margin-top:18px;max-width:80ch}
+.hdr{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.hdr .hp{font-size:14px;color:var(--mute);text-align:right;text-decoration:none;line-height:1.4}
+.hdr .hp b{color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums}
+.hdr .hp u{text-underline-offset:3px}
+#arsenal{scroll-margin-top:8px}
+.arsg{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"m p" "d p";gap:20px;align-items:start;margin-top:18px}
+.arsg .booth{grid-area:m;min-height:0}
+.arsg .booth svg{flex:none;height:auto;aspect-ratio:600/380;min-height:0;cursor:default}
+.pcard{grid-area:p}.dcard{grid-area:d}
+.big{font:800 clamp(34px,4.6vw,54px)/1.05 "Saira Condensed",Impact,sans-serif;color:var(--acc);margin-top:2px}
+.lbl{font-weight:600;font-size:14px;color:var(--mute)}
+.pc{font-size:14px;color:var(--mute);margin:8px 0 12px}
+.rows{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) max-content;gap:6px 10px;align-items:center;font-size:14px}
+.rows .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.rows small{color:var(--mute)}
+.list span em{display:block;font-style:normal;font-size:13px;color:var(--mute)}
+@media(max-width:900px){.arsg{grid-template-columns:minmax(0,1fr);grid-template-areas:"m" "p" "d"}}
+@media(max-width:600px){.hdr{align-items:flex-start}.hdr .hp{text-align:left}}
+@media(max-width:900px){.game,.cmp{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.cl{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) max-content;font-size:13px}.booth{min-height:460px}.booth svg{min-height:400px}.ag .wide{grid-column:auto}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div><h1>Stand de tir Omega</h1>
+    <p class="sub">« Tout au max » fusionne tout d'un coup : l'équipement du soldat et tout l'arsenal militaire. Clique sur le mannequin pour l'attaquer avec l'arme fusionnée, la Machine Omega ou n'importe quelle arme de l'histoire. Plus bas, la Machine Omega réunit chars, avions de chasse, navires, sous-marins, missiles et techniques de combat, avec son prix estimé, et tu peux la faire combattre.</p></div>
+    <div class="hdr"><button class="max" id="bMax">Tout au max</button><a class="hp" id="hdrPrice" href="#arsenal"></a></div>
+  </div>
+
+  <div class="game">
+    <div class="booth">
+      <svg id="dummy" viewBox="0 0 300 470" preserveAspectRatio="xMidYMid meet" aria-label="Mannequin de test : cliquer pour tirer"></svg>
+      <div class="hint"><span><b>Clic</b> = tir à l'endroit visé (la précision dépend des optiques)</span><span id="kgTxt"></span></div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <label class="f" for="atk">Arme de l'attaquant</label>
+        <select id="atk"></select>
+        <div class="btns">
+          <button class="hot" id="bTorso">Tir au torse</button>
+          <button id="bHead">Tir à la tête</button>
+          <button id="bBurst">Rafale de 10</button>
+          <button id="bAll">Attaque de toute l'histoire</button>
+          <button id="bReset">Nouveau mannequin</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="res" id="res">Prêt à tirer</div>
+        <div class="ms" id="meters"></div>
+        <ul class="log" id="log"></ul>
+      </div>
+      <div class="card"><div class="sum" id="sum"></div></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="arsenal" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
+  <h2>Arsenal militaire : la Machine Omega</h2>
+  <p class="sub" id="arsTotal"></p>
+  <div class="arsg">
+    <div class="booth"><svg id="machine" viewBox="0 0 600 380" preserveAspectRatio="xMidYMid meet" role="img" aria-label="La Machine Omega"></svg><div class="hint"><span id="mStats"></span></div></div>
+    <div class="card pcard"><div class="lbl">Prix estimé de tout ce qui est fusionné</div><div class="big" id="price"></div><p class="pc" id="priceCmp"></p><div class="rows" id="bill"></div></div>
+    <div class="card dcard"><div class="sum" id="mSum"></div>
+      <label class="f" for="opp" style="margin-top:14px">Adversaire de la Machine Omega</label><select id="opp"></select>
+      <div class="btns"><button class="hot" id="bDuel">Combat</button><button id="bGaunt">Combattre tout l'arsenal à la suite</button></div>
+      <div class="res" id="dRes" style="margin-top:12px"></div><div class="ms" id="dMeters"></div><ul class="log" id="dLog"></ul>
+    </div>
+  </div>
+  <div class="tools"><input class="inp" id="q2" type="search" placeholder="Chercher : Rafale, Japon, 1944, porte-avions…" aria-label="Chercher dans l'arsenal"></div>
+  <div class="shop" id="ars"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Atelier du soldat</h2>
+  <p class="sub" id="total"></p>
+  <div class="tools">
+    <input class="inp" id="q" type="search" placeholder="Chercher : kevlar, bronze, Japon, titane, 1916…" aria-label="Chercher dans l'atelier">
+  </div>
+  <div class="shop" id="shop"></div>
+  <form class="card addf" id="addF">
+    <h3>Il en manque un ? Ajoute-le</h3>
+    <div class="ag">
+      <div><label class="f" for="aCat">Catégorie</label><select id="aCat"><option value="vest">Gilet ou armure</option><option value="helm">Casque</option><option value="prot">Autre protection</option><option value="gun">Matériau d'arme</option><option value="supp">Silencieux</option><option value="opt">Optique</option><option value="atk">Arme d'attaque</option></select></div>
+      <div><label class="f" for="aZone">Zone (protections)</label><select id="aZone"><option value="eyes">Yeux</option><option value="neck">Cou</option><option value="arms">Bras</option><option value="legs">Jambes</option><option value="shield">Bouclier</option></select></div>
+      <div class="wide"><label class="f" for="aName">Nom</label><input class="inp" id="aName" required maxlength="60" placeholder="ex. Armure en écailles de dragon"></div>
+      <div><label class="f" for="aYear">Année</label><input class="inp" id="aYear" maxlength="12" value="2026"></div>
+      <div><label class="f" for="aVal" id="aValL">Protection (0 à 100)</label><input class="inp" id="aVal" type="number" min="0" max="100" value="50" required></div>
+      <div class="go"><button class="hot" type="submit">Ajouter et cocher</button></div>
+    </div>
+  </form>
+</div></section>
+
+<section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="wrap">
+  <h2>Ce que donne la fusion du soldat</h2>
+  <p class="sub">Simulé avec ta fusion actuelle, sur un mannequin neuf, avec des tirs au torse jusqu'à la mise hors de combat. « Perce » ou « arrêté » indique ce que fait le premier coup, et « 99+ » veut dire que le mannequin tient encore après 99 coups.</p>
+  <div class="cmp">
+    <div><h3>Ton arme fusionnée contre chaque gilet et armure de l'histoire</h3><div class="clw"><div class="cl" id="cmpA"></div></div></div>
+    <div><h3>Ta protection fusionnée contre chaque arme de l'histoire</h3><div class="clw"><div class="cl" id="cmpB"></div></div></div>
+  </div>
+  <p class="note">Tous les chiffres sont des valeurs de jeu simplifiées, pas des données balistiques réelles. Un soldat porte en général entre 20 et 50 kg d'équipement : tout porter en même temps serait impossible, et le poids affiché le montre. Un silencieux atténue le bruit sans rendre le tir muet. La puissance d'une arme dépend surtout de sa munition : les matériaux la rendent surtout plus fiable, plus légère et plus durable. Aucune protection portable n'arrête un obus, une roquette ou un trébuchet, d'où les armes à 100 de puissance. Les prix sont des ordres de grandeur arrondis, en euros d'aujourd'hui : le prix d'achat ou de construction d'un exemplaire (une batterie pour la défense antiaérienne), sans la recherche, l'entretien ni les munitions. Les pièces anciennes sont estimées au prix d'une réplique ou converties depuis leur coût d'époque, et les éléments sans prix connu ne sont pas comptés. Les combats de la Machine Omega sont un jeu : attaque, défense et structure sont des valeurs inventées pour comparer, pas des capacités réelles. Les armes nucléaires, chimiques et biologiques ne sont pas incluses.</p>
+</div></section>
+
+<script>
+{
+const T=(s,k)=>s.trim().split("\n").map(l=>{const a=l.split("|");const o={n:a[0].trim(),y:a[1].trim()};k.forEach((key,i)=>{const v=a[i+2].trim();o[key]=isNaN(+v)?v:+v;});return o;});
+const yn=y=>{if(/préhist/i.test(y))return -10000;const m=String(y).match(/-?\d+/);return m?+m[0]:9999;};
+const ERA=[[500,"Préhistoire et Antiquité"],[1500,"Moyen Âge"],[1800,"Du XVIe au XVIIIe siècle"],[1914,"XIXe siècle et Belle Époque"],[1946,"Guerres mondiales"],[2000,"Seconde moitié du XXe siècle"],[Infinity,"XXIe siècle"]];
+const era=y=>ERA.find(e=>yn(y)<e[0])[1];
+const sortY=a=>a.sort((x,z)=>yn(x.y)-yn(z.y));
+const ZN={eyes:"yeux",neck:"cou",arms:"bras",legs:"jambes",shield:"bouclier"};
+
+const CAT=[
+ {id:"vest",t:"Gilets et armures de corps",s:"gilets, armures et matériaux de corps",u:o=>`prot. ${o.p}`,items:T(`
+Peau de bête|préhistoire|4|3|.5|.05
+Écailles de cuivre et de bronze|-1500|16|14|.4|0
+Lin collé (linothorax)|-1400|10|5|.5|0
+Armure de Dendra (plaques de bronze)|-1400|22|18|.4|0
+Cuir bouilli|-1000|8|4|.5|0
+Plaques de fer (Assyrie)|-800|18|12|.4|0
+Armure lamellaire|-700|20|10|.4|0
+Cuirasse musclée en bronze|-600|20|12|.4|0
+Feutre de laine (Scythes)|-500|6|3|.5|.05
+Os en lamelles (Sibérie)|-500|10|6|.45|0
+Cuir de rhinocéros (Chine)|-500|12|6|.45|0
+Cotte de mailles|-300|14|12|.3|0
+Écailles de corne (Sarmates)|-300|12|6|.45|0
+Lorica squamata (écailles de fer)|-100|18|12|.4|0
+Lorica segmentata (bandes de fer)|10|24|9|.38|0
+Peau de crocodile (Égypte romaine)|300|9|5|.5|0
+Bambou tressé (Asie)|500|8|4|.5|0
+Armure en papier (Chine)|900|12|4|.5|0
+Ō-yoroi (lamelles laquées, Japon)|1100|24|20|.38|0
+Gambison (coton matelassé)|1200|9|4|.45|.1
+Cotte de plates|1250|26|12|.35|0
+Jaseran (mailles cousues dans le tissu)|1300|18|8|.35|0
+Brigandine|1350|28|11|.35|0
+Dō-maru (Japon)|1350|22|12|.38|0
+Harnois (armure de plates en acier)|1400|30|15|.35|0
+Ichcahuipilli aztèque (coton matelassé)|1400|10|3|.45|.1
+Armure de plates milanaise|1450|32|24|.32|0
+Armure de plates gothique|1480|34|25|.32|0
+Bakhterets (Russie)|1500|24|12|.35|0
+Coton matelassé du Sahel|1500|9|5|.45|.1
+Armure maximilienne|1510|34|24|.32|0
+Armure de Greenwich|1520|34|25|.32|0
+Jack of plate (plaques cousues)|1550|22|7|.38|0
+Armure de miroir (Perse, Inde)|1550|24|12|.36|0
+Tōsei gusoku (plaques d'acier, Japon)|1550|30|16|.34|0
+Cuirasse à l'épreuve (testée au pistolet)|1600|36|14|.32|0
+Cuir de buffle (buff coat)|1600|10|5|.45|.05
+Brigandine chinoise (dingjia)|1600|26|10|.35|0
+Kikko (hexagones de fer, Japon)|1600|18|7|.38|0
+Kusari (mailles japonaises)|1600|14|6|.32|0
+Chilta hazar masha (mille clous, Inde)|1700|14|8|.42|.05
+Armure moro (corne de buffle + laiton)|1700|16|8|.42|0
+Lattes de bois (Tlingit)|1700|10|6|.5|0
+Ivoire de morse (Tchouktches)|1700|12|7|.45|0
+Peau d'élan (Amérique du Nord)|1700|8|4|.5|.05
+Cuirasse de cuirassier|1800|36|8|.32|0
+Écailles de pangolin (Inde)|1820|14|7|.45|0
+Fibre de coco (Kiribati)|1850|8|6|.5|.05
+Myeonje baegab (30 couches de coton, Corée)|1867|20|7|.45|.1
+Mailles mahdistes (Soudan)|1880|14|10|.32|0
+Armure de Ned Kelly (fer de charrue)|1880|38|44|.3|0
+Gilet de soie|1897|28|3|.4|0
+Gilet Dayfield (soie, coton et acier)|1916|26|5|.38|0
+Sappenpanzer (plaques d'acier)|1916|42|11|.3|0
+Acier au manganèse|1917|36|8|.3|0
+Plaques Brewster (acier)|1917|44|18|.3|0
+Flak jacket d'aviateur (plaques de manganèse)|1943|30|10|.32|0
+Nylon balistique|1943|20|2|.4|0
+Doron (fibre de verre)|1945|22|3|.45|0
+Aluminium|1952|20|4|.4|0
+Alumine (céramique)|1965|50|8|.75|0
+Carbure de bore|1968|68|4|.75|0
+Kevlar|1971|44|2|.3|0
+Titane|1980|40|5|.3|0
+Spectra (UHMWPE)|1985|48|1.6|.28|0
+Twaron|1986|44|2|.3|0
+Technora|1987|40|2|.3|0
+Dyneema (UHMWPE)|1990|50|1.6|.28|0
+Carbure de silicium|1990|62|5|.7|0
+Goldflex|1997|42|1.8|.3|0
+Zylon (PBO)|1998|46|1.4|.6|0
+Fibre M5 (PIPD)|2000|54|1.4|.28|0
+Aramide anti-couteau (tissage serré)|2000|30|1.5|.3|0
+Fluide rhéoépaississant (STF)|2003|20|.6|.2|.2
+Disques céramiques en écailles|2004|58|8|.4|0
+Acier AR500|2005|46|7|.25|0
+Mousse viscoélastique anti-trauma|2005|6|.4|.2|.35
+Tensylon (UHMWPE en ruban)|2008|52|1.5|.27|0
+Heracron (aramide)|2010|44|2|.3|0
+Acier de blindage haute dureté|2010|48|7|.25|0
+Nitrure de silicium|2010|60|5|.7|0
+Alumine-zircone|2012|56|6|.72|0
+Carbure de tungstène|2012|66|9|.7|0
+Diborure de titane|2015|64|5|.72|0
+UHMWPE nouvelle génération|2015|56|1.4|.26|0
+Mousse métallique composite|2016|35|2|.3|.15
+Nacre biomimétique|2018|55|3|.3|0
+Kevlar EXO (aramide nouvelle génération)|2019|50|1.6|.28|0
+Soie d'araignée synthétique|2019|30|.3|.2|0
+Graphène|2020|40|.2|.15|0
+Acier nanostructuré|2020|50|6|.24|0
+Verre métallique|2020|45|4|.3|0
+Aérogel renforcé|2021|10|.2|.3|.15
+Nanotubes de carbone|2022|38|.3|.2|0
+Alliage à haute entropie|2022|52|5|.25|0`,["p","kg","w","tr"])},
+ {id:"helm",t:"Casques",s:"casques et matériaux de casque",u:o=>o.p?`prot. ${o.p}`:"amorti",items:T(`
+Cuir|-3000|5|.6|.5|.05
+Cuivre et bronze (Sumer)|-2500|14|2|.45|0
+Dents de sanglier (Mycènes)|-1400|10|1.5|.5|0
+Casque conique en fer (Assyrie)|-800|20|2|.4|0
+Casque corinthien (bronze)|-700|18|2|.45|0
+Casque illyrien (bronze)|-700|16|1.8|.45|0
+Casque chalcidien (bronze)|-500|17|1.8|.45|0
+Casque thrace (bronze)|-400|18|2|.45|0
+Casque de Montefortino (bronze)|-400|16|1.5|.45|0
+Galea romaine (fer)|-50|20|2|.4|0
+Spangenhelm (fer riveté)|500|20|2.2|.4|0
+Casque de Sutton Hoo (fer)|620|20|2.5|.4|0
+Casque à nasal (normand)|1050|22|2|.4|0
+Kabuto (fer + cuir laqué)|1100|22|2.5|.4|0
+Casque mongol (fer + cuir)|1200|20|2|.42|0
+Grand heaume (acier)|1250|26|3.5|.4|0
+Chapeau de fer|1250|22|2|.4|0
+Bassinet (acier)|1300|24|2.5|.4|0
+Salade (acier)|1430|26|2.5|.4|0
+Armet (acier)|1440|28|3.5|.38|0
+Shishak (Turquie)|1500|22|2|.4|0
+Kulah khud (Perse)|1500|20|1.8|.4|0
+Morion (acier)|1550|24|2|.4|0
+Cabasset (acier)|1550|22|1.8|.4|0
+Bourguignotte (acier)|1550|26|2.5|.4|0
+Jingasa (Japon)|1600|12|1|.45|0
+Casque à queue de homard|1640|24|2.5|.4|0
+Casque en bois sculpté (Tlingit)|1700|8|1.5|.5|0
+Casque de cuirassier (acier + crin)|1800|24|1.8|.4|0
+Casque à pointe (cuir + acier)|1842|12|1|.45|0
+Peau de poisson-globe (Kiribati)|1850|6|.5|.5|0
+Casque Adrian (acier)|1915|26|.8|.42|0
+Casque Brodie (acier au manganèse)|1915|30|1|.4|0
+Stahlhelm (acier)|1916|32|1.2|.38|0
+SSh-40 (acier)|1940|34|1.3|.38|0
+Casque M1 (acier)|1941|32|1.3|.38|0
+Fibre de verre|1960|18|1|.45|0
+SSh-68 (acier)|1968|34|1.3|.38|0
+Altyn (titane)|1980|38|2.5|.3|0
+Polycarbonate (visière)|1980|14|.8|.5|0
+Kevlar (PASGT)|1983|40|1.4|.32|0
+Nylon balistique (Mk 6)|1985|20|1|.4|0
+Mousses EPS et TPU|1990|0|.3|.2|.25
+Casque SPECTRA (France, composite)|1992|42|1.4|.32|0
+Twaron (MICH, ACH)|2002|40|1.4|.32|0
+Liner anti-rotation (MIPS)|2007|0|.1|.2|.15
+UHMWPE (ECH)|2010|50|1.2|.28|0
+Céramique appliquée|2010|55|1.5|.7|0
+Haute coupe en UHMWPE|2012|52|1.1|.27|0
+6B47 (Russie, aramide)|2015|42|1.2|.32|0
+Fibre de carbone|2015|30|.8|.3|0
+IHPS (UHMWPE)|2019|54|1.4|.27|0
+Graphène|2020|36|.2|.15|0`,["p","kg","w","tr"])},
+ {id:"prot",t:"Autres protections",s:"autres protections",u:o=>`${ZN[o.z]} · ${o.p}`,items:T(`
+Bouclier en bois|-3000|shield|20|5
+Bouclier en osier|-3000|shield|10|2
+Grèves en bronze|-700|legs|16|1.5
+Aspis grec (bronze + bois)|-700|shield|28|7
+Scutum romain (bois + cuir + bronze)|-200|shield|30|8
+Manica romaine (segments de fer)|50|arms|18|1.5
+Bouclier rond viking|800|shield|22|6
+Bouclier en amande (normand)|1050|shield|24|6
+Visière à fentes (heaume)|1250|eyes|20|.5
+Écu|1250|shield|24|5
+Camail (mailles)|1300|neck|16|1.2
+Bocle (petit bouclier)|1300|shield|14|1.5
+Pavois médiéval|1300|shield|32|10
+Gorgerin en acier|1400|neck|22|1
+Cubitières en acier|1400|arms|14|.5
+Brassards en acier|1400|arms|20|2
+Gantelets en acier|1400|arms|18|1
+Cuissards en acier|1400|legs|20|2
+Jambières en acier|1400|legs|20|3
+Solerets en acier (pieds)|1400|legs|10|1
+Chimalli aztèque (bois + plumes)|1400|shield|14|2.5
+Bavière en acier (menton)|1450|neck|22|.8
+Spalières en acier (épaules)|1450|arms|22|2.5
+Kote (manches de mailles, Japon)|1500|arms|14|1
+Dastana (brassards, Perse et Inde)|1500|arms|18|1
+Tassettes en acier|1500|legs|20|1.5
+Bouclier en peau d'hippopotame (Éthiopie)|1500|shield|18|4
+Bouclier en rotin (Chine)|1500|shield|12|2
+Rondache en acier|1500|shield|30|6
+Nodowa (protège-gorge, Japon)|1550|neck|14|.4
+Haidate (protège-cuisses, Japon)|1550|legs|14|1
+Suneate (protège-tibias, Japon)|1550|legs|12|.8
+Rondache à l'épreuve (testée au tir)|1600|shield|40|9
+Targe écossaise|1700|shield|18|3
+Bouclier des Plaines (cuir brut de bison)|1700|shield|14|3
+Isihlangu zoulou (peau de vache)|1820|shield|12|2.5
+Bouclier de tranchée (acier)|1915|shield|46|12
+Lunettes de tranchée à fentes (acier)|1916|eyes|16|.2
+Masque de tankiste (cuir + mailles)|1917|eyes|12|.3
+Bottes à coque d'acier|1940|legs|8|1
+Lunettes balistiques (polycarbonate)|1970|eyes|30|.1
+Gants en mailles d'acier inoxydable|1970|arms|10|.3
+Bouclier anti-émeute (polycarbonate)|1970|shield|20|4
+Brassière en Kevlar|1985|arms|28|.5
+Protège-cou (aramide)|1990|neck|30|.4
+Épaulières (aramide)|1990|arms|30|.8
+Coudières (polymère)|1990|arms|10|.3
+Genouillères (polymère + mousse)|1990|legs|12|.5
+Masque intégral (polycarbonate + aramide)|2000|eyes|42|.9
+Gants anti-coupure (aramide + fibre d'acier)|2000|arms|12|.2
+Protège-cuisses (aramide)|2000|legs|30|1.2
+Visière balistique de casque|2005|eyes|40|.6
+Lunettes de protection laser|2005|eyes|10|.1
+Bouclier balistique (UHMWPE + céramique)|2005|shield|80|9
+Col balistique (UHMWPE)|2010|neck|36|.5
+Protection de mâchoire (UHMWPE)|2010|neck|30|.5
+Protège-bras (UHMWPE)|2010|arms|36|1
+Plaque d'aine (UHMWPE)|2010|legs|36|.6
+Écran en verre transparent ALON|2010|eyes|50|1
+Écran en spinelle|2015|eyes|48|.8`,["z","p","kg"])},
+ {id:"gun",t:"Matériaux d'arme",s:"matériaux d'arme",u:o=>`+${o.pw} puiss. · +${o.f} fiab.`,items:T(`
+Os|préhistoire|0|1|.1
+Silex taillé|préhistoire|0|1|.1
+Cuivre|-4000|0|1|.4
+Bois d'if (arcs)|-3000|0|1|.2
+Corne et tendon (arcs composites)|-1500|0|1|.2
+Obsidienne|-1500|0|1|.1
+Bambou|-500|0|1|.1
+Acier wootz (Inde)|-300|1|2|.5
+Acier damas|900|1|2|.5
+Tamahagane (acier japonais)|900|1|2|.5
+Bronze à canon|1350|0|2|1
+Fer forgé|1400|1|2|1
+Bois (crosse)|1400|0|1|.4
+Fonte|1450|0|1|.8
+Laiton|1600|0|2|.5
+Pierre à fusil (silex)|1610|0|2|0
+Noyer (crosse)|1700|0|1|.4
+Bleuissage de l'acier|1800|0|3|0
+Acier au carbone|1800|3|4|.6
+Acier Krupp au creuset|1850|2|3|.6
+Acier Bessemer|1856|2|3|.6
+Acier au nickel|1890|2|3|.5
+Acier au vanadium|1905|2|3|.5
+Parkérisation (phosphatation)|1915|0|3|0
+Acier chrome-molybdène|1930|4|5|.5
+Bakélite (crosse)|1930|0|1|.2
+Chromage du canon|1950|1|4|0
+Aluminium 7075|1950|0|2|-.2
+Bois lamellé|1950|0|1|.3
+Zamak (zinc)|1950|0|1|.4
+Nylon 66 (crosse)|1959|0|3|-.2
+Acier inoxydable|1960|2|5|.5
+Acier maraging|1960|3|4|.4
+Magnésium|1960|0|1|-.3
+Fibre de verre (crosse)|1960|0|2|-.1
+Téflon (PTFE)|1970|0|2|0
+Polymère (polyamide)|1982|0|4|-.3
+Titane|1990|1|3|-.2
+Nitruration|1990|0|4|0
+Tungstène (contrepoids)|1990|0|1|.3
+Acier inox 17-4|1990|2|4|.4
+Alliage au scandium|2000|0|2|-.2
+Inconel|2000|2|3|.1
+Polymère renforcé de verre|2000|0|3|-.3
+Fibre de carbone|2010|0|2|-.2
+Revêtement céramique|2010|0|2|0
+Aluminium-lithium|2010|0|2|-.3
+Revêtement DLC (carbone diamant)|2010|0|3|0
+PEEK (polymère haute performance)|2015|0|3|-.3
+Canon gainé de fibre de carbone|2015|1|3|-.1
+Carbure de tungstène (revêtement)|2015|0|3|0
+Titane imprimé en 3D|2018|1|2|-.1`,["pw","f","kg"])},
+ {id:"supp",t:"Silencieux",s:"matériaux de silencieux",u:o=>`−${o.db} dB`,items:T(`
+Acier|1909|25|.4
+Cuivre et bronze|1910|20|.5
+Aluminium|1980|22|.15
+Acier inoxydable|1990|26|.35
+Titane|2000|27|.2
+Inconel|2005|28|.3
+Stellite|2005|28|.35
+Hastelloy|2010|28|.3
+Polymère haute température|2015|18|.1
+Fibre de carbone (enveloppe)|2015|26|.15
+Alliages imprimés en 3D|2018|30|.25`,["db","kg"])},
+ {id:"opt",t:"Optiques et lunettes de visée",s:"optiques et viseurs",u:o=>`+${o.pr} préc.`,items:T(`
+Organes de visée en fer|1600|8|0|50
+Viseur à dioptre|1650|8|.05|150
+Lunette grossissante|1850|14|.4|800
+Hausse à curseur|1850|6|.05|100
+Viseur périscopique|1915|6|.6|1500
+Lunette à réticule gradué|1940|8|.4|1200
+Infrarouge actif|1944|6|2|3000
+Lunettes de tir (verres teintés)|1950|3|.05|80
+Viseur réflexe au tritium|1960|8|.1|400
+Amplificateur de lumière|1965|8|.8|3000
+Point rouge|1975|12|.15|500
+Pointeur laser|1980|6|.1|1500
+Télémètre laser|1990|6|.2|2000
+Vision nocturne (3e génération)|1990|8|.4|5000
+Viseur à fibre optique|1990|6|0|100
+Viseur holographique|1996|12|.3|700
+Viseur thermique|2000|10|.5|6000
+Lunette prismatique|2010|10|.3|800
+Calculateur balistique|2015|10|.3|1500
+Viseur à fusion thermique et nocturne|2015|12|.6|15000
+Viseur numérique jour et nuit|2015|10|.5|4000
+Viseur intelligent à verrouillage de cible|2020|14|.6|10000
+Viseur de réalité augmentée|2024|12|.3|50000`,["pr","kg","eur"])}
+];
+const HIST=T(`
+Massue|préhistoire|14|1|8|50
+Couteau en silex|préhistoire|12|1|6|30
+Lance|préhistoire|18|1|10|80
+Hache|préhistoire|20|1|8|100
+Fronde|préhistoire|10|1|30|10
+Javelot|préhistoire|16|1|30|60
+Propulseur (atlatl)|préhistoire|20|1|28|80
+Sarbacane|préhistoire|8|1|20|50
+Boomerang|préhistoire|8|1|35|40
+Arc simple|préhistoire|14|1|24|150
+Khopesh (Égypte)|-2000|18|1|6|600
+Épée en bronze|-1500|18|1|6|500
+Arc composite|-1500|20|1|26|800
+Masse d'armes|-1000|22|1|8|300
+Gastraphète (arbalète grecque)|-400|24|1|22|3000
+Baliste|-400|50|1|25|30000
+Chu-ko-nu (arbalète à répétition)|-400|14|3|28|1500
+Sarisse macédonienne|-350|22|1|10|300
+Catapulte (onagre)|-300|80|1|60|40000
+Gladius romain|-200|20|1|6|400
+Pilum romain|-200|24|1|20|200
+Scorpion romain|-100|40|1|18|10000
+Hache danoise|900|26|1|8|400
+Lance à feu (Chine)|950|14|1|40|500
+Lance de cavalerie|1100|32|1|12|300
+Naginata|1100|22|1|8|1500
+Trébuchet|1200|100|1|70|150000
+Cimeterre|1200|20|1|6|800
+Épée longue|1250|22|1|6|1000
+Arc long|1300|22|1|25|600
+Katana|1300|22|1|6|5000
+Hallebarde|1300|26|1|8|600
+Fléau d'armes|1300|24|1|10|300
+Kriss (Indonésie)|1300|14|1|6|800
+Arbalète|1350|28|1|22|1500
+Canon à main|1350|30|1|40|2000
+Macuahuitl (lames d'obsidienne)|1400|22|1|6|500
+Marteau d'armes (bec de corbin)|1400|30|1|8|400
+Estoc (épée anti-armure)|1400|28|1|6|1200
+Arbalète à cranequin|1450|34|1|20|4000
+Couleuvrine à main|1450|34|1|38|5000
+Pistolet à mèche|1450|28|1|34|3000
+Arquebuse|1500|38|1|32|4000
+Talwar (Inde)|1500|20|1|6|1000
+Yatagan (Turquie)|1500|20|1|6|1200
+Canon de campagne|1500|100|1|50|100000
+Pistolet à rouet|1520|30|1|30|10000
+Rapière|1550|18|1|6|1200
+Mousquet|1600|40|1|30|3000
+Kukri (Népal)|1600|18|1|6|150
+Baïonnette|1650|20|1|6|100
+Tromblon|1700|20|5|40|3000
+Pistolet à silex|1700|32|1|30|2500
+Tomahawk|1700|18|1|10|150
+Fusil à silex réglementaire|1722|42|1|26|3000
+Fusil rayé à silex|1730|44|1|14|4000
+Fusil à air comprimé (Girandoni)|1780|30|1|18|30000
+Fusil rayé Baker|1800|44|1|14|3000
+Fusil à percussion|1820|46|1|18|1500
+Matraque|1829|8|1|8|50
+Derringer|1830|30|1|25|800
+Revolver|1836|45|1|20|1200
+Fusil à aiguille (Dreyse)|1841|46|1|16|3000
+Fusil à balle Minié|1849|48|1|16|1500
+Fusil à levier|1860|46|1|16|1500
+Mitrailleuse Gatling|1862|50|6|30|150000
+Fusil Chassepot|1866|48|1|14|2000
+Fusil de chasse|1870|40|1|16|1000
+Fusil à verrou|1880|70|1|8|1500
+Mitrailleuse Maxim|1884|70|4|28|30000
+Fusil Lebel (poudre sans fumée)|1886|66|1|10|2000
+Fusil à pompe (6 plombs)|1893|28|6|30|600
+Pistolet semi-auto|1900|50|1|18|700
+Fusil de chasse semi-automatique|1905|28|6|28|1200
+Pistolet calibre .45|1911|54|1|18|1000
+Mitrailleuse légère|1915|66|3|26|8000
+Lance-flammes|1915|40|3|40|10000
+Grenade à main|1915|70|4|50|50
+Mortier de tranchée|1915|85|6|70|15000
+Fusil de tireur d'élite|1915|80|1|6|5000
+Canon de char|1916|100|1|10|1000000
+Fusil antichar|1918|92|1|10|5000
+Fusil automatique|1918|70|3|20|5000
+Pistolet-mitrailleur|1918|48|3|26|2000
+Mitrailleuse lourde 12,7 mm|1933|95|3|26|15000
+Fusil semi-automatique|1936|68|1|12|2000
+Carabine|1942|60|1|14|1500
+Lance-roquettes antichar|1942|100|1|25|1500
+Fusil d'assaut|1944|72|1|14|1500
+Fusil de combat 7,62 mm|1953|74|1|12|2500
+Missile antichar|1956|100|1|5|100000
+Lance-grenades|1961|80|1|35|2000
+Balle en caoutchouc (lanceur)|1970|8|1|20|1500
+Taser|1974|3|1|20|1500
+Fusil bullpup|1977|70|1|14|2500
+Pistolet moderne en polymère|1982|52|1|16|600
+Fusil anti-matériel|1982|98|1|5|12000
+Arme de défense personnelle (PDW)|1990|58|3|18|2500
+Fusil de précision moderne|1990|88|1|4|10000
+Pistolet-mitrailleur compact|2000|54|3|18|2500
+Fusil d'assaut moderne en polymère|2010|74|2|10|2500
+Laser de combat expérimental|2020|90|1|2|?
+Canon électromagnétique (railgun)|2020|100|1|8|?`,["p","r","sc","eur"]);
+const KS=["pays","pm","atk","def","vit","t","eq"];
+const ARS=[
+ {id:"inf",t:"Armes d'infanterie, armes blanches et pièces anciennes",s:"armes de toute l'histoire",items:HIST},
+ {id:"tank",t:"Chars",s:"chars",items:T(`
+Char de guerre antique (attelage)|-2000|Proche-Orient|0.05|8|4|40|0.5|2
+Éléphant de guerre|-300|Inde|0.1|12|10|25|5|2
+Chariot de guerre hussite|1420|Bohême|0.05|10|12|10|2|6
+Mark I|1916|Royaume-Uni|0.5|18|14|6|28|8
+Schneider CA1|1917|France|0.4|16|12|8|13.6|6
+Saint-Chamond|1917|France|0.5|18|14|12|23|9
+Renault FT|1917|France|0.3|12|12|8|6.5|2
+A7V|1918|Allemagne|0.6|20|16|15|30|18
+T-26|1931|URSS|0.4|18|12|31|9.6|3
+BT-7|1935|URSS|0.5|20|12|72|14|3
+Char B1|1935|France|1.2|28|28|28|28|4
+Somua S35|1936|France|1|26|24|40|19.5|3
+Type 97 Chi-Ha|1938|Japon|0.5|16|12|38|15|4
+Panzer III|1937|Allemagne|1|26|22|40|23|5
+Panzer IV|1937|Allemagne|1.1|32|24|42|25|5
+Matilda II|1939|Royaume-Uni|0.9|22|36|24|27|4
+KV-1|1939|URSS|1|34|40|35|45|5
+T-34|1940|URSS|0.8|36|32|53|26.5|4
+Churchill|1941|Royaume-Uni|1.1|28|40|25|40|5
+M4 Sherman|1942|États-Unis|0.9|34|30|48|30|5
+Tigre I|1942|Allemagne|2|48|46|45|57|5
+Panther|1943|Allemagne|1.6|46|40|55|45|5
+IS-2|1944|URSS|1|50|46|37|46|4
+Tigre II|1944|Allemagne|2.5|52|52|41|68|5
+M26 Pershing|1945|États-Unis|1.5|48|42|40|42|5
+Centurion|1946|Royaume-Uni|2|50|46|35|52|4
+T-54/55|1947|URSS|1.5|50|44|50|36|4
+M48 Patton|1952|États-Unis|2|50|44|48|45|4
+AMX-13|1952|France|1|36|20|60|15|3
+M60|1960|États-Unis|2.5|56|48|48|52|4
+T-62|1961|URSS|2|54|46|50|40|4
+Leopard 1|1965|Allemagne|2.5|56|40|65|42|4
+AMX-30|1966|France|2.5|54|40|65|36|4
+Chieftain|1966|Royaume-Uni|3|60|54|48|55|4
+T-64|1966|URSS|3|60|56|60|38|3
+T-72|1973|URSS|2.5|62|56|60|41.5|3
+T-80|1976|URSS|4|66|60|70|46|3
+M1 Abrams|1980|États-Unis|6|72|70|67|57|4
+Leopard 2A4|1985|Allemagne|6|70|66|70|55|4
+Leclerc|1992|France|10|76|72|71|56|3
+T-90|1992|Russie|4.5|74|72|60|46.5|3
+Ariete|1995|Italie|7|70|66|65|54|4
+Challenger 2|1998|Royaume-Uni|6|76|80|59|62.5|4
+Type 99|2001|Chine|2.5|74|70|70|54|3
+Al-Khalid|2001|Pakistan|4|68|62|70|46|3
+Merkava Mk 4|2004|Israël|5.5|78|82|64|65|4
+Arjun|2004|Inde|5|70|66|58|58|4
+Type 10|2012|Japon|8|76|72|70|44|3
+K2 Black Panther|2014|Corée du Sud|8.5|80|76|70|55|3
+T-14 Armata|2015|Russie|4|80|80|80|55|3
+Type 15 (char léger)|2018|Chine|3|60|50|70|33|3
+M1A2 SEPv3 Abrams|2020|États-Unis|10|82|82|67|66.8|4
+Leopard 2A8|2023|Allemagne|20|84|84|68|64|4
+M10 Booker (abandonné en 2025)|2023|États-Unis|12|66|56|64|38|4`,KS)},
+ {id:"apc",t:"Véhicules blindés et de transport",s:"véhicules blindés",items:T(`
+Automitrailleuse Rolls-Royce|1914|Royaume-Uni|0.3|10|8|72|4.7|3
+Sd.Kfz. 251 (semi-chenillé)|1939|Allemagne|0.5|12|10|52|9|12
+Jeep Willys MB|1941|États-Unis|0.02|2|1|105|1.1|4
+M113|1960|États-Unis|0.6|10|16|64|12.3|13
+BMP-1|1966|URSS|0.8|22|14|65|13|11
+Marder|1971|Allemagne|2|30|26|65|33|9
+VAB|1976|France|0.5|10|12|92|13|12
+AMX-10 RC|1981|France|2|36|18|85|20|4
+M2 Bradley|1981|États-Unis|3.5|40|30|66|27.6|9
+LAV-25|1983|Canada|2|26|18|100|12.8|9
+Humvee blindé|1985|États-Unis|0.2|6|6|113|3.5|4
+BTR-80|1986|URSS|0.5|12|12|80|13.6|10
+BMP-3|1987|URSS|2|34|20|70|18.7|10
+Warrior|1987|Royaume-Uni|2|32|28|75|25|10
+VBL|1990|France|0.4|8|10|95|3.6|3
+CV90|1993|Suède|5|44|34|70|35|11
+Stryker|2002|États-Unis|4.5|32|26|100|19|11
+MRAP Cougar|2004|États-Unis|0.6|8|30|105|14|10
+BMD-4 (aéroporté)|2004|Russie|2|28|10|70|13.6|8
+VBCI|2008|France|3.5|38|32|100|29|11
+Namer|2008|Israël|3|28|50|60|60|12
+Boxer|2009|Allemagne|6|36|36|103|36|11
+ZBD-04|2009|Chine|2|34|22|65|24|10
+Puma (véhicule de combat d'infanterie)|2015|Allemagne|15|50|50|70|43|9
+JLTV|2019|États-Unis|0.4|8|18|110|6.4|4
+Griffon|2019|France|1.8|20|28|90|24.5|10
+Jaguar (EBRC)|2021|France|5.7|40|26|90|25|3`,KS)},
+ {id:"art",t:"Artillerie",s:"pièces d'artillerie",items:T(`
+Bombarde|1400|Europe|0.2|40|4|0|5|10
+Canon de Gribeauval|1765|France|0.05|30|4|5|1|8
+Canon de 75 modèle 1897|1897|France|0.1|40|4|8|1.5|6
+Grosse Bertha|1914|Allemagne|3|70|8|0|43|200
+Canon de Paris|1918|Allemagne|8|60|6|0|256|80
+Canon de 88 mm|1936|Allemagne|0.4|50|8|0|7.4|10
+Katioucha (BM-13)|1941|URSS|0.3|50|6|65|7|6
+Obusier M114 de 155 mm|1942|États-Unis|0.3|48|4|0|5.8|11
+BM-21 Grad|1963|URSS|0.6|50|6|75|13.7|3
+2S7 Pion|1975|URSS|3|66|14|50|46.5|7
+GCT 155 (AuF1)|1977|France|4|56|20|60|42|4
+MLRS M270|1983|États-Unis|5|70|20|64|25|3
+2S19 Msta-S|1989|URSS|3|62|30|60|42|5
+BM-30 Smerch|1989|URSS|8|76|10|60|43|4
+M109 Paladin|1994|États-Unis|6|60|30|56|29|4
+PzH 2000|1998|Allemagne|17|72|34|67|55.8|5
+K9 Thunder|1999|Corée du Sud|3.5|66|30|67|47|5
+HIMARS|2005|États-Unis|5|72|12|85|16|3
+CAESAR|2008|France|5|62|10|100|17.7|5
+Archer|2013|Suède|5|62|20|90|33|4`,KS)},
+ {id:"aa",t:"Défense antiaérienne et antimissile",s:"systèmes antiaériens",items:T(`
+Canon Bofors de 40 mm|1934|Suède|0.2|30|8|0|2.4|6
+Flakvierling de 20 mm|1940|Allemagne|0.1|24|6|0|1.5|7
+S-75 Dvina (batterie)|1957|URSS|?|50|20|0|60|50
+ZSU-23-4 Shilka|1965|URSS|2|36|14|50|21|4
+Crotale|1971|France|?|50|20|0|30|10
+Gepard|1976|Allemagne|5|40|24|65|47.5|3
+S-300 (batterie)|1978|URSS|150|78|36|0|300|80
+Stinger (lanceur et missile)|1981|États-Unis|0.5|28|2|0|0.016|1
+Patriot (batterie)|1984|États-Unis|1000|80|40|0|300|90
+Tor-M1|1986|URSS|25|56|24|65|34|3
+HQ-9 (batterie)|1997|Chine|?|80|36|0|300|70
+NASAMS (batterie)|1998|Norvège|100|72|30|0|100|40
+S-400 (batterie)|2007|Russie|500|86|44|0|500|100
+THAAD (batterie)|2008|États-Unis|1000|86|40|0|400|95
+SAMP/T Mamba (batterie)|2011|France|500|84|40|0|300|70
+Iron Dome (batterie)|2011|Israël|50|74|30|0|100|20
+Pantsir-S1|2012|Russie|14|58|26|90|30|3
+IRIS-T SLM (batterie)|2022|Allemagne|150|76|32|0|100|30`,KS)},
+ {id:"fight",t:"Avions de chasse",s:"avions de chasse",items:T(`
+Fokker Eindecker|1915|Allemagne|0.15|10|2|140|0.56|1
+Nieuport 17|1916|France|0.15|12|2|165|0.56|1
+SPAD XIII|1917|France|0.2|14|3|218|0.85|1
+Sopwith Camel|1917|Royaume-Uni|0.2|14|2|185|0.66|1
+Fokker Dr.I|1917|Allemagne|0.2|13|2|185|0.59|1
+Hawker Hurricane|1937|Royaume-Uni|0.8|26|10|547|3.3|1
+Messerschmitt Bf 109|1937|Allemagne|1|30|10|640|3.4|1
+Supermarine Spitfire|1938|Royaume-Uni|1.1|30|10|595|3|1
+Mitsubishi A6M Zéro|1940|Japon|0.8|28|6|533|2.4|1
+Dewoitine D.520|1940|France|0.8|24|8|535|2.8|1
+Focke-Wulf Fw 190|1941|Allemagne|1|34|12|652|4.4|1
+P-51 Mustang|1942|États-Unis|0.9|32|10|703|4.6|1
+P-47 Thunderbolt|1942|États-Unis|1.5|36|16|697|7.9|1
+Lavotchkine La-5|1942|URSS|0.6|28|10|648|3.3|1
+F6F Hellcat|1943|États-Unis|1|32|14|629|5.6|1
+Yak-3|1944|URSS|0.6|28|8|655|2.7|1
+Messerschmitt Me 262|1944|Allemagne|2|40|10|870|7.1|1
+Gloster Meteor|1944|Royaume-Uni|1.5|34|10|965|6.7|1
+MiG-15|1949|URSS|2|40|14|1075|5|1
+F-86 Sabre|1949|États-Unis|2.5|42|14|1106|6.9|1
+Dassault Mystère IV|1954|France|2.5|40|12|1110|8.5|1
+F-104 Starfighter|1958|États-Unis|8|46|12|2125|9.4|1
+MiG-21|1959|URSS|4|46|14|2175|8.7|1
+F-4 Phantom II|1960|États-Unis|20|56|20|2370|18.8|2
+English Electric Lightning|1960|Royaume-Uni|10|46|12|2100|14|1
+Dassault Mirage III|1961|France|8|48|14|2350|9.6|1
+MiG-25|1970|URSS|30|54|16|3000|36.7|1
+Saab 37 Viggen|1971|Suède|25|52|16|2230|17|1
+Dassault Mirage F1|1973|France|10|50|14|2340|16|1
+F-14 Tomcat|1974|États-Unis|60|64|24|2485|27.7|2
+F-16 Fighting Falcon|1978|États-Unis|20|68|22|2120|19|1
+F-15C Eagle|1979|États-Unis|30|72|26|2650|31|1
+Panavia Tornado|1980|Europe|45|60|20|2400|20|2
+MiG-31|1981|URSS|?|70|24|3000|41|2
+F/A-18 Hornet|1983|États-Unis|25|66|22|1915|16.8|1
+MiG-29|1983|URSS|25|62|20|2400|18|1
+Dassault Mirage 2000|1984|France|35|62|22|2530|17|1
+Su-27|1985|URSS|35|66|22|2500|23|1
+Su-30|1996|Russie|45|74|30|2120|24.9|2
+F/A-18E/F Super Hornet|1999|États-Unis|62|76|30|1915|21.3|1
+Mitsubishi F-2|2000|Japon|100|74|30|2120|22|1
+Dassault Rafale|2001|France|90|84|42|1912|24.5|1
+Eurofighter Typhoon|2003|Europe|100|82|40|2495|23.5|1
+F-22 Raptor|2005|États-Unis|140|90|70|2410|29.4|1
+Chengdu J-10|2005|Chine|30|70|28|2200|14|1
+JF-17 Thunder|2007|Pakistan|25|62|22|1910|9.1|1
+Shenyang J-15|2013|Chine|60|76|30|2400|27|1
+Su-35|2014|Russie|75|80|36|2400|25.3|1
+F-35A Lightning II|2015|États-Unis|75|86|66|1930|22.5|1
+F-35B Lightning II (décollage vertical)|2015|États-Unis|100|82|64|1930|22.5|1
+HAL Tejas|2016|Inde|35|66|24|1980|9.8|1
+Chengdu J-20|2017|Chine|100|88|62|2100|25|1
+Saab Gripen E|2019|Suède|85|80|40|2470|16.5|1
+Su-57|2020|Russie|45|86|60|2600|25|1
+F-15EX Eagle II|2021|États-Unis|85|84|36|2650|37|2
+F-16 Block 70|2021|États-Unis|60|78|30|2120|21.8|1
+KAI KF-21 Boramae|2026|Corée du Sud|65|84|50|2200|17|1`,KS)},
+ {id:"bomb",t:"Bombardiers et avions d'attaque",s:"bombardiers et avions d'attaque",items:T(`
+Gotha G.IV|1917|Allemagne|0.5|30|6|135|3.6|3
+Heinkel He 111|1935|Allemagne|1.5|44|14|440|8.7|5
+Junkers Ju 87 Stuka|1937|Allemagne|0.8|40|8|390|3.2|2
+B-17 Flying Fortress|1938|États-Unis|4.5|58|26|462|16.4|10
+B-24 Liberator|1941|États-Unis|5|58|22|488|16.6|10
+Iliouchine Il-2|1941|URSS|0.8|42|30|414|4.4|2
+de Havilland Mosquito|1941|Royaume-Uni|1.3|48|14|668|6.5|2
+Mitsubishi G4M|1941|Japon|1.5|44|8|428|6.7|7
+Avro Lancaster|1942|Royaume-Uni|3|60|20|454|16.6|7
+B-29 Superfortress|1944|États-Unis|11|70|30|574|33.8|11
+B-52 Stratofortress|1955|États-Unis|100|90|30|1047|83|5
+A-4 Skyhawk|1956|États-Unis|10|40|14|1083|4.8|1
+Avro Vulcan|1956|Royaume-Uni|20|60|20|1038|38|5
+AC-130 (canonnière volante)|1968|États-Unis|165|80|20|670|35|13
+SEPECAT Jaguar|1973|Europe|20|52|14|1700|7.7|1
+A-10 Thunderbolt II|1977|États-Unis|20|72|50|706|11.3|1
+Dassault Super-Étendard|1978|France|25|54|16|1180|6.5|1
+Su-25|1981|URSS|11|60|40|975|9.8|1
+F-117 Nighthawk|1983|États-Unis|100|70|70|993|13.4|1
+AV-8B Harrier II|1985|États-Unis|30|56|20|1083|6.3|1
+B-1B Lancer|1986|États-Unis|400|92|36|1335|87|4
+Tu-160|1987|URSS|160|94|36|2220|110|4
+B-2 Spirit|1997|États-Unis|1900|96|85|1010|71.7|2
+Su-34|2014|Russie|40|76|30|1900|22.5|2
+B-21 Raider|2023|États-Unis|700|96|90|1000|70|2`,KS)},
+ {id:"sup",t:"Avions de transport, de ravitaillement et de surveillance",s:"avions de soutien",items:T(`
+Ballon d'observation (L'Entreprenant)|1794|France|0.05|0|2|0|0.5|2
+Zeppelin militaire|1915|Allemagne|10|20|6|130|30|20
+Junkers Ju 52|1932|Allemagne|1|4|6|265|6.5|3
+Douglas C-47 Dakota|1941|États-Unis|1|0|4|360|8.2|3
+C-130 Hercules|1956|États-Unis|70|4|10|590|34|5
+KC-135 Stratotanker|1957|États-Unis|40|0|8|933|44|3
+E-2 Hawkeye|1964|États-Unis|180|0|16|648|26|5
+SR-71 Blackbird|1966|États-Unis|250|0|60|3540|78|2
+E-3 Sentry (AWACS)|1977|États-Unis|300|0|20|855|147|17
+Alphajet|1977|Europe|10|20|10|1000|5|2
+C-17 Globemaster III|1995|États-Unis|300|0|12|830|128|3
+EA-18G Growler (guerre électronique)|2009|États-Unis|70|30|30|1900|15|2
+P-8 Poseidon|2013|États-Unis|140|40|14|907|62|9
+A400M Atlas|2013|Europe|170|0|12|780|76|3
+A330 MRTT Phénix|2018|Europe|250|0|10|880|120|3
+KC-46 Pegasus|2019|États-Unis|200|0|10|915|82|3`,KS)},
+ {id:"heli",t:"Hélicoptères et convertibles",s:"hélicoptères",items:T(`
+Sikorsky R-4|1944|États-Unis|1|0|2|120|1.2|2
+Bell UH-1 Iroquois|1959|États-Unis|3|14|8|220|4.3|4
+Alouette III|1961|France|2|6|6|210|2.2|2
+CH-47 Chinook|1962|États-Unis|40|10|14|315|22.7|3
+Mi-8|1967|URSS|10|16|12|250|12|3
+Mi-24|1972|URSS|15|50|30|335|12|3
+Gazelle|1973|France|3|30|6|310|1.8|2
+Super Puma|1978|France|30|10|14|324|11|3
+UH-60 Black Hawk|1979|États-Unis|25|16|16|294|10.7|4
+Mi-26|1983|URSS|25|4|12|295|56|5
+AH-64 Apache|1986|États-Unis|40|74|34|293|10.4|2
+AW101|2001|Royaume-Uni|45|12|14|309|15.6|4
+Eurocopter Tigre|2005|Europe|40|66|30|315|6|2
+MH-60R Seahawk|2006|États-Unis|40|40|18|270|10.4|4
+NH90|2007|Europe|35|10|14|300|10.6|3
+V-22 Osprey|2007|États-Unis|85|10|14|509|27.4|4
+Mi-28|2009|Russie|18|66|30|300|11.7|2
+AH-1Z Viper|2010|États-Unis|30|56|26|300|8.4|2
+Harbin Z-10|2010|Chine|15|60|26|300|7|2
+Ka-52|2011|Russie|20|70|30|300|10.8|2
+AW159 Wildcat|2014|Royaume-Uni|30|30|16|291|6|2
+CH-53K King Stallion|2022|États-Unis|120|10|18|315|33|5`,KS)},
+ {id:"drone",t:"Drones",s:"drones",items:T(`
+Ryan Firebee|1951|États-Unis|2|0|2|1100|0.9|0
+MQ-1 Predator|1995|États-Unis|4|30|4|217|1|0
+RQ-4 Global Hawk|2001|États-Unis|130|0|8|629|14.6|0
+MQ-9 Reaper|2007|États-Unis|30|46|6|482|4.8|0
+IAI Heron|2007|Israël|10|20|6|207|1.2|0
+Black Hornet (nano-drone)|2012|Norvège|0.2|0|0|21|0.00003|0
+Switchblade|2012|États-Unis|0.08|14|1|160|0.02|0
+Bayraktar TB2|2014|Turquie|5|36|4|220|0.7|0
+Wing Loong II|2017|Chine|2|36|4|370|4.2|0
+Lancet|2019|Russie|0.035|18|1|110|0.012|0
+XQ-58 Valkyrie|2019|États-Unis|4|40|20|1050|2.7|0
+Shahed-136|2021|Iran|0.04|20|1|185|0.2|0
+Bayraktar Akıncı|2021|Turquie|20|50|8|361|6|0
+Drone FPV de combat|2022|Ukraine|0.0005|14|0|150|0.002|0
+Drone naval Magura V5|2023|Ukraine|0.25|30|2|78|1|0`,KS)},
+ {id:"ship",t:"Navires de guerre",s:"navires de guerre",items:T(`
+Trirème|-500|Grèce|1|20|10|17|50|170
+Drakkar|800|Scandinavie|0.3|10|6|18|10|60
+Galère|1500|Méditerranée|1|24|12|13|100|250
+Galion|1550|Espagne|5|30|18|15|500|200
+Vaisseau de ligne (HMS Victory)|1765|Royaume-Uni|15|50|30|17|3500|850
+Frégate à voile (USS Constitution)|1797|États-Unis|7|40|30|24|2200|450
+La Gloire (premier cuirassé océanique)|1859|France|?|46|40|24|5630|570
+USS Monitor (cuirassé à tourelle)|1862|États-Unis|7|30|44|11|987|49
+HMS Dreadnought (cuirassé)|1906|Royaume-Uni|230|70|60|39|18400|700
+Porte-avions USS Enterprise (CV-6)|1938|États-Unis|400|60|40|60|25000|2200
+Bismarck (cuirassé)|1940|Allemagne|1500|76|64|56|50000|2100
+Yamato (cuirassé)|1941|Japon|2000|80|70|50|72800|2800
+Cuirassé classe Iowa|1943|États-Unis|1800|80|66|61|57000|2700
+Vedette lance-missiles Osa|1960|URSS|5|40|8|70|200|28
+Porte-avions classe Nimitz|1975|États-Unis|8000|85|80|56|100000|5000
+Croiseur classe Kirov|1980|URSS|?|86|60|59|24300|710
+Chasseur de mines Tripartite|1981|Europe|60|6|20|28|605|49
+Croiseur classe Ticonderoga|1983|États-Unis|1000|80|50|59|9800|330
+Amiral Kouznetsov (porte-avions)|1990|URSS|?|70|60|54|58600|1960
+Destroyer classe Arleigh Burke|1991|États-Unis|2000|82|56|56|9200|320
+Kongō (destroyer)|1993|Japon|1200|78|52|56|9500|300
+Frégate classe La Fayette|1996|France|400|56|50|46|3600|150
+Charles de Gaulle (porte-avions)|2001|France|3300|78|72|50|42500|1950
+Mistral (porte-hélicoptères)|2006|France|450|40|36|35|21300|180
+Navire amphibie classe San Antonio|2006|États-Unis|1800|36|40|41|25000|400
+Frégate Horizon|2008|France|1000|72|50|54|7050|190
+Sejong le Grand (destroyer)|2008|Corée du Sud|1000|82|54|56|11000|300
+Littoral Combat Ship|2008|États-Unis|500|36|30|83|3400|50
+Cavour (porte-avions)|2009|Italie|1400|66|56|52|30000|1200
+Corvette classe Visby|2009|Suède|200|50|50|65|640|43
+Destroyer Type 45|2009|Royaume-Uni|1200|76|52|56|8500|190
+Juan Carlos I (porte-aéronefs)|2010|Espagne|460|50|40|39|26000|900
+FREMM|2012|France|700|72|48|50|6000|110
+Liaoning (porte-avions)|2012|Chine|?|70|56|59|60000|2000
+USS America (porte-avions d'assaut)|2014|États-Unis|3400|60|50|41|45000|1200
+Destroyer Zumwalt|2016|États-Unis|4000|84|70|56|15600|150
+HMS Queen Elizabeth (porte-avions)|2017|Royaume-Uni|3500|76|70|46|65000|1600
+Porte-avions classe Gerald R. Ford|2017|États-Unis|12000|90|85|56|100000|4500
+Frégate Admiral Gorchkov|2018|Russie|?|74|46|54|5400|210
+Destroyer Type 055|2020|Chine|900|84|56|56|13000|300
+INS Vikrant (porte-avions)|2022|Inde|2700|72|64|52|45000|1600
+FDI (frégate de défense et d'intervention)|2025|France|800|72|48|50|4500|125
+Fujian (porte-avions)|2025|Chine|?|80|66|56|80000|2500`,KS)},
+ {id:"sub",t:"Sous-marins",s:"sous-marins",items:T(`
+Turtle (premier sous-marin militaire)|1775|États-Unis|0.05|4|10|5|1|1
+H. L. Hunley|1864|États confédérés|0.5|10|10|7|7.5|8
+Gymnote|1888|France|?|6|10|15|30|5
+U-Boot type VII|1936|Allemagne|30|56|40|33|870|50
+Classe Gato|1941|États-Unis|60|56|40|39|1550|60
+U-Boot type XXI|1944|Allemagne|50|62|46|29|1620|57
+USS Nautilus (premier sous-marin nucléaire)|1954|États-Unis|600|60|56|41|3530|105
+Classe Los Angeles|1976|États-Unis|1800|80|74|61|6900|129
+Classe Kilo|1980|URSS|300|64|60|37|3950|52
+Classe Rubis|1983|France|500|66|60|46|2600|70
+Classe Akula|1984|URSS|?|82|78|65|12770|73
+Classe Gotland|1996|Suède|?|68|70|37|1490|27
+Classe Seawolf|1997|États-Unis|4500|88|86|65|9100|140
+Classe Virginia|2004|États-Unis|3200|88|86|46|7900|135
+Type 212|2005|Allemagne|500|72|72|37|1830|27
+Scorpène|2005|France|450|70|68|37|1700|31
+Type 039A|2006|Chine|?|68|64|37|3600|58
+Type 093|2006|Chine|?|76|66|56|6000|100
+Classe Sōryū|2009|Japon|500|74|72|37|4200|65
+Classe Astute|2010|Royaume-Uni|1800|86|84|56|7400|98
+Classe Iassen|2014|Russie|?|86|82|65|13800|64
+Classe Suffren|2020|France|1500|84|80|46|5300|65
+Classe Taigei|2022|Japon|650|76|74|37|4300|70`,KS)},
+ {id:"msl",t:"Missiles et roquettes",s:"missiles et roquettes",items:T(`
+Fusée Congreve|1805|Royaume-Uni|0.001|14|0|400|0.015|0
+V-1|1944|Allemagne|0.05|40|2|640|2.2|0
+V-2|1944|Allemagne|1|60|4|5760|12.5|0
+AIM-9 Sidewinder|1956|États-Unis|0.4|40|0|3000|0.085|0
+Scud|1957|URSS|1|50|0|5800|5.9|0
+MILAN|1972|France|0.05|28|0|720|0.007|0
+Harpoon|1977|États-Unis|1.5|56|0|860|0.69|0
+Exocet|1979|France|1.5|56|0|1150|0.67|0
+Tomahawk|1983|États-Unis|2|70|0|880|1.6|0
+Igla|1983|URSS|0.06|26|0|2300|0.011|0
+Hellfire|1984|États-Unis|0.15|38|0|1500|0.045|0
+Mistral (missile sol-air portable)|1988|France|0.3|28|0|3000|0.019|0
+AIM-120 AMRAAM|1991|États-Unis|1|50|0|4900|0.15|0
+ATACMS|1991|États-Unis|1.5|66|0|3700|1.67|0
+R-77|1994|Russie|0.5|46|0|4900|0.175|0
+Javelin|1996|États-Unis|0.2|34|0|500|0.022|0
+Spike|1997|Israël|0.2|34|0|650|0.013|0
+Kornet|1998|Russie|0.03|32|0|900|0.027|0
+Aster 30|2001|France|2|64|0|4900|0.45|0
+SCALP / Storm Shadow|2002|Europe|1|66|0|1000|1.3|0
+GMLRS (roquette guidée)|2005|États-Unis|0.15|50|0|3000|0.3|0
+Taurus KEPD 350|2005|Allemagne|1|66|0|1100|1.4|0
+Iskander|2006|Russie|3|70|0|7400|3.8|0
+BrahMos|2006|Inde|3|70|0|3700|3|0
+NLAW|2009|Suède|0.04|26|0|720|0.0125|0
+JASSM|2009|États-Unis|1.4|66|0|900|1|0
+Tamir (Iron Dome)|2011|Israël|0.05|30|0|2500|0.09|0
+Kalibr|2012|Russie|2|66|0|900|1.8|0
+SM-6|2013|États-Unis|4|70|0|4100|1.5|0
+PAC-3 MSE|2015|États-Unis|4|60|0|6200|0.31|0
+Meteor|2016|Europe|2|56|0|4900|0.19|0
+Akeron MP|2017|France|0.2|34|0|500|0.015|0
+Kinjal|2017|Russie|10|74|0|12000|4.3|0
+MdCN (missile de croisière naval)|2017|France|2.5|70|0|1000|2|0
+Zircon|2023|Russie|?|76|0|9800|5|0`,KS)},
+ {id:"space",t:"Espace, renseignement et transmissions",s:"systèmes d'espace et de renseignement",items:T(`
+Pigeon voyageur militaire|1870|France|0.0001|0|1|80|0.0005|0
+Machine de chiffrement Enigma|1932|Allemagne|0.01|0|4|0|0.012|1
+Radar Chain Home (station)|1938|Royaume-Uni|20|0|10|0|100|20
+Talkie-walkie SCR-536|1941|États-Unis|0.002|0|0|0|0.0023|1
+Colossus (ordinateur de décryptage)|1944|Royaume-Uni|?|0|6|0|1|5
+Ballon espion de haute altitude|1950|États-Unis|0.1|0|2|100|1|0
+Satellite espion Corona|1960|États-Unis|50|0|10|28000|1|0
+Système de brouillage Krasukha-4|2014|Russie|?|10|20|80|40|4
+Satellite GPS III|2018|États-Unis|500|0|10|14000|2.2|0
+Satellite de renseignement CSO|2018|France|450|0|10|27000|3.5|0
+Syracuse IV (satellite de communication)|2021|France|?|0|10|11000|3.5|0`,KS)},
+ {id:"fort",t:"Fortifications",s:"fortifications",items:T(`
+Grande Muraille de Chine|-200|Chine|?|12|70|0|0|0
+Mur d'Hadrien|122|Empire romain|?|10|50|0|0|0
+Château fort (type Beaumaris)|1295|Pays de Galles|?|20|60|0|0|0
+Fortifications de Vauban (Neuf-Brisach)|1698|France|?|30|70|0|0|0
+Ligne Maginot|1936|France|?|40|80|0|0|0
+Mur de l'Atlantique|1944|Allemagne|?|40|70|0|0|0
+Bunker de commandement (Cheyenne Mountain)|1966|États-Unis|1300|0|90|0|0|0`,KS)},
+ {id:"tac",tac:1,t:"Techniques et tactiques",s:"techniques et tactiques",items:T(`
+Embuscade|préhistoire|Partout|4|2|0
+Guerre de siège|-1500|Proche-Orient|4|2|0
+Tir à cheval (archers montés)|-800|Steppes|4|0|4
+Phalange|-700|Grèce|2|6|0
+Ordre oblique|-371|Thèbes|4|0|0
+Encerclement (bataille de Cannes)|-216|Carthage|6|0|0
+Tortue romaine (testudo)|-100|Rome|0|6|-2
+Feu grégeois|672|Byzance|4|0|0
+Charge de cavalerie lourde|1000|Europe|5|0|3
+Retraite simulée|1200|Mongolie|4|2|0
+Tercio (piques et mousquets)|1530|Espagne|3|4|0
+Fortification bastionnée (tracé à l'italienne)|1500|Italie|0|6|0
+Ordre mince (tir en ligne)|1700|Europe|3|0|0
+Corps d'armée napoléoniens|1805|France|4|0|3
+Guérilla|1808|Espagne|2|4|0
+Guerre de tranchées|1914|Europe|0|8|-5
+Camouflage|1915|France|0|5|0
+Barrage roulant|1916|Europe|4|0|0
+Guerre sous-marine à outrance|1917|Allemagne|4|0|0
+Infiltration (troupes d'assaut)|1918|Allemagne|4|0|2
+Bataille en profondeur|1936|URSS|4|0|4
+Guerre éclair (Blitzkrieg)|1939|Allemagne|6|0|8
+Opérations aéroportées|1940|Allemagne|3|0|4
+Guerre électronique|1940|Royaume-Uni|2|4|0
+Bombardement stratégique|1942|Royaume-Uni|5|0|0
+Maskirovka (déception)|1943|URSS|0|4|0
+Opérations amphibies|1944|Alliés|4|0|0
+Contre-insurrection|1950|Partout|0|3|0
+Munitions guidées de précision|1972|États-Unis|6|0|0
+Furtivité|1981|États-Unis|0|6|0
+AirLand Battle|1982|États-Unis|4|0|3
+Opérations interarmées|1990|Partout|3|3|3
+Guerre en réseau|1998|États-Unis|5|3|0
+Cyberguerre|2007|Partout|3|3|0
+Essaims de drones|2020|Partout|5|0|0
+Intelligence artificielle de combat|2024|Partout|4|2|0`,["pays","ba","bd","bv"])}
+];
+
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const norm=t=>String(t).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+const f1=n=>n.toLocaleString("fr-FR",{maximumFractionDigits:1});
+const total=()=>CAT.reduce((a,c)=>a+c.items.length,0)+HIST.length;
+let S;
+const fresh=()=>({v:4,custom:[],sel:Object.fromEntries([...CAT,...ARS].map(c=>[c.id,[]])),atk:"fused",opp:OPP0,d:null,hp:100,int:{},marks:[],log:[],last:null});
+
+const comb=ps=>ps.length?Math.min(98,Math.round(100*(1-ps.reduce((a,p)=>a*(1-p/100),1)))):0;
+const pick=id=>{const set=new Set(S.sel[id]);return CAT.find(c=>c.id===id).items.filter(m=>set.has(m.n));};
+function fused(){
+  const mk=arr=>{const pr=arr.filter(m=>m.p>0);return{p:comb(pr.map(m=>m.p)),kg:arr.reduce((a,m)=>a+m.kg,0),w:pr.length?Math.min(...pr.map(m=>m.w))*(pr.length>=5?.7:1):0,tr:Math.min(.8,arr.reduce((a,m)=>a+(m.tr||0),0)),n:arr.length};};
+  const vest=mk(pick("vest")),helm=mk(pick("helm"));
+  const pr=pick("prot"),zone=z=>{const a=pr.filter(m=>m.z===z);return{p:comb(a.map(m=>m.p)),w:a.length?(a.length>=3?.2:.3):0,tr:0,n:a.length};};
+  const gm=pick("gun"),sp=pick("supp"),op=pick("opt");
+  const gun={p:Math.min(75,50+gm.reduce((a,m)=>a+m.pw,0)),f:Math.min(99.9,70+gm.reduce((a,m)=>a+m.f,0)),r:gm.length>=10?2:1,
+    kg:Math.max(.5,.9+gm.reduce((a,m)=>a+m.kg,0)/4+sp.reduce((a,m)=>a+m.kg,0)+op.reduce((a,m)=>a+m.kg,0)),
+    db:sp.length?Math.max(120,160-Math.max(...sp.map(m=>m.db))-(sp.length-1)):160,pr:Math.min(99,30+op.reduce((a,m)=>a+m.pr,0))};
+  const n=CAT.reduce((a,c)=>a+S.sel[c.id].length,0);
+  return{vest,helm,eyes:zone("eyes"),neck:zone("neck"),arms:zone("arms"),legs:zone("legs"),shield:zone("shield"),gun,n,kg:vest.kg+helm.kg+pr.reduce((a,m)=>a+m.kg,0)};
+}
+const Z=[["head","Tête","helm",1.8],["eyes","Yeux","eyes",2],["neck","Cou","neck",1.5],["torso","Torse","vest",1],["arms","Bras","arms",.6],["legs","Jambes","legs",.7]];
+function hit(pw,a,integ,mul){
+  if(pw>=100)return{pen:true,dmg:Math.round(100*mul),wear:integ};
+  const eff=a.p*(.35+.65*integ/100),pen=pw>eff;
+  const dmg=Math.round((pen?(pw-eff)*1.4+pw*.25:pw*.12*(1-(a.tr||0)))*mul);
+  return{pen,dmg,wear:Math.min(integ,pw*(a.w||0))};
+}
+const fusedW=()=>{const g=fused().gun;return{n:"Arme fusionnée",p:g.p,r:g.r,sc:(100-g.pr)*.6,f:g.f};};
+function weapon(){
+  if(S.atk==="fused")return fusedW();
+  if(S.atk==="machine")return machW();
+  const h=HIST.find(x=>x.n===S.atk)||HIST[0];return{n:h.n,p:h.p,r:h.r,sc:h.sc,f:100};
+}
+function zoneAt(x,y){
+  if(x>=124&&x<=176&&y>=64&&y<=82)return"eyes";
+  if(Math.hypot(x-150,y-72)<=38)return"head";
+  if(x>=138&&x<=162&&y>110&&y<=126)return"neck";
+  if(x>=96&&x<=204&&y>126&&y<=292)return"torso";
+  if(y>=130&&y<=292&&((x>=56&&x<96)||(x>204&&x<=244)))return"arms";
+  if(y>292&&y<=452&&((x>=102&&x<=147)||(x>=153&&x<=198)))return"legs";
+  return null;
+}
+function shoot(st,w,F,x,y){
+  const out=[];
+  if(st.hp<=0)return out;
+  if(Math.random()*100>w.f){out.push({t:`${w.n} : enrayée, aucun tir`,jam:1});return out;}
+  for(let i=0;i<w.r&&st.hp>0;i++){
+    const a=Math.random()*6.283,d=Math.random()*w.sc,px=x+Math.cos(a)*d,py=y+Math.sin(a)*d,z=zoneAt(px,py);
+    if(!z){st.marks.push({x:px,y:py,m:1});out.push({t:`${w.n} : raté`,miss:1});continue;}
+    const zi=Z.find(q=>q[0]===z);
+    if(F.shield.n&&Math.random()<.3){
+      const si=st.int.shield??100,r=hit(w.p,F.shield,si,1);st.int.shield=Math.max(0,si-r.wear);
+      if(!r.pen){st.marks.push({x:px,y:py,p:0});out.push({t:`${w.n} → bouclier : arrêté`,shield:1});continue;}
+    }
+    const arm=F[zi[2]],integ=st.int[z]??100;
+    const r=hit(w.p,arm.n?arm:{p:0,w:0,tr:0},arm.n?integ:0,zi[3]);
+    if(arm.n)st.int[z]=Math.max(0,integ-r.wear);
+    st.hp=Math.max(0,st.hp-r.dmg);st.marks.push({x:px,y:py,p:r.pen});
+    out.push({t:`${w.n} → ${zi[1].toLowerCase()} : ${r.pen?"perforé":"arrêté"}, ${r.dmg} dégâts`,pen:r.pen,dmg:r.dmg,z:zi[1]});
+  }
+  return out;
+}
+function fire(x,y,quiet){
+  if(S.atk==="machine"&&!mach().ns){const t="La Machine Omega est vide : coche des systèmes dans l'arsenal plus bas";S.last={t:"Machine Omega vide",c:""};if(S.log[0]!==t)S.log.unshift(t);if(!quiet)render();return;}
+  if(S.hp<=0){S.last={t:"Hors de combat",c:"pen"};if(!quiet)render();return;}
+  const out=shoot(S,weapon(),fused(),x,y);
+  out.forEach(o=>S.log.unshift(o.t));
+  const hits=out.filter(o=>o.dmg!==undefined),tot=hits.reduce((a,o)=>a+o.dmg,0),pen=hits.some(o=>o.pen);
+  if(S.hp<=0)S.last={t:"Hors de combat",c:"pen"};
+  else if(hits.length)S.last={t:pen?`${hits.length>1?"Perforé":hits[0].z+" perforé"} : −${tot} PV`:`Arrêté, choc : −${tot} PV`,c:pen?"pen":"stop"};
+  else if(out.some(o=>o.shield))S.last={t:"Arrêté par le bouclier",c:"stop"};
+  else if(out.some(o=>o.jam))S.last={t:"Arme enrayée",c:""};
+  else S.last={t:"Raté",c:""};
+  S.log=S.log.slice(0,200);
+  if(!quiet)render();
+}
+
+function drawDummy(F){
+  const lines=Array.from({length:9},(_,i)=>`<line x1="${i*40-10}" y1="470" x2="${150+(i*40-170)*.25}" y2="320" stroke="#ffffff10"/>`).join('');
+  const col=(o,base)=>!o.n?null:o.n>=8?"#ff5a1f":base;
+  const vc=col(F.vest,"#5b6b3a"),hc=col(F.helm,"#5f6b4d");
+  const vest=!vc?"":`<clipPath id="vc"><path d="M100 132 Q150 118 200 132 L202 286 Q150 298 98 286 Z"/></clipPath>
+    <path d="M100 132 Q150 118 200 132 L202 286 Q150 298 98 286 Z" fill="${vc}" stroke="#00000055" stroke-width="2"/>
+    <g clip-path="url(#vc)" fill="none" stroke="#ffffff44">${Array.from({length:Math.min(8,F.vest.n)},(_,r)=>Array.from({length:6},(_,c)=>`<path d="M${100+c*18+(r%2)*9} ${150+r*18} l9 -6 l9 6 v9 l-9 6 l-9 -6z"/>`).join('')).join('')}</g>
+    <rect x="120" y="200" width="60" height="22" rx="3" fill="#00000030"/>`;
+  const helm=!hc?"":`<path d="M110 74 Q110 32 150 32 Q190 32 190 74 L196 80 L104 80 Z" fill="${hc}" stroke="#00000055" stroke-width="2"/><path d="M122 46 Q150 34 172 44" stroke="#ffffff44" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  const eyes=F.eyes.n?`<rect x="122" y="66" width="56" height="15" rx="6" fill="#1b2530dd" stroke="${F.eyes.n>=4?"#ff5a1f":"#8a8f94"}" stroke-width="1.5"/>`:"";
+  const neck=F.neck.n?`<rect x="136" y="108" width="28" height="20" rx="5" fill="#4b5320"/>`:"";
+  const arms=F.arms.n?`<rect x="56" y="132" width="38" height="70" rx="14" fill="#4b5320"/><rect x="206" y="132" width="38" height="70" rx="14" fill="#4b5320"/>`:"";
+  const legs=F.legs.n?`<rect x="100" y="300" width="48" height="70" rx="10" fill="#4b5320"/><rect x="152" y="300" width="48" height="70" rx="10" fill="#4b5320"/><rect x="104" y="388" width="40" height="26" rx="8" fill="#3c4320"/><rect x="156" y="388" width="40" height="26" rx="8" fill="#3c4320"/>`:"";
+  const shield=F.shield.n?`<g opacity=".88"><rect x="226" y="150" width="62" height="200" rx="12" fill="#2a2f35" stroke="#ff5a1f" stroke-width="2"/><rect x="240" y="168" width="34" height="12" rx="3" fill="#7fb5d5"/></g>`:"";
+  const marks=S.marks.slice(-400).map(m=>m.m?`<circle cx="${m.x}" cy="${m.y}" r="3" fill="none" stroke="#ffffff66"/>`:m.p
+    ?`<circle cx="${m.x}" cy="${m.y}" r="5" fill="#ff5a1f"/><circle cx="${m.x}" cy="${m.y}" r="2.2" fill="#1a0a05"/>`
+    :`<circle cx="${m.x}" cy="${m.y}" r="4.5" fill="#c9ced3" stroke="#6a7178" stroke-width="1.5"/>`).join('');
+  const alive=S.hp>0;
+  $("dummy").innerHTML=`<defs><linearGradient id="gel" x1="0" x2="1"><stop offset="0" stop-color="#e9c9a8"/><stop offset="1" stop-color="#c99f7a"/></linearGradient></defs>
+    ${lines}<ellipse cx="150" cy="458" rx="96" ry="9" fill="#00000055"/>
+    <g opacity="${alive?1:.55}" transform="${alive?"":"rotate(6 150 455)"}">
+      <rect x="58" y="134" width="34" height="156" rx="16" fill="url(#gel)"/><rect x="208" y="134" width="34" height="156" rx="16" fill="url(#gel)"/>
+      <rect x="104" y="290" width="42" height="162" rx="14" fill="url(#gel)"/><rect x="154" y="290" width="42" height="162" rx="14" fill="url(#gel)"/>
+      <rect x="140" y="102" width="20" height="28" fill="url(#gel)"/>
+      <path d="M96 132 Q150 112 204 132 L206 300 L94 300 Z" fill="url(#gel)"/>
+      <circle cx="150" cy="74" r="34" fill="url(#gel)"/>
+      ${legs}${arms}${vest}${neck}${helm}${eyes}
+    </g>${shield}${marks}`;
+}
+
+function sim(pw,a){let hp=100,integ=100,n=0,fp=null;while(hp>0&&n<99){n++;const h=hit(pw,a,integ,1);if(fp===null)fp=h.pen;hp-=h.dmg;integ=Math.max(0,integ-h.wear);}return{n,fp};}
+function cmp(F){
+  const g=F.gun,v=F.vest.n?F.vest:{p:0,w:0,tr:0},none={p:0,w:0,tr:0};
+  const row=(nm,y,s,om)=>({nm,y,c:s.n,fp:s.fp,om});
+  const fmt=L=>{const m=Math.max(...L.map(x=>x.c));return L.map(x=>`<div class="n ${x.om?"om":""}">${esc(x.nm)}<small>${esc(x.y||"—")}</small></div><div class="b"><i style="width:${x.c/m*100}%;background:${x.om?"var(--acc)":"var(--steel)"}"></i></div><div class="v">${x.c>=99?"99+":x.c} coup${x.c>1?"s":""} · ${x.fp?"perce":"arrêté"}</div>`).join('');};
+  $("cmpA").innerHTML=fmt([row("Ton gilet fusionné","fusion",sim(g.p,v),1),row("Aucun gilet","",sim(g.p,none)),...CAT[0].items.map(m=>row(m.n,m.y,sim(g.p,m)))]);
+  $("cmpB").innerHTML=fmt([row("Ton arme fusionnée","fusion",sim(g.p,v),1),...HIST.map(h=>row(h.n,h.y,sim(h.p,v)))]);
+}
+
+function render(){
+  const F=fused(),g=F.gun,M=mach(),atE=atelierEur();
+  const ai=HIST.findIndex(h=>h.n===S.atk);$("atk").value=S.atk==="fused"||S.atk==="machine"?S.atk:ai<0?"fused":String(ai);
+  const zs=[["Vie",S.hp,null]].concat(Z.map(z=>[z[1],F[z[2]].n?(S.int[z[0]]??100):null,F[z[2]].p])).concat(F.shield.n?[["Bouclier",S.int.shield??100,F.shield.p]]:[]);
+  $("meters").innerHTML=zs.map(([n,v,p],i)=>{const val=v??0,c=i===0?(val>50?"var(--ok)":val>20?"#d99a1e":"var(--acc)"):"var(--steel)";
+    return `<div>${n}${p!==null&&i?` <small>(${p})</small>`:""}</div><div class="bar"><i style="width:${val}%;background:${c}"></i></div><div class="v">${v===null?"aucune":Math.round(val)+" %"}</div>`;}).join('');
+  const r=$("res");r.textContent=S.last?S.last.t:(F.n?"Prêt à tirer":"Appuie sur « Tout au max »");r.className="res "+(S.last?S.last.c:"");
+  $("log").innerHTML=S.log.map(t=>`<li>${esc(t)}</li>`).join('');
+  $("sum").innerHTML=`<div>Éléments fusionnés<b>${F.n} / ${total()-HIST.length}</b></div><div>Gilet fusionné<b>${F.vest.p} / 100</b></div><div>Casque fusionné<b>${F.helm.p} / 100</b></div>
+    <div>Arme fusionnée<b>${g.p}${g.r>1?" ×2":""} puiss.</b></div><div>Fiabilité<b>${f1(g.f)} %</b></div><div>Précision<b>${g.pr} / 100</b></div>
+    <div>Bruit du tir<b>${g.db} dB</b></div><div>Poids porté<b>${f1(F.kg)} kg</b></div><div>Poids de l'arme<b>${f1(g.kg)} kg</b></div><div>Prix de l'équipement<b>${pShort(atE)}</b></div>`;
+  $("kgTxt").textContent=`Poids porté : ${f1(F.kg)} kg`;
+  CAT.forEach(c=>{const s=S.sel[c.id].length,t=c.items.length,set=new Set(S.sel[c.id]);
+    const extra=c.id==="vest"||c.id==="helm"?` · protection <b>${F[c.id].p}</b>`:c.id==="gun"?` · puissance <b>${g.p}</b>, fiabilité <b>${f1(g.f)} %</b>`:c.id==="supp"?` · bruit <b>${g.db} dB</b>`:c.id==="opt"?` · précision <b>${g.pr}</b>`:` · zones couvertes <b>${["eyes","neck","arms","legs","shield"].filter(z=>F[z].n).length} / 5</b>`;
+    $("fu-"+c.id).innerHTML=`${s} sur ${t} cochés${extra} · <b>${pShort(c.items.reduce((a,m)=>a+(set.has(m.n)?priceAt(c.id,m):0),0))}</b>`;
+    c.items.forEach((m,i)=>{$(`m-${c.id}-${i}`).checked=set.has(m.n);});
+  });
+  drawDummy(F);cmp(F);renderArs(M,atE);
+}
+
+function build(){
+  let cur="";const opts=[];
+  HIST.forEach((h,i)=>{const e=era(h.y);if(e!==cur){if(cur)opts.push("</optgroup>");opts.push(`<optgroup label="${e}">`);cur=e;}opts.push(`<option value="${i}">${esc(h.n)} (${esc(h.y)})</option>`);});
+  if(cur)opts.push("</optgroup>");
+  $("atk").innerHTML=`<option value="fused">Arme fusionnée (ton atelier)</option><option value="machine">Machine Omega (arsenal fusionné)</option>`+opts.join('');
+  $("shop").innerHTML=CAT.map(c=>{let ce="";const rows=c.items.map((m,i)=>{const e=era(m.y),h=e!==ce?`<div class="eg">${e}</div>`:"";ce=e;
+      return h+`<label data-s="${esc(norm(m.n+" "+m.y+" "+(m.z?ZN[m.z]:"")))}"><input type="checkbox" id="m-${c.id}-${i}" data-c="${c.id}" data-i="${i}"><span>${esc(m.n)}</span><small>${esc(m.y)} · ${c.u(m)} · ${pShort(priceAt(c.id,m))}</small></label>`;}).join('');
+    return `<div class="card cat" data-cat="${c.id}"><header><h3>${c.t}</h3><div><button type="button" data-all="${c.id}">Tout</button><button type="button" data-none="${c.id}">Rien</button></div></header><div class="fu" id="fu-${c.id}"></div><div class="list">${rows}</div></div>`;}).join('');
+  $("total").textContent=`${total()-HIST.length} éléments pour équiper le soldat : ${CAT.map(c=>`${c.items.length} ${c.s}`).join(", ")}. Chaque élément coché devient une couche de plus : les protections s'additionnent sans jamais atteindre 100 %, et le poids et le prix s'additionnent aussi.`;
+  filter();buildArs();
+}
+function filter(sc="shop",qi="q"){
+  const q=norm($(qi).value.trim());
+  document.querySelectorAll(`#${sc} .list`).forEach(list=>{
+    let eg=null,any=false;
+    for(const el of list.children){
+      if(el.classList.contains("eg")){if(eg)eg.hidden=!any;eg=el;any=false;}
+      else{const ok=!q||el.dataset.s.includes(q);el.hidden=!ok;if(ok)any=true;}
+    }
+    if(eg)eg.hidden=!any;
+    list.closest(".cat").hidden=!!q&&!list.querySelector("label:not([hidden])");
+  });
+}
+const visible=id=>[...document.querySelectorAll(`[data-cat="${id}"] .list label:not([hidden]) input`)].map(i=>catById(id).items[+i.dataset.i].n);
+function applyCustom(c){
+  const v=Math.max(0,Math.min(100,+c.v||0));
+  const list=c.cat==="atk"?HIST:CAT.find(x=>x.id===c.cat).items;
+  let name=c.n,k=2;while(list.some(m=>m.n===name))name=`${c.n} (${k++})`;c.n=name;
+  if(c.cat==="atk"){HIST.push({n:name,y:c.y,p:v,r:1,sc:18,eur:"?"});return;}
+  const o={n:name,y:c.y};
+  if(c.cat==="vest"||c.cat==="helm")Object.assign(o,{p:v,kg:2,w:.35,tr:0});
+  else if(c.cat==="prot")Object.assign(o,{z:c.z,p:v,kg:1});
+  else if(c.cat==="gun")Object.assign(o,{pw:Math.round(v/10),f:Math.round(v/20),kg:.3});
+  else if(c.cat==="supp")Object.assign(o,{db:Math.min(40,v),kg:.3});
+  else Object.assign(o,{pr:Math.min(20,v),kg:.2});
+  list.push(o);
+}
+const catById=id=>CAT.find(c=>c.id===id)||ARS.find(c=>c.id===id);
+const isOld=m=>yn(m.y)<1940;
+function priceAt(id,m){
+  const v=id==="vest"?(isOld(m)?m.kg*150+m.p*40:100+m.p*25)
+    :id==="helm"?(isOld(m)?m.kg*300+m.p*30:150+m.p*20)
+    :id==="prot"?50+m.p*15+m.kg*40
+    :id==="gun"?20+m.f*30+m.pw*100
+    :id==="supp"?300+m.db*20
+    :typeof m.eur==="number"?m.eur:(m.pr||0)*500;
+  return Math.max(10,Math.round(v));
+}
+const atelierEur=()=>CAT.reduce((a,c)=>{const set=new Set(S.sel[c.id]);return a+c.items.reduce((b,m)=>b+(set.has(m.n)?priceAt(c.id,m):0),0);},0);
+const priceA=(c,m)=>c.tac?0:c.id==="inf"?(typeof m.eur==="number"?m.eur:null):(typeof m.pm==="number"?m.pm*1e6:null);
+const pShort=e=>e>=1e9?`${f1(e/1e9)} Md€`:e>=1e6?`${f1(e/1e6)} M€`:e>=1e4?`${f1(e/1e3)} k€`:`${Math.round(e).toLocaleString("fr-FR")} €`;
+const fmtP=e=>e>=1e9?`${f1(e/1e9)} milliard${e>=2e9?"s":""} d'euros`:e>=1e6?`${f1(e/1e6)} million${e>=2e6?"s":""} d'euros`:`${Math.round(e).toLocaleString("fr-FR")} €`;
+const fmtT=t=>t>=1e6?`${f1(t/1e6)} million${t>=2e6?"s":""} de tonnes`:t>=1?`${Math.round(t).toLocaleString("fr-FR")} tonne${t>=2?"s":""}`:`${f1(t*1000)} kg`;
+const dur=y=>{if(y>=1)return`${f1(y)} an${y>=2?"s":""}`;const d=y*365;if(d>=1)return`${f1(d)} jour${d>=2?"s":""}`;const h=d*24;if(h>=1)return`${f1(h)} heure${h>=2?"s":""}`;const mn=Math.max(1,Math.round(h*60));return`${mn} minute${mn>=2?"s":""}`;};
+const labelA=(c,m)=>{if(c.tac){const b=[m.ba&&`att.\u00a0+${m.ba}\u00a0%`,m.bd&&`déf.\u00a0+${m.bd}\u00a0%`,m.bv&&`vit.\u00a0${m.bv>0?"+":"−"}${Math.abs(m.bv)}\u00a0%`].filter(Boolean);return b.join(" · ")||"—";}const p=priceA(c,m);return p===null?"prix ?":pShort(p);};
+const sysOf=(c,m)=>c.id==="inf"?{atk:Math.round(m.p*.5),def:0,vit:0,t:.01,eq:1}:{atk:+m.atk||0,def:+m.def||0,vit:+m.vit||0,t:+m.t||0,eq:+m.eq||0,fort:c.id==="fort"};
+const struct=b=>b.fort?200+b.def:50+15*Math.log10(1+b.t*1000);
+const combA=v=>v.length?100*(1-v.reduce((a,x)=>a*(1-Math.min(99,Math.max(0,x))/100),1)):0;
+const vol=M=>1+Math.log2(Math.max(1,M.ns));
+function mach(){
+  const M={ns:0,nt:0,ba:0,bd:0,bv:0,vit:0,t:0,eq:0,hp:0,eur:0,unk:0,has:{},cat:{}},at=[],df=[];
+  ARS.forEach(c=>{const set=new Set(S.sel[c.id]||[]);if(!set.size)return;let n=0,e=0,u=0;
+    c.items.forEach(m=>{if(!set.has(m.n))return;n++;
+      if(c.tac){M.nt++;M.ba+=m.ba;M.bd+=m.bd;M.bv+=m.bv;return;}
+      M.ns++;const b=sysOf(c,m);at.push(b.atk);df.push(b.def);
+      if(!["inf","msl","space","fort"].includes(c.id))M.vit=Math.max(M.vit,b.vit);
+      M.t+=b.t;M.eq+=b.eq;M.hp+=struct(b);
+      const p=priceA(c,m);if(p===null)u++;else e+=p;});
+    if(n){M.has[c.id]=n;M.cat[c.id]={n,e,u};M.eur+=e;M.unk+=u;}});
+  M.n=M.ns+M.nt;M.atk=Math.min(99.9,combA(at));M.def=Math.min(99,combA(df));
+  M.vitB=Math.max(0,M.vit*(1+M.bv/100));M.hpB=M.hp*(1+M.bd/100);
+  return M;
+}
+const machW=()=>{const M=mach();return{n:"Machine Omega",p:M.ns?100:0,r:M.ns?3:1,sc:5,f:100};};
+function duel(M,b,hp0){
+  const dO=Math.max(.5,M.atk*(1+M.ba/100)*(1-b.def*.85/100)*.6*vol(M)),dB=Math.max(0,b.atk*(1-M.def*.85/100)*.6);
+  const hb0=struct(b),first=M.vitB>=b.vit;let ho=hp0,hb=hb0,r=0;
+  while(ho>0&&hb>0&&r<1000){r++;if(first){hb-=dO;if(hb>0)ho-=dB;}else{ho-=dB;if(ho>0)hb-=dO;}}
+  return{win:hb<=0,r,ho:Math.max(0,ho),hb:Math.max(0,hb),hb0,dO,dB,first};
+}
+const OPP0="ship|Porte-avions classe Gerald R. Ford";
+function getOpp(){
+  const k=S.opp||OPP0,i=k.indexOf("|"),c=ARS.find(x=>x.id===k.slice(0,i)&&!x.tac),m=c&&c.items.find(x=>x.n===k.slice(i+1));
+  if(m)return{c,m};
+  const s=ARS.find(x=>x.id==="ship");return{c:s,m:s.items.find(x=>x.n===OPP0.slice(5))||s.items[0]};
+}
+const STARS=Array.from({length:70},(_,i)=>[(i*131.7+23)%900-150,(i*47.9+11)%420-210,(i%3)*.5+.6]);
+function drawMachine(M){
+  const h=M.has,ac=M.n>=400?"#ff5a1f":"#d9b84a",sea=!!(h.ship||h.sub);
+  let s=`<defs>
+<linearGradient id="skyG" gradientUnits="userSpaceOnUse" x1="0" y1="-200" x2="0" y2="320"><stop offset="0" stop-color="#070b14"/><stop offset=".7" stop-color="#16202e"/><stop offset="1" stop-color="#3a3a36"/></linearGradient>
+<linearGradient id="hullG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#717f4a"/><stop offset="1" stop-color="#394120"/></linearGradient>
+<linearGradient id="stG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#909aa5"/><stop offset="1" stop-color="#4a525b"/></linearGradient>
+<radialGradient id="auraG"><stop offset="0" stop-color="${ac}" stop-opacity="${M.n>=400?.32:.16}"/><stop offset="1" stop-color="${ac}" stop-opacity="0"/></radialGradient>
+<linearGradient id="seaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f4c6d"/><stop offset="1" stop-color="#0a1824"/></linearGradient>
+</defs><rect x="-600" y="-800" width="1800" height="1200" fill="url(#skyG)"/>`
+    +STARS.map(([x,y,r])=>`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="#fff" opacity=".45"/>`).join('');
+  if(h.space)s+=`<ellipse cx="300" cy="58" rx="300" ry="36" fill="none" stroke="#ffffff1c" stroke-dasharray="4 7"/><g transform="translate(96 46) rotate(-12)"><rect x="-46" y="-5" width="32" height="10" fill="#2e5d8a" stroke="#9fc3e6"/><rect x="14" y="-5" width="32" height="10" fill="#2e5d8a" stroke="#9fc3e6"/><rect x="-10" y="-8" width="20" height="16" rx="2" fill="#d7dbe0"/><path d="M0 8 v6 m-7 5 q7 -7 14 0" stroke="#d7dbe0" fill="none" stroke-width="2"/></g>`;
+  if(h.drone)s+=[[250,56],[386,40],[572,142],[34,132],[168,88]].slice(0,Math.min(5,h.drone)).map(([x,y])=>`<g transform="translate(${x} ${y})"><path d="M-15 0 Q0 -5 15 0 Q0 4 -15 0Z" fill="#aab3bd"/><path d="M-3 -1 L-9 -12 L-4 -12 L5 -1Z" fill="#7d8792"/><path d="M-13 0 L-19 -7" stroke="#7d8792" stroke-width="2"/><circle cx="11" cy="1" r="1.6" fill="${ac}"/></g>`).join('');
+  if(h.msl)s+=[[456,112],[492,90],[528,68]].slice(0,Math.min(3,h.msl)).map(([x,y])=>`<g transform="translate(${x} ${y}) rotate(-32)"><path d="M-52 0 H-20" stroke="#ffd9a8" stroke-width="3" opacity=".45" stroke-linecap="round"/><circle cx="-22" cy="0" r="4.5" fill="#ffb347" opacity=".85"/><path d="M-18 -3.5 H10 L18 0 L10 3.5 H-18Z" fill="#dfe3e7"/><path d="M10 -3.5 L18 0 L10 3.5Z" fill="${ac}"/><path d="M-18 -3.5 L-24 -9 L-13 -3.5Z M-18 3.5 L-24 9 L-13 3.5Z" fill="#9aa3ad"/></g>`).join('');
+  s+=sea?`<rect x="-600" y="318" width="1800" height="700" fill="url(#seaG)"/>${[336,352,368].map((y,k)=>`<path d="M${-160+k*17} ${y}${" q15 -5 30 0 t30 0".repeat(16)}" stroke="#ffffff1a" fill="none"/>`).join('')}`
+    :`<rect x="-600" y="298" width="1800" height="700" fill="#3b3528"/>${Array.from({length:11},(_,i)=>`<line x1="${i*80-100}" y1="380" x2="${300+(i*80-400)*.3}" y2="298" stroke="#ffffff0e"/>`).join('')}`;
+  if(!M.n){$("machine").innerHTML=s+`<text x="300" y="196" text-anchor="middle" fill="#d8ccb4" font-family="Barlow,sans-serif" font-size="20">Coche des systèmes ou appuie sur « Tout au max »</text>`;return;}
+  if(h.fort){const y0=sea?294:262,y1=sea?318:298;let d=`M-600 ${y1} V${y0} H0`;for(let x=0;x<600;x+=36)d+=` H${x+18} V${y0-10} H${x+30} V${y0} H${x+36}`;d+=` H1200 V${y1}Z`;
+    s+=`<path d="${d}" fill="#544b39" stroke="#2a251c"/><path d="M20 ${y1} V${y0-26} h10 v-8 h10 v8 h10 v-8 h10 v8 h6 V${y1}Z M530 ${y1} V${y0-26} h10 v-8 h10 v8 h10 v-8 h10 v8 h6 V${y1}Z" fill="#4a4232" stroke="#2a251c"/>`;}
+  s+=`<ellipse cx="300" cy="226" rx="290" ry="130" fill="url(#auraG)"/>`;
+  if(h.sub)s+=h.ship?`<path d="M130 364 Q130 352 150 352 H460 Q492 352 500 364 Q492 376 460 376 H150 Q130 376 130 364Z" fill="#1b252e"/><path d="M118 352 l6 -12 h18 l4 12Z" fill="#1b252e"/>`
+    :`<path d="M44 300 Q44 282 78 282 H522 Q562 282 570 300 Q562 318 522 318 H78 Q44 318 44 300Z" fill="#26303a" stroke="#11161b" stroke-width="2"/><path d="M90 284 l6 -26 h30 l8 26Z" fill="#26303a" stroke="#11161b" stroke-width="2"/><path d="M80 300 H540" stroke="#ffffff14" stroke-width="2"/>`;
+  if(h.ship)s+=`<path d="M40 292 H560 L520 350 H96Z" fill="#525c67" stroke="#262b31" stroke-width="2"/><rect x="40" y="287" width="520" height="8" fill="#6d7782"/><path d="M60 306 H545" stroke="#ffffff22" stroke-width="2"/>${Array.from({length:8},(_,i)=>`<circle cx="${118+i*50}" cy="320" r="3.5" fill="#20252b"/>`).join('')}<text x="512" y="312" font-family="Saira Condensed,sans-serif" font-weight="800" font-size="15" fill="#ffffff55">Ω-1</text>`;
+  if(h.bomb)s+=`<path d="M262 236 L112 150 L152 138 L410 226Z" fill="url(#stG)" stroke="#2b3138" stroke-width="2"/><path d="M150 151 L300 219" stroke="#ffffff26" stroke-width="2"/>`;
+  if(h.fight)s+=`<path d="M176 226 L140 144 L166 144 L210 226Z" fill="#5d6772" stroke="#2b3138" stroke-width="2"/><path d="M214 242 L74 204 L98 190 L336 232Z" fill="#717b86" stroke="#2b3138" stroke-width="2"/><circle cx="96" cy="198" r="3" fill="${ac}"/>`;
+  if(h.tank||h.apc)s+=`<rect x="146" y="258" width="308" height="40" rx="20" fill="#24282b" stroke="#111" stroke-width="2"/>${Array.from({length:7},(_,i)=>`<circle cx="${168+i*44}" cy="278" r="14" fill="#4a5056" stroke="#1d2023" stroke-width="3"/><circle cx="${168+i*44}" cy="278" r="4" fill="#8a9198"/>`).join('')}`;
+  if(h.art)s+=`<path d="M262 208 L112 122" stroke="#2f3419" stroke-width="12" stroke-linecap="round"/><path d="M262 208 L112 122" stroke="#5c6731" stroke-width="5" stroke-linecap="round"/><rect x="98" y="112" width="24" height="16" rx="3" transform="rotate(30 110 120)" fill="#2f3419"/>`;
+  s+=`<path d="M160 262 H440 L420 222 H186Z" fill="url(#hullG)" stroke="#20240f" stroke-width="2"/><path d="M178 238 H426" stroke="${ac}" stroke-width="3"/><text x="300" y="256" text-anchor="middle" font-family="Saira Condensed,sans-serif" font-weight="800" font-size="13" letter-spacing="4" fill="${ac}">OMEGA</text>`;
+  if(h.apc)s+=[200,220,240,360,380,400].map(x=>`<path d="M${x-8} 250 l4 -7 h8 l4 7 l-4 7 h-8z" fill="none" stroke="#ffffff40" stroke-width="1.5"/>`).join('');
+  if(h.inf)s+=[232,244].map(y=>`<rect x="${426+(y-222)/2}" y="${y}" width="30" height="4" rx="1" fill="#1c2024"/>`).join('');
+  if(h.sup)s+=`<path d="M232 222 L236 168" stroke="#6b7580" stroke-width="5"/><ellipse cx="236" cy="160" rx="38" ry="8" fill="#dfe3e7" stroke="#4a525b" stroke-width="2"/><path d="M199 160 H273" stroke="#2b3138" stroke-width="3"/>`;
+  if(M.nt)s+=`<path d="M410 222 V172" stroke="#c9ced3" stroke-width="2.5"/><path d="M410 172 H374 L381 183 L374 194 H410Z" fill="${ac}"/><text x="394" y="189" text-anchor="middle" font-family="Saira Condensed,sans-serif" font-weight="800" font-size="15" fill="#fff">Ω</text>`;
+  if(h.tank)s+=`<rect x="346" y="202" width="172" height="8" rx="3" fill="#3d4421" stroke="#20240f" stroke-width="1.5"/><rect x="512" y="198" width="20" height="16" rx="3" fill="#2f3419"/>`;
+  s+=`<path d="M250 222 Q256 192 300 190 Q344 192 352 222Z" fill="url(#hullG)" stroke="#20240f" stroke-width="2"/><circle cx="318" cy="207" r="5" fill="#20240f"/>`;
+  if(h.inf)s+=`<path d="M272 194 v-8" stroke="#1c2024" stroke-width="3"/><rect x="264" y="181" width="32" height="4" rx="1" fill="#1c2024"/>`;
+  if(h.aa)s+=`<path d="M338 200 V182" stroke="#6b7580" stroke-width="4"/><rect x="322" y="166" width="34" height="17" rx="2" fill="#4a525b" stroke="#20252b" stroke-width="2"/><path d="M326 171 h26 M326 175 h26 M326 179 h26" stroke="#9aa3ad"/>`;
+  if(h.heli)s+=`<path d="M300 190 V146" stroke="#4a525b" stroke-width="6"/><ellipse cx="300" cy="142" rx="152" ry="7" fill="#c9ced3" opacity=".2"/><path d="M152 142 H448" stroke="#20252b" stroke-width="4" stroke-linecap="round"/><circle cx="300" cy="142" r="6" fill="#4a525b"/>`;
+  if(sea)s+=`<rect x="-600" y="332" width="1800" height="700" fill="#0a1824" opacity=".5"/>`;
+  $("machine").innerHTML=s;
+}
+function renderArs(M,atE){
+  const grand=M.eur+atE,nSold=CAT.reduce((a,c)=>a+S.sel[c.id].length,0);
+  $("hdrPrice").innerHTML=grand?`Prix estimé de la fusion : <b>${pShort(grand)}</b><br><u>Voir la Machine Omega</u>`:`Rien n'est encore fusionné<br><u>Voir l'arsenal militaire</u>`;
+  $("price").textContent=grand?fmtP(grand):"0 €";
+  const pct=grand/2.5e12*100;
+  $("priceCmp").textContent=grand?`Soit ${pct>=.1?f1(pct)+"\u00a0%":"moins de 0,1\u00a0%"} de toutes les dépenses militaires du monde en 2024 (environ 2 700 milliards de dollars selon le SIPRI), ou le budget de la défense française pendant ${dur(grand/47.2e9)} (47,2 milliards d'euros en 2024).${M.unk?` ${M.unk} élément${M.unk>1?"s":""} sans prix connu ${M.unk>1?"ne sont pas comptés":"n'est pas compté"}.`:""}${M.nt?" Les techniques et tactiques n'ont pas de prix.":""}`:"Coche des éléments ou appuie sur « Tout au max » : le prix se calcule tout seul.";
+  const rows=ARS.filter(c=>!c.tac&&M.cat[c.id]).map(c=>{const k=M.cat[c.id];return{l:k.n>1?`${k.n} ${c.s}`:c.items.find(m=>S.sel[c.id].includes(m.n)).n,e:k.e,u:k.u};});
+  if(nSold)rows.push({l:nSold>1?`${nSold} pièces d'équipement du soldat`:"1 pièce d'équipement du soldat",e:atE,u:0});
+  rows.sort((a,b)=>b.e-a.e);const mx=Math.max(1,...rows.map(r=>r.e));
+  $("bill").innerHTML=rows.map((r,i)=>`<div>${esc(r.l)}${r.u?` <small>(${r.u} sans prix)</small>`:""}</div><div class="bar"><i style="width:${(r.e/mx*100).toFixed(1)}%;background:${i?"var(--steel)":"var(--acc)"}"></i></div><div class="v">${pShort(r.e)}</div>`).join('');
+  $("mSum").innerHTML=`<div>Systèmes fusionnés<b>${M.ns}</b></div><div>Techniques<b>${M.nt}</b></div>`+(M.ns?`<div>Attaque<b>${f1(M.atk)} / 100</b></div><div>Défense<b>${f1(M.def)} / 100</b></div><div>Puissance de feu<b>×${f1(vol(M))}</b></div><div>Structure<b>${Math.round(M.hpB).toLocaleString("fr-FR")} PV</b></div><div>Tactiques (attaque)<b>+${M.ba} %</b></div><div>Vitesse de pointe<b>${Math.round(M.vitB).toLocaleString("fr-FR")} km/h</b></div>`:"");
+  $("mStats").textContent=M.n?`${M.ns} système${M.ns>1?"s":""} et ${M.nt} technique${M.nt>1?"s":""} · masse : ${fmtT(M.t)} · équipage : ${M.eq.toLocaleString("fr-FR")} personne${M.eq>1?"s":""}`:"Machine vide : rien n'est encore fusionné";
+  $("machine").setAttribute("aria-label",M.n?`La Machine Omega : ${M.ns} systèmes et ${M.nt} techniques fusionnés`:"La Machine Omega, vide");
+  drawMachine(M);
+  const o=getOpp();$("opp").value=o.c.id+"|"+o.m.n;
+  const d=S.d,r=$("dRes");r.textContent=d?d.t:M.ns?"Prête au combat":"Machine vide";r.className="res "+(d?d.c:"");
+  $("dMeters").innerHTML=d?d.bars.map(([n,v,c])=>`<div>${esc(n)}</div><div class="bar"><i style="width:${Math.max(0,Math.min(100,v)).toFixed(1)}%;background:${c}"></i></div><div class="v">${f1(Math.max(0,Math.min(100,v)))} %</div>`).join(''):"";
+  $("dLog").innerHTML=d?d.lines.map(t=>`<li>${esc(t)}</li>`).join(''):"";
+  ARS.forEach(c=>{const set=new Set(S.sel[c.id]||[]),k=M.cat[c.id],n=k?k.n:0;
+    $("fu-"+c.id).innerHTML=c.tac?`${n} sur ${c.items.length} cochées${n?` · bonus <b>+${M.ba} %</b> en attaque, <b>+${M.bd} %</b> en défense`:""}`
+      :`${n} sur ${c.items.length} cochés${n?` · <b>${pShort(k.e)}</b>${k.u?` (et ${k.u} sans prix)`:""}`:""}`;
+    c.items.forEach((m,i)=>{const el=$(`a-${c.id}-${i}`);if(el)el.checked=set.has(m.n);});});
+}
+function buildArs(){
+  $("ars").innerHTML=ARS.map(c=>{let ce="";const rows=c.items.map((m,i)=>{const e=era(m.y),h=e!==ce?`<div class="eg">${e}</div>`:"";ce=e;
+      return h+`<label data-s="${esc(norm([m.n,m.y,m.pays||"",c.s].join(" ")))}"><input type="checkbox" id="a-${c.id}-${i}" data-c="${c.id}" data-i="${i}"><span>${esc(m.n)}${m.pays?`<em>${esc(m.pays)}</em>`:""}</span><small>${esc(m.y)} · ${labelA(c,m)}</small></label>`;}).join('');
+    return `<div class="card cat" data-cat="${c.id}"><header><h3>${c.t}</h3><div><button type="button" data-all="${c.id}">Tout</button><button type="button" data-none="${c.id}">Rien</button></div></header><div class="fu" id="fu-${c.id}"></div><div class="list">${rows}</div></div>`;}).join('');
+  $("opp").innerHTML=ARS.filter(c=>!c.tac).map(c=>`<optgroup label="${esc(c.t)}">${c.items.map(m=>`<option value="${esc(c.id+"|"+m.n)}">${esc(m.n)} (${esc(m.y)})</option>`).join('')}</optgroup>`).join('');
+  const nA=ARS.reduce((a,c)=>a+c.items.length,0);
+  $("arsTotal").textContent=`${nA} éléments militaires en ${ARS.length} familles : ${ARS.map(c=>`${c.items.length} ${c.s}`).join(", ")}. Coche ce que tu veux : la Machine Omega se construit sous tes yeux et son prix se calcule tout seul. Ensuite, fais-la combattre.`;
+  filter("ars","q2");
+}
+function resetDummy(){S.hp=100;S.int={};S.marks=[];S.last=null;}
+
+function start(data){
+  S=data&&(data.v===3||data.v===4)?{...fresh(),...data,v:4}:fresh();
+  [...CAT,...ARS].forEach(c=>{if(!S.sel[c.id])S.sel[c.id]=[];});
+  (S.custom||[]).forEach(applyCustom);
+  CAT.forEach(c=>sortY(c.items));sortY(HIST);ARS.forEach(c=>sortY(c.items));
+  build();
+  [["shop","q"],["ars","q2"]].forEach(([sc,qi])=>{
+    const after=()=>{if(sc==="shop")resetDummy();else S.d=null;render();};
+    $(qi).addEventListener("input",()=>filter(sc,qi));
+    $(sc).addEventListener("change",e=>{const t=e.target;if(!t.dataset.c)return;const id=t.dataset.c,n=catById(id).items[+t.dataset.i].n;
+      S.sel[id]=t.checked?[...new Set([...S.sel[id],n])]:S.sel[id].filter(x=>x!==n);after();});
+    $(sc).addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const q=$(qi).value.trim();
+      if(b.dataset.all){const id=b.dataset.all;S.sel[id]=[...new Set([...S.sel[id],...(q?visible(id):catById(id).items.map(m=>m.n))])];}
+      else if(b.dataset.none){const id=b.dataset.none;if(q){const v=new Set(visible(id));S.sel[id]=S.sel[id].filter(n=>!v.has(n));}else S.sel[id]=[];}
+      else return;after();});
+  });
+  $("bMax").onclick=()=>{[...CAT,...ARS].forEach(c=>S.sel[c.id]=c.items.map(m=>m.n));S.atk="fused";S.d=null;resetDummy();
+    const n=[...CAT,...ARS].reduce((a,c)=>a+c.items.length,0);S.log.unshift(`TOUT AU MAX : ${n} éléments fusionnés`);S.last={t:`Tout au max : ${n} éléments fusionnés`,c:"stop"};render();};
+  $("dummy").addEventListener("click",ev=>{const svg=$("dummy"),pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;const p=pt.matrixTransform(svg.getScreenCTM().inverse());fire(p.x,p.y);});
+  $("bTorso").onclick=()=>fire(150,210);
+  $("bHead").onclick=()=>fire(150,52);
+  $("bBurst").onclick=()=>{for(let i=0;i<10;i++)fire(150,210,1);render();};
+  $("bAll").onclick=()=>{
+    const F=fused(),L=[...HIST.map(h=>({n:h.n,p:h.p,r:h.r,sc:h.sc,f:100})),fusedW(),...(mach().ns?[machW()]:[])];let pen=0;const lines=[];
+    resetDummy();
+    L.forEach(w=>{const st={hp:100,int:{},marks:[]};const o=[...shoot(st,w,F,150,210),...shoot(st,w,F,150,52)];
+      S.marks.push(...st.marks);const hits=o.filter(x=>x.dmg!==undefined||x.shield),p=o.some(x=>x.pen);if(p)pen++;
+      lines.push(`${w.n} : ${!hits.length?"raté":p?"perce":"tout est arrêté"}${hits.length?` · −${100-st.hp} PV${st.hp<=0?", hors de combat":""}`:""}`);});
+    S.log=[...lines.reverse(),`Attaque de toute l'histoire : ${L.length} armes, chacune contre un mannequin neuf`,...S.log].slice(0,300);
+    S.last={t:`${pen} armes sur ${L.length} ont percé`,c:pen?"pen":"stop"};render();};
+  $("bReset").onclick=()=>{resetDummy();S.log.unshift("Nouveau mannequin");render();};
+  $("atk").onchange=e=>{const v=e.target.value;S.atk=v==="fused"||v==="machine"?v:HIST[+v].n;render();};
+  const lab={vest:"Protection (0 à 100)",helm:"Protection (0 à 100)",prot:"Protection (0 à 100)",gun:"Qualité (0 à 100)",supp:"Réduction du bruit en dB (0 à 40)",opt:"Précision ajoutée (0 à 20)",atk:"Puissance (0 à 100)"};
+  $("aCat").onchange=e=>{$("aValL").textContent=lab[e.target.value];$("aZone").disabled=e.target.value!=="prot";};$("aZone").disabled=true;
+  $("addF").addEventListener("submit",e=>{e.preventDefault();const n=$("aName").value.trim();if(!n)return;
+    const c={cat:$("aCat").value,z:$("aZone").value,n,y:$("aYear").value.trim()||"2026",v:+$("aVal").value};
+    applyCustom(c);S.custom=[...(S.custom||[]),c];
+    if(c.cat==="atk"){sortY(HIST);S.atk=c.n;}else{const cat=CAT.find(x=>x.id===c.cat);sortY(cat.items);S.sel[c.cat]=[...S.sel[c.cat],c.n];}
+    build();S.log.unshift(`Ajouté : ${c.n}`);$("aName").value="";resetDummy();render();});
+  $("opp").onchange=e=>{S.opp=e.target.value;S.d=null;render();};
+  const pl=n=>n>1?"s":"";
+  const emptyD=()=>({t:"Machine vide",c:"",bars:[],lines:["Coche au moins un système de l'arsenal (les techniques seules ne combattent pas), ou appuie sur « Tout au max »."]});
+  $("bDuel").onclick=()=>{const M=mach();if(!M.ns){S.d=emptyD();render();return;}
+    const {c,m}=getOpp(),b=sysOf(c,m),d=duel(M,b,M.hpB),pm=d.ho/M.hpB*100,po=d.hb/d.hb0*100,pr=priceA(c,m),wh=[m.y,m.pays].filter(Boolean).join(", ");
+    S.d={t:d.win?`Victoire en ${d.r} manche${pl(d.r)}`:`Défaite en ${d.r} manche${pl(d.r)}`,c:d.win?"stop":"pen",
+      bars:[["Machine",pm,d.win?"var(--ok)":"var(--acc)"],["Adversaire",po,"var(--steel)"]],
+      lines:[d.win?`Contre ${m.n} : victoire en ${d.r} manche${pl(d.r)}, et la Machine Omega garde ${f1(pm)} % de sa structure.`:`Contre ${m.n} : défaite en ${d.r} manche${pl(d.r)}, la Machine Omega est détruite.`,
+        `Dégâts par manche : ${f1(d.dO)} infligés, ${f1(d.dB)} reçus. ${d.first?"La Machine Omega, plus rapide, frappe la première.":"L'adversaire, plus rapide, frappe le premier."}`,
+        `${m.n} (${wh}) : attaque ${b.atk}, défense ${b.def}, ${Math.round(d.hb0)} points de structure, ${pr===null?"prix inconnu":pShort(pr)}.`,
+        `Machine Omega : attaque ${f1(M.atk)}, défense ${f1(M.def)}, ${Math.round(M.hpB).toLocaleString("fr-FR")} points de structure, puissance de feu ×${f1(vol(M))}.`]};
+    render();};
+  $("bGaunt").onclick=()=>{const M=mach();if(!M.ns){S.d=emptyD();render();return;}
+    const L=ARS.filter(c=>!c.tac).flatMap(c=>c.items.map(m=>({c,m}))).sort((a,b)=>yn(a.m.y)-yn(b.m.y));
+    let ho=M.hpB,w=0,lost=null;const lines=[];
+    for(let i=0;i<L.length;i++){const {c,m}=L[i],d=duel(M,sysOf(c,m),ho);ho=d.ho;
+      if(d.win){w++;lines.push(`${i+1}. ${m.n} (${m.y}) : victoire en ${d.r} manche${pl(d.r)}`);}
+      else{lost={i,m};lines.push(`${i+1}. ${m.n} (${m.y}) : défaite, la Machine Omega est détruite`);break;}}
+    const pm=ho/M.hpB*100;
+    S.d=lost?{t:`Détruite au combat n° ${lost.i+1}`,c:"pen",bars:[["Machine",0,"var(--acc)"],["Victoires",w/L.length*100,"var(--steel)"]],
+        lines:[`Tout l'arsenal à la suite, sans réparation : ${w} victoire${pl(w)}, puis défaite contre ${lost.m.n}.`,...lines]}
+      :{t:`${w} victoires sur ${L.length}`,c:"stop",bars:[["Machine",pm,"var(--ok)"],["Victoires",100,"var(--steel)"]],
+        lines:[`Tout l'arsenal à la suite, de la préhistoire à aujourd'hui, sans réparation : la Machine Omega gagne les ${L.length} combats et garde ${f1(pm)} % de sa structure.`,...lines]};
+    render();};
+  window.claude?.hot?.snapshot?.(()=>S);
+  render();
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+<script src="../fusion/worlds.js"></script>
+<script src="../fusion/bridge.js" data-world="stand-tir"></script>
+</body>
+</html>

@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Hyperslice 4D</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade sci-fi, playful but precise
+   IDEA: a cross-section scanner: you only ever see a 3D slice of a 4D world
+   PICTURE: the full-screen Babylon scene, its hue shifting with the W coordinate
+   COLOUR and TYPE: deep space ground, hue keyed to W (same code everywhere), gold crystals; Chakra Petch
+   LAYOUT: full-bleed canvas, HUD on top, W rail left, joystick left thumb, actions right thumb */
+:root{color-scheme:dark;--ink:#eef1ff;--glass:rgba(8,10,22,.62);--line:rgba(255,255,255,.16);--gold:#ffd34d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#05060c;color:var(--ink);font-family:'Chakra Petch',system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#c{position:fixed;inset:0;width:100%;height:100%;outline:none;touch-action:none}
+#top{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) 0 calc(env(safe-area-inset-left) + 58px);pointer-events:none}
+.pill{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:6px 10px;font-size:14px;white-space:nowrap;backdrop-filter:blur(6px)}
+#gemTxt b{color:var(--gold)}
+#hpWrap{width:96px;height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
+#hp{height:100%;width:100%;background:linear-gradient(90deg,#ff4d6d,#ffb347);transition:width .2s}
+#pause{margin-left:auto;pointer-events:auto;width:44px;height:44px;border-radius:12px;background:var(--glass);border:1px solid var(--line);color:var(--ink);font:700 16px 'Chakra Petch';cursor:pointer}
+#tc{position:fixed;right:calc(env(safe-area-inset-right) + 12px);top:calc(env(safe-area-inset-top) + 62px);width:84px;height:84px;border-radius:14px;background:var(--glass);border:1px solid var(--line);pointer-events:none}
+#rail{position:fixed;left:calc(env(safe-area-inset-left) + 14px);top:calc(env(safe-area-inset-top) + 12px);width:30px;height:min(40vh,250px);border-radius:15px;border:1px solid var(--line);pointer-events:none}
+#rail .t{position:absolute;left:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:3px;transform:rotate(45deg);background:var(--gold);box-shadow:0 0 8px var(--gold)}
+#rail .e{position:absolute;right:-7px;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#ff3b5c}
+#rail .me{position:absolute;left:-6px;right:-6px;height:4px;margin-top:-2px;background:#fff;border-radius:2px;box-shadow:0 0 10px #fff}
+#rail .lab{position:absolute;left:40px;margin-top:-11px;font-size:13px;font-weight:700;background:var(--glass);padding:2px 6px;border-radius:6px;white-space:nowrap}
+#rail .k{position:absolute;left:-2px;font-size:10px;opacity:.7;transform:translateX(-120%)}
+#msg{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);max-width:min(80vw,420px);text-align:center;font-size:15px;padding:8px 14px;border-radius:12px;background:var(--glass);border:1px solid var(--line);opacity:0;transition:opacity .25s;pointer-events:none}
+#msg.show{opacity:1}
+#hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px rgba(255,40,80,.9);opacity:0;transition:opacity .3s}
+#joy{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);display:none;pointer-events:none}
+#knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.35)}
+#joyHint{position:fixed;left:calc(env(safe-area-inset-left) + 22px);bottom:calc(env(safe-area-inset-bottom) + 26px);font-size:13px;opacity:.55;pointer-events:none}
+#act{position:fixed;right:calc(env(safe-area-inset-right) + 14px);bottom:calc(env(safe-area-inset-bottom) + 16px);display:grid;grid-template-columns:repeat(3,62px);grid-auto-rows:62px;gap:8px}
+.btn{border-radius:50%;background:rgba(12,14,30,.55);border:2px solid rgba(255,255,255,.28);color:#fff;font:700 13px 'Chakra Petch';touch-action:none;cursor:pointer;padding:0}
+.btn:focus-visible{outline:3px solid #fff}
+.btn.on{background:rgba(255,255,255,.3);transform:scale(.94)}
+.btn.w{border-radius:16px;border-color:#7fe0ff;color:#bff0ff;font-size:15px}
+#bJump{grid-column:1 / span 3;border-radius:28px;height:56px;align-self:end;font-size:16px;border-color:rgba(255,211,77,.7)}
+#bArme.alt{border-color:#c77dff;color:#e2c2ff}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(3,4,10,.78);backdrop-filter:blur(4px);padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);overflow:auto}
+#ov.hide{display:none}
+.card{max-width:520px;width:100%;background:rgba(14,16,34,.92);border:1px solid var(--line);border-radius:20px;padding:22px;max-height:100%;overflow:auto;touch-action:pan-y}
+.card h1{margin:0 0 6px;font-size:clamp(32px,8vw,46px);line-height:1.05;background:linear-gradient(90deg,#ff5d8f,#ffd34d,#5dffb1,#5dc8ff,#c77dff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.card p{margin:8px 0;font-size:16px;line-height:1.5;color:#cfd4f5}
+.card ul{margin:8px 0 14px;padding-left:18px;font-size:15px;line-height:1.55;color:#cfd4f5}
+.go{display:block;width:100%;margin-top:12px;min-height:52px;border:0;border-radius:14px;font:700 18px 'Chakra Petch';color:#090a14;background:linear-gradient(90deg,#ffd34d,#ff8fab);cursor:pointer}
+.go:focus-visible{outline:3px solid #fff}
+@media (orientation:landscape) and (max-height:500px){#rail{height:56vh}#act{grid-template-columns:repeat(3,54px);grid-auto-rows:54px;gap:6px}#bJump{height:48px}}
+@media (prefers-reduced-motion:reduce){.pill,#msg{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hurt"></div>
+<div id="rail"></div>
+<div id="top">
+  <span class="pill" id="gemTxt">Cristaux <b>0</b>/12</span>
+  <span class="pill"><span id="hpWrap"><span id="hp" style="display:block"></span></span></span>
+  <span class="pill" id="timeTxt">0:00</span>
+  <span class="pill" id="wpTxt">Blaster</span>
+  <button id="pause" aria-label="Pause">❚❚</button>
+</div>
+<canvas id="tc" width="168" height="168"></canvas>
+<div id="msg"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="joyHint">Glisse ici pour bouger · à droite pour regarder</div>
+<div id="act">
+  <button class="btn" id="bArme">Arme</button>
+  <button class="btn" id="bSprint">Sprint</button>
+  <button class="btn w" id="bWup">W +</button>
+  <button class="btn" id="bPied">Pied</button>
+  <button class="btn" id="bTir">Tir</button>
+  <button class="btn w" id="bWdn">W −</button>
+  <button class="btn" id="bJump">Saut</button>
+</div>
+<div id="ov"><div class="card" id="card">
+  <h1>Hyperslice 4D</h1>
+  <p>Ton monde a une quatrième dimension spatiale : <b>W</b>. Tu ne vois qu'une tranche 3D de l'univers, celle qui passe par ton W.</p>
+  <ul>
+    <li><b>W + / W −</b> : glisse dans la 4e dimension. Plateformes, murs et drones apparaissent, rétrécissent ou disparaissent.</li>
+    <li>Les <b>contours fantômes</b> montrent ce qui existe juste à côté en W. Leur couleur = leur position sur la barre de gauche.</li>
+    <li>Récupère les <b>12 cristaux</b>. Certains sont dans des cages : entre par une autre tranche W, puis glisse dedans.</li>
+    <li>Si un objet occupe déjà l'espace dans la tranche visée, tu es <b>bloqué</b>.</li>
+    <li><b>Tir</b> ne touche que ta tranche. <b>Arme</b> passe à l'Onde 4D, qui frappe à travers W. <b>Pied</b> : coup au corps à corps.</li>
+  </ul>
+  <p style="font-size:14px;opacity:.8">Clavier : ZQSD ou flèches bouger · souris glisser regarder · clic/K tir · Espace saut · Maj sprint · A/E (ou 1/3) W−/W+ · F pied · R arme</p>
+  <button class="go" id="go">Jouer</button>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@7.31.0/babylon.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const canvas = $('c');
+if (!window.BABYLON) { $('card').innerHTML = '<h1>Oups</h1><p>Babylon.js could not load. Reload the page.</p>'; }
+const engine = new BABYLON.Engine(canvas, true, { stencil: true }, true);
+engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2));
+const scene = new BABYLON.Scene(engine);
+const V3 = BABYLON.Vector3, C3 = BABYLON.Color3, C4 = BABYLON.Color4, MB = BABYLON.MeshBuilder;
+scene.fogMode = BABYLON.Scene.FOGMODE_EXP2; scene.fogDensity = 0.013;
+
+const cam = new BABYLON.ArcRotateCamera('cam', -Math.PI / 2, 1.12, 10, new V3(0, 1, 0), scene);
+cam.minZ = 0.1; cam.fov = 0.95;
+new BABYLON.HemisphericLight('h', new V3(0, 1, 0), scene).intensity = 0.75;
+new BABYLON.DirectionalLight('s', new V3(-0.4, -1, 0.3), scene).intensity = 0.55;
+const glow = new BABYLON.GlowLayer('glow', scene, { blurKernelSize: 24 }); glow.intensity = 0.55;
+
+// ---------- 4D helpers ----------
+const W_MIN = -10, W_MAX = 10, ARENA = 44, GEM_R = 0.9, ENEMY_R = 1.15;
+const hueOf = w => ((w - W_MIN) / (W_MAX - W_MIN)) * 300;
+const colOf = (w, s = 0.75, v = 1) => C3.FromHSV(hueOf(w), s, v);
+let seed = 90417;
+const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const R = (a, b) => a + (b - a) * rnd();
+const mat = (name, c, emis = 0.25, alpha = 1) => { const m = new BABYLON.StandardMaterial(name, scene); m.diffuseColor = c.scale(0.55); m.emissiveColor = c.scale(emis); m.specularColor = new C3(0.15, 0.15, 0.15); m.alpha = alpha; return m; };
+
+// ---------- ground ----------
+const ground = MB.CreateGround('g', { width: ARENA * 2 + 12, height: ARENA * 2 + 12 }, scene);
+const gt = new BABYLON.DynamicTexture('gt', 256, scene, true);
+{ const x = gt.getContext(); x.fillStyle = '#9aa0b8'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 256, 6); x.fillRect(0, 0, 6, 256); gt.update(); }
+gt.uScale = gt.vScale = 25;
+const gm = new BABYLON.StandardMaterial('gm', scene); gm.diffuseTexture = gt; gm.specularColor = C3.Black(); ground.material = gm;
+glow.addExcludedMesh(ground);
+for (const [x, z, sx, sz] of [[0, ARENA + .5, ARENA * 2 + 1, .4], [0, -ARENA - .5, ARENA * 2 + 1, .4], [ARENA + .5, 0, .4, ARENA * 2 + 1], [-ARENA - .5, 0, .4, ARENA * 2 + 1]]) {
+  const b = MB.CreateBox('edge', { width: sx, height: .5, depth: sz }, scene); b.position.set(x, .25, z);
+  const m = new BABYLON.StandardMaterial('em', scene); m.emissiveColor = new C3(.5, .8, 1); m.disableLighting = true; b.material = m;
+}
+
+// ---------- platforms (4D solids) ----------
+// shape 'cube': tesseract-like, slice is constant while |dw| < hw. shape 'round': spherinder-like, slice shrinks as |dw| grows.
+const plats = [];
+function addPlat(x, top, z, hx, hz, w, hw, shape, hy) {
+  hy = hy ?? top / 2;
+  const p = { x, y: top - hy, z, hx, hy, hz, w, hw, shape };
+  const c = colOf(w);
+  p.m = MB.CreateBox('p', { size: 1 }, scene); p.m.material = mat('pm', c);
+  p.m.position.set(x, p.y, z); p.m.enableEdgesRendering(); p.m.edgesWidth = 4; p.m.edgesColor = c.toColor4(1);
+  p.g = MB.CreateBox('pg', { size: 1 }, scene); p.gmat = new BABYLON.StandardMaterial('pgm', scene);
+  p.gmat.emissiveColor = c; p.gmat.disableLighting = true; p.gmat.alpha = .06; p.g.material = p.gmat;
+  p.g.position.set(x, p.y, z); p.g.scaling.set(hx * 2, hy * 2, hz * 2);
+  p.g.enableEdgesRendering(); p.g.edgesWidth = 2.5; p.g.edgesColor = new C4(c.r, c.g, c.b, .35);
+  glow.addExcludedMesh(p.g);
+  plats.push(p); return p;
+}
+const sliceOf = (p, w) => { const d = w - p.w; if (Math.abs(d) >= p.hw) return 0; return p.shape === 'cube' ? 1 : Math.sqrt(1 - (d / p.hw) ** 2); };
+
+const gemSpots = [], features = [[0, 0]];
+// spiral towers: each step lives in a different W window, overlapping its neighbours by 1
+[[24, 20, -7.5, 1], [-26, 12, 7.5, -1], [6, -30, -3.5, 1]].forEach(([tx, tz, w0, dir]) => {
+  features.push([tx, tz]);
+  let last;
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.15, top = 1.25 * (i + 1), w = w0 + dir * i * 1.8;
+    last = addPlat(tx + Math.cos(a) * 3.3, top, tz + Math.sin(a) * 3.3, 1.25, 1.25, w, 1.4, 'cube', .35);
+  }
+  gemSpots.push([last.x, last.y + last.hy + 1, last.z, last.w]);
+});
+// 4D cages: walls only exist around the crystal's W, so enter from another slice
+[[-14, -22, 4.5], [30, -12, -5]].forEach(([cx, cz, gw]) => {
+  features.push([cx, cz]);
+  const s = 1.9, t = .3, h = 3.4;
+  addPlat(cx, h, cz + s, s + t, t, gw, 1.6, 'cube'); addPlat(cx, h, cz - s, s + t, t, gw, 1.6, 'cube');
+  addPlat(cx + s, h, cz, t, s - t, gw, 1.6, 'cube'); addPlat(cx - s, h, cz, t, s - t, gw, 1.6, 'cube');
+  gemSpots.push([cx, 1, cz, gw]);
+});
+// scattered platforms and walls
+const freeSpot = r => { for (let k = 0; k < 40; k++) { const x = R(-39, 39), z = R(-39, 39); if (features.every(([fx, fz]) => Math.hypot(x - fx, z - fz) > r)) { features.push([x, z]); return [x, z]; } } return null; };
+const smallPlats = [];
+for (let i = 0; i < 24; i++) { const s = freeSpot(7); if (!s) continue; smallPlats.push(addPlat(s[0], R(.7, 1.5), s[1], R(1.3, 3.4), R(1.3, 3.4), R(-9, 9), R(1.6, 3.6), rnd() < .5 ? 'cube' : 'round')); }
+for (let i = 0; i < 9; i++) { const s = freeSpot(6); if (!s) continue; const long = rnd() < .5; addPlat(s[0], R(3, 5), s[1], long ? R(4, 7) : .4, long ? .4 : R(4, 7), R(-9, 9), R(2, 4), 'cube'); }
+smallPlats.slice(0, 4).forEach(p => gemSpots.push([p.x, p.y + p.hy + 1, p.z, p.w]));
+for (let i = 0; i < 3; i++) { const s = freeSpot(5) || [R(-30, 30), R(-30, 30)]; gemSpots.push([s[0], 1, s[1], R(-9, 9)]); }
+
+// ---------- crystals ----------
+const gems = gemSpots.slice(0, 12).map(([x, y, z, w]) => {
+  const c = colOf(w);
+  const m = MB.CreatePolyhedron('gem', { type: 1, size: .55 }, scene);
+  const gmM = new BABYLON.StandardMaterial('gmm', scene); gmM.emissiveColor = new C3(1, .82, .3); gmM.diffuseColor = new C3(1, .85, .4); m.material = gmM; m.position.set(x, y, z);
+  const beam = MB.CreateCylinder('beam', { height: 40, diameter: .22, tessellation: 8 }, scene); beam.position.set(x, y + 20, z);
+  const bm = new BABYLON.StandardMaterial('bm', scene); bm.emissiveColor = c; bm.disableLighting = true; bm.alpha = .25; beam.material = bm; glow.addExcludedMesh(beam);
+  return { x, y, z, w, m, beam, bm, got: false };
+});
+
+// ---------- enemies (hypersphere drones) ----------
+const enemies = [];
+const eMat = mat('enemy', new C3(1, .2, .35), .8);
+for (let i = 0; i < 7; i++) {
+  const n = new BABYLON.TransformNode('en', scene);
+  const body = MB.CreateSphere('eb', { diameter: ENEMY_R * 2, segments: 14 }, scene); body.material = eMat; body.parent = n;
+  const ring = MB.CreateTorus('er', { diameter: ENEMY_R * 2.8, thickness: .12, tessellation: 32 }, scene); ring.material = eMat; ring.parent = n;
+  enemies.push({ n, body, ring, hp: 3, dead: false, t: 0 });
+}
+function spawnEnemy(e) {
+  do { e.x = R(-38, 38); e.z = R(-38, 38); } while (Math.hypot(e.x - P.x, e.z - P.z) < 16);
+  e.w0 = R(-8, 8); e.amp = R(1, 3); e.ph = R(0, 6); e.hp = 3; e.dead = false; e.y = 1.6; e.w = e.w0;
+}
+
+// ---------- player ----------
+const P = { x: 0, y: 0, z: 0, w: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, inv: 0, face: 0, gems: 0, weapon: 0, cd: 0, kick: 0, kills: 0 };
+const pMesh = MB.CreateCapsule('pl', { height: 1.6, radius: .45 }, scene);
+const pMat = new BABYLON.StandardMaterial('plm', scene); pMat.specularColor = new C3(.3, .3, .3); pMesh.material = pMat;
+const visor = MB.CreateBox('vis', { width: .6, height: .18, depth: .2 }, scene); visor.parent = pMesh; visor.position.set(0, .35, .38);
+const vMat = new BABYLON.StandardMaterial('vm', scene); vMat.emissiveColor = new C3(1, 1, 1); vMat.disableLighting = true; visor.material = vMat;
+const PR = .42, PH = 1.6;
+function overlaps(x, y, z, w) {
+  for (const p of plats) {
+    const s = sliceOf(p, w); if (s < .12) continue;
+    if (Math.abs(x - p.x) < p.hx * s + PR && Math.abs(z - p.z) < p.hz * s + PR && y < p.y + p.hy - .001 && y + PH > p.y - p.hy + .001) return p;
+  }
+  return null;
+}
+function moveH(axis, d) {
+  if (!d) return;
+  P[axis] += d;
+  const p = overlaps(P.x, P.y, P.z, P.w);
+  if (!p) return;
+  const top = p.y + p.hy;
+  if (top - P.y < .45 && !overlaps(P.x, top, P.z, P.w)) { P.y = top; return; }
+  P[axis] -= d;
+}
+
+// ---------- projectiles & waves ----------
+const bulletPool = [], bullets = [];
+const bMat = new BABYLON.StandardMaterial('bul', scene); bMat.emissiveColor = new C3(.6, 1, 1); bMat.disableLighting = true;
+for (let i = 0; i < 24; i++) { const m = MB.CreateSphere('b', { diameter: .3, segments: 6 }, scene); m.material = bMat; m.setEnabled(false); bulletPool.push(m); }
+const waveMesh = MB.CreateTorus('wave', { diameter: 2, thickness: .25, tessellation: 48 }, scene);
+const wMat = new BABYLON.StandardMaterial('wm', scene); wMat.emissiveColor = new C3(.8, .5, 1); wMat.disableLighting = true; waveMesh.material = wMat; waveMesh.setEnabled(false);
+let waveT = -1;
+
+// ---------- sky tesseract ----------
+const tv = []; for (let i = 0; i < 16; i++) tv.push([i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1, i & 8 ? 1 : -1]);
+const te = []; for (let i = 0; i < 16; i++) for (let b = 0; b < 4; b++) { const j = i ^ (1 << b); if (j > i) te.push([i, j]); }
+function project(a1, a2) {
+  return tv.map(([x, y, z, w]) => {
+    let c = Math.cos(a1), s = Math.sin(a1); [x, w] = [x * c - w * s, x * s + w * c];
+    c = Math.cos(a2); s = Math.sin(a2); [y, w] = [y * c - w * s, y * s + w * c];
+    c = Math.cos(a1 * .5); s = Math.sin(a1 * .5); [x, z] = [x * c - z * s, x * s + z * c];
+    const k = 2.4 / (3.2 - w); return [x * k, y * k, z * k, w];
+  });
+}
+const skyLines = a => { const p = project(a, a * .7); return te.map(([i, j]) => [new V3(p[i][0] * 14, p[i][1] * 14 + 30, p[i][2] * 14 - 110), new V3(p[j][0] * 14, p[j][1] * 14 + 30, p[j][2] * 14 - 110)]); };
+const tess = MB.CreateLineSystem('tess', { lines: skyLines(0), updatable: true }, scene);
+tess.applyFog = false;
+const tc = $('tc').getContext('2d');
+function drawHudTess(a, pw) {
+  const p = project(a, pw * .157); tc.clearRect(0, 0, 168, 168); tc.lineWidth = 3;
+  for (const [i, j] of te) { const wm = (p[i][3] + p[j][3]) / 2; tc.strokeStyle = `hsla(${hueOf(pw + wm * 3)},90%,65%,.9)`; tc.beginPath(); tc.moveTo(84 + p[i][0] * 38, 84 - p[i][1] * 38); tc.lineTo(84 + p[j][0] * 38, 84 - p[j][1] * 38); tc.stroke(); }
+}
+
+// ---------- HUD ----------
+const rail = $('rail');
+{ const st = []; for (let i = 0; i <= 6; i++) { const w = W_MAX - i * (W_MAX - W_MIN) / 6; st.push(`hsl(${hueOf(w)},85%,55%) ${i / 6 * 100}%`); } rail.style.background = `linear-gradient(to bottom,${st.join(',')})`; }
+const railPct = w => (W_MAX - w) / (W_MAX - W_MIN) * 100;
+rail.innerHTML = '<span class="k" style="top:0">+10</span><span class="k" style="top:46%">0</span><span class="k" style="bottom:0">−10</span>'
+  + gems.map((g, i) => `<span class="t" id="gt${i}" style="top:${railPct(g.w)}%"></span>`).join('')
+  + enemies.map((e, i) => `<span class="e" id="et${i}"></span>`).join('') + '<span class="me" id="meT"></span><span class="lab" id="wLab">W 0.0</span>';
+const meT = $('meT'), wLab = $('wLab');
+let msgTimer = 0;
+function toast(t, d = 1.8) { const m = $('msg'); m.textContent = t; m.classList.add('show'); msgTimer = d; }
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+// ---------- audio ----------
+let AC = null;
+function sfx(f, d, type = 'square', vol = .045, slide = 0) {
+  if (!AC) return;
+  try { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime; o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d); } catch (e) {}
+}
+
+// ---------- input ----------
+const inp = { jumpQ: false, sprint: false, wup: false, wdn: false, fire: false, kickQ: false };
+const keys = {};
+let jx = 0, jy = 0, joyId = null, lookId = null, jcx = 0, jcy = 0, lx = 0, ly = 0, downAt = 0, moved = 0;
+const joy = $('joy'), knob = $('knob');
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 && joyId === null) {
+    joyId = e.pointerId; jcx = e.clientX; jcy = e.clientY; joy.style.left = jcx + 'px'; joy.style.top = jcy + 'px'; joy.style.display = 'block'; $('joyHint').style.display = 'none';
+  } else if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; downAt = performance.now(); moved = 0; }
+  try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId === joyId) {
+    let dx = e.clientX - jcx, dy = e.clientY - jcy; const l = Math.hypot(dx, dy); if (l > 50) { dx *= 50 / l; dy *= 50 / l; }
+    jx = dx / 50; jy = dy / 50; knob.style.transform = `translate(${dx}px,${dy}px)`;
+  } else if (e.pointerId === lookId) {
+    const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+    cam.alpha -= dx * .0065; cam.beta = Math.min(1.45, Math.max(.45, cam.beta - dy * .005));
+  }
+});
+const endPtr = e => {
+  if (e.pointerId === joyId) { joyId = null; jx = jy = 0; joy.style.display = 'none'; knob.style.transform = ''; }
+  if (e.pointerId === lookId) { lookId = null; if (e.pointerType === 'mouse' && moved < 6 && performance.now() - downAt < 300) shoot(); }
+};
+canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
+function holdBtn(id, set) {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (er) {} b.classList.add('on'); set(true); });
+  const up = () => { if (!b.classList.contains('on')) return; b.classList.remove('on'); set(false); };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+holdBtn('bJump', v => { if (v) inp.jumpQ = true; });
+holdBtn('bSprint', v => inp.sprint = v);
+holdBtn('bWup', v => inp.wup = v);
+holdBtn('bWdn', v => inp.wdn = v);
+holdBtn('bTir', v => inp.fire = v);
+holdBtn('bPied', v => { if (v) inp.kickQ = true; });
+holdBtn('bArme', v => { if (v) toggleWeapon(); });
+function toggleWeapon() { P.weapon ^= 1; $('wpTxt').textContent = P.weapon ? 'Onde 4D' : 'Blaster'; $('bArme').classList.toggle('alt', !!P.weapon); toast(P.weapon ? 'Onde 4D : frappe à travers W' : 'Blaster : ne touche que ta tranche', 1.4); }
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase(); if (keys[k]) return; keys[k] = true;
+  if (k === ' ') { inp.jumpQ = true; e.preventDefault(); }
+  if (k === 'f') inp.kickQ = true;
+  if (k === 'r') toggleWeapon();
+  if (k === 'k' || k === 'enter') inp.fire = true;
+  if (k === 'escape' || k === 'p') togglePause();
+});
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; if (k === 'k' || k === 'enter') inp.fire = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; inp.fire = inp.wup = inp.wdn = inp.sprint = false; });
+
+// ---------- actions ----------
+function inSlice(e, w) { const d = w - e.w; return Math.abs(d) < ENEMY_R ? Math.sqrt(1 - (d / ENEMY_R) ** 2) : 0; }
+function damage(e, n, kx, kz) {
+  e.hp -= n; e.x += kx; e.z += kz; e.t = .15; sfx(300, .12, 'square', .05, 90);
+  if (e.hp <= 0) { e.dead = true; e.respawn = 7; e.n.setEnabled(false); P.kills++; sfx(220, .4, 'sawtooth', .06, 40); }
+}
+function shoot() {
+  if (!running || P.cd > 0) return;
+  let fx = -Math.cos(cam.alpha), fz = -Math.sin(cam.alpha), fy = 0;
+  let best = null, bd = 26;
+  for (const e of enemies) { if (e.dead || inSlice(e, P.w) < .2) continue; const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / d > .5) { bd = d; best = e; } }
+  if (P.weapon === 0) {
+    const sy = P.y + 1.1;
+    if (best) { const dx = best.x - P.x, dy = best.y - sy, dz = best.z - P.z, l = Math.hypot(dx, dy, dz); fx = dx / l; fy = dy / l; fz = dz / l; }
+    P.face = Math.atan2(fx, fz); P.cd = .17;
+    const m = bulletPool.find(b => !b.isEnabled()); if (!m) return;
+    m.setEnabled(true); m.position.set(P.x + fx * .7, sy, P.z + fz * .7);
+    bullets.push({ m, vx: fx * 32, vy: fy * 32, vz: fz * 32, w: P.w, t: 1.1 });
+    sfx(900, .07, 'square', .03, 500);
+  } else {
+    P.cd = 1.1; waveT = 0; waveMesh.setEnabled(true); waveMesh.position.set(P.x, P.y + .7, P.z);
+    sfx(140, .45, 'sawtooth', .06, 60);
+    for (const e of enemies) {
+      if (e.dead) continue; const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz) || 1;
+      if (d < 8.5 && Math.abs(e.w - P.w) < 3.2) { damage(e, 2, dx / d * 4, dz / d * 4); e.w0 += Math.sign(e.w - P.w || 1) * 2; }
+    }
+  }
+}
+function kick() {
+  if (P.kick > 0) return; P.kick = .35; sfx(180, .1, 'triangle', .07, 80);
+  const fx = Math.sin(P.face), fz = Math.cos(P.face);
+  for (const e of enemies) {
+    if (e.dead || inSlice(e, P.w) < .2) continue; const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz) || 1;
+    if (d < 2.9 && (dx * fx + dz * fz) / d > .2) damage(e, 2, dx / d * 6, dz / d * 6);
+  }
+}
+function hurt(n, fromX, fromZ) {
+  if (P.inv > 0) return; P.hp -= n; P.inv = 1; sfx(120, .3, 'sawtooth', .07, 50);
+  const dx = P.x - fromX, dz = P.z - fromZ, d = Math.hypot(dx, dz) || 1; P.vx = dx / d * 9; P.vz = dz / d * 9; P.vy = 5;
+  $('hurt').style.opacity = 1; setTimeout(() => $('hurt').style.opacity = 0, 160);
+  $('hp').style.width = Math.max(0, P.hp) + '%';
+  if (P.hp <= 0) endGame(false);
+}
+let blockedT = 0;
+function shiftW(d) {
+  const nw = Math.max(W_MIN, Math.min(W_MAX, P.w + d)); if (nw === P.w) return;
+  if (overlaps(P.x, P.y, P.z, nw)) { if (blockedT <= 0) { toast('Bloqué : un objet occupe cet endroit dans cette tranche W', 1.4); sfx(90, .15, 'square', .04); } blockedT = .8; return; }
+  P.w = nw;
+}
+
+// ---------- game state ----------
+let running = false, paused = false, T = 0, started = false;
+function reset() {
+  Object.assign(P, { x: 0, y: 0, z: 0, w: 0, vx: 0, vy: 0, vz: 0, hp: 100, inv: 0, gems: 0, cd: 0, kick: 0, kills: 0 });
+  gems.forEach((g, i) => { g.got = false; g.m.setEnabled(true); g.beam.setEnabled(true); $('gt' + i).style.display = ''; });
+  enemies.forEach(e => { spawnEnemy(e); e.n.setEnabled(true); });
+  bullets.forEach(b => b.m.setEnabled(false)); bullets.length = 0;
+  T = 0; $('hp').style.width = '100%'; $('gemTxt').innerHTML = 'Cristaux <b>0</b>/12'; cam.alpha = -Math.PI / 2; cam.beta = 1.12;
+}
+function endGame(win) {
+  running = false;
+  let best = null; try { best = +localStorage.getItem('hs4d_best') || null; if (win && (!best || T < best)) { localStorage.setItem('hs4d_best', T); best = T; } } catch (e) {}
+  $('card').innerHTML = win
+    ? `<h1>Hypercube conquis</h1><p>Les 12 cristaux en <b>${fmt(T)}</b>, ${P.kills} drones neutralisés.</p>${best ? `<p>Meilleur temps : <b>${fmt(best)}</b></p>` : ''}<button class="go" id="go">Rejouer</button>`
+    : `<h1>Désintégré</h1><p>Cristaux : <b>${P.gems}</b>/12 en ${fmt(T)}. Astuce : glisse en W pour quitter la tranche d'un drone, il ne peut plus te toucher.</p><button class="go" id="go">Réessayer</button>`;
+  $('ov').classList.remove('hide'); $('go').onclick = startGame;
+  sfx(win ? 660 : 200, .6, 'triangle', .07, win ? 1320 : 60);
+}
+function startGame() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  try { AC && AC.resume(); } catch (e) {}
+  reset(); running = true; paused = false; $('ov').classList.add('hide');
+  if (!started) { started = true; toast('Appuie sur W + ou W − pour glisser dans la 4e dimension', 3.5); }
+}
+function togglePause() {
+  if (!running && !paused) return;
+  paused = !paused; running = !paused;
+  if (paused) { $('card').innerHTML = `<h1>Pause</h1><p>Cristaux ${P.gems}/12 · ${fmt(T)} · W ${P.w.toFixed(1)}</p><button class="go" id="go">Reprendre</button>`; $('ov').classList.remove('hide'); $('go').onclick = togglePause; }
+  else $('ov').classList.add('hide');
+}
+$('go').onclick = startGame;
+$('pause').addEventListener('click', togglePause);
+
+// ---------- update ----------
+function update(dt) {
+  T += dt; P.cd -= dt; P.inv -= dt; P.kick -= dt; blockedT -= dt;
+  if (msgTimer > 0 && (msgTimer -= dt) <= 0) $('msg').classList.remove('show');
+  // W shift
+  const wIn = (inp.wup || keys['e'] || keys['3'] ? 1 : 0) - (inp.wdn || keys['a'] || keys['1'] ? 1 : 0);
+  if (wIn) { const step = wIn * 3 * dt; shiftW(step / 2); shiftW(step / 2); }
+  // movement
+  let ix = jx, iy = -jy;
+  if (keys['d'] || keys['arrowright']) ix += 1; if (keys['q'] || keys['arrowleft']) ix -= 1;
+  if (keys['w'] || keys['z'] || keys['arrowup']) iy += 1; if (keys['s'] || keys['arrowdown']) iy -= 1;
+  const il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; }
+  const fx = -Math.cos(cam.alpha), fz = -Math.sin(cam.alpha), rx = fz, rz = -fx;
+  const sp = (inp.sprint || keys['shift']) ? 9.5 : 5.5;
+  const tx = (ix * rx + iy * fx) * sp, tz = (ix * rz + iy * fz) * sp, k = Math.min(1, dt * (P.ground ? 12 : 4));
+  P.vx += (tx - P.vx) * k; P.vz += (tz - P.vz) * k;
+  if (Math.hypot(tx, tz) > .5) P.face = Math.atan2(tx, tz);
+  if (inp.jumpQ) { if (P.ground) { P.vy = 8.4; P.ground = false; sfx(420, .12, 'triangle', .05, 700); } inp.jumpQ = false; }
+  if (inp.kickQ) { kick(); inp.kickQ = false; }
+  if (inp.fire) shoot();
+  P.vy -= 20 * dt;
+  moveH('x', P.vx * dt); moveH('z', P.vz * dt);
+  P.x = Math.max(-ARENA + PR, Math.min(ARENA - PR, P.x)); P.z = Math.max(-ARENA + PR, Math.min(ARENA - PR, P.z));
+  P.ground = false; P.y += P.vy * dt;
+  const hit = overlaps(P.x, P.y, P.z, P.w);
+  if (hit) { if (P.vy < 0) { P.y = hit.y + hit.hy; P.ground = true; } else P.y = hit.y - hit.hy - PH; P.vy = 0; }
+  if (P.y <= 0) { P.y = 0; P.vy = 0; P.ground = true; }
+  // look
+  const pc = colOf(P.w, .65, 1);
+  pMesh.position.set(P.x, P.y + .8, P.z); pMesh.rotation.y = P.face; pMesh.rotation.x = P.kick > 0 ? -.5 : 0;
+  pMat.diffuseColor = pc.scale(.7); pMat.emissiveColor = pc.scale(.35); pMesh.visibility = P.inv > 0 && Math.floor(T * 14) % 2 ? .35 : 1;
+  cam.target.set(cam.target.x + (P.x - cam.target.x) * Math.min(1, dt * 8), cam.target.y + (P.y + 1.3 - cam.target.y) * Math.min(1, dt * 8), cam.target.z + (P.z - cam.target.z) * Math.min(1, dt * 8));
+  const bg = colOf(P.w, .7, .09); scene.clearColor = new C4(bg.r, bg.g, bg.b, 1); scene.fogColor = bg;
+  gm.diffuseColor = colOf(P.w, .45, .32); gm.emissiveColor = colOf(P.w, .8, .12);
+  // platforms: real slice + ghosts of nearby slices
+  for (const p of plats) {
+    const s = sliceOf(p, P.w);
+    if (s >= .12) { p.m.setEnabled(true); p.g.setEnabled(false); p.m.scaling.set(p.hx * 2 * s, p.hy * 2, p.hz * 2 * s); }
+    else {
+      p.m.setEnabled(false); const d = Math.abs(P.w - p.w) - p.hw;
+      if (d < 4) { const f = 1 - Math.max(0, d) / 4; p.g.setEnabled(true); p.g.edgesColor.a = .45 * f; p.gmat.alpha = .07 * f; } else p.g.setEnabled(false);
+    }
+  }
+  // crystals
+  gems.forEach((g, i) => {
+    if (g.got) return;
+    const d = P.w - g.w, s = Math.abs(d) < GEM_R ? Math.sqrt(1 - (d / GEM_R) ** 2) : 0;
+    g.m.rotation.y += dt * 2; g.m.position.y = g.y + Math.sin(T * 2 + i) * .15;
+    if (s > .05) { g.m.setEnabled(true); g.m.scaling.setAll(s); g.m.visibility = 1; } else { g.m.setEnabled(Math.abs(d) < 3); g.m.scaling.setAll(1); g.m.visibility = .18; }
+    g.bm.alpha = Math.abs(d) < GEM_R ? .55 : .08 + .2 * Math.max(0, 1 - Math.abs(d) / 10);
+    if (s > .05 && Math.hypot(P.x - g.x, P.y + .8 - g.y, P.z - g.z) < 1.6) {
+      g.got = true; g.m.setEnabled(false); g.beam.setEnabled(false); $('gt' + i).style.display = 'none'; P.gems++;
+      $('gemTxt').innerHTML = `Cristaux <b>${P.gems}</b>/12`; sfx(880, .25, 'triangle', .06, 1760); toast(`Cristal ${P.gems}/12`, 1.2);
+      if (P.gems >= 12) endGame(true);
+    }
+  });
+  // enemies
+  enemies.forEach((e, i) => {
+    const tick = $('et' + i);
+    if (e.dead) { tick.style.display = 'none'; if ((e.respawn -= dt) <= 0) { spawnEnemy(e); e.n.setEnabled(true); } return; }
+    tick.style.display = '';
+    e.w = e.w0 + e.amp * Math.sin(T * .55 + e.ph); e.w0 = Math.max(-9, Math.min(9, e.w0));
+    tick.style.top = railPct(e.w) + '%';
+    const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1, dw = P.w - e.w;
+    if (d < 24 && Math.abs(dw) < 3) { e.x += dx / d * 2.7 * dt; e.z += dz / d * 2.7 * dt; e.w0 += Math.sign(dw) * .35 * dt; }
+    else { e.x += Math.cos(T * .3 + e.ph) * 1.6 * dt; e.z += Math.sin(T * .27 + e.ph * 2) * 1.6 * dt; }
+    e.x = Math.max(-42, Math.min(42, e.x)); e.z = Math.max(-42, Math.min(42, e.z));
+    e.y = 1.6 + Math.sin(T * 2 + e.ph) * .3;
+    const s = inSlice(e, P.w);
+    e.n.position.set(e.x, e.y, e.z); e.ring.rotation.x = T * 2 + e.ph; e.ring.rotation.z = T * 1.3;
+    if (s > .08) { e.n.scaling.setAll(s); e.body.visibility = e.ring.visibility = e.t > 0 ? .4 : 1; }
+    else { e.n.scaling.setAll(1); e.body.visibility = e.ring.visibility = Math.abs(dw) < ENEMY_R + 2.5 ? .1 : 0; }
+    e.t -= dt;
+    if (s > .25 && Math.hypot(dx, P.y + .8 - e.y, dz) < ENEMY_R * s + .55) hurt(14, e.x, e.z);
+  });
+  // bullets
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i], m = b.m; b.t -= dt;
+    m.position.x += b.vx * dt; m.position.y += b.vy * dt; m.position.z += b.vz * dt;
+    let dead = b.t <= 0 || m.position.y < 0;
+    for (const p of plats) { const s = sliceOf(p, b.w); if (s >= .12 && Math.abs(m.position.x - p.x) < p.hx * s && Math.abs(m.position.z - p.z) < p.hz * s && Math.abs(m.position.y - p.y) < p.hy) { dead = true; break; } }
+    if (!dead) for (const e of enemies) {
+      if (e.dead) continue; const s = inSlice(e, b.w);
+      if (s > .15 && BABYLON.Vector3.Distance(m.position, e.n.position) < ENEMY_R * s + .3) { damage(e, 1, b.vx * .03, b.vz * .03); dead = true; break; }
+    }
+    if (dead) { m.setEnabled(false); bullets.splice(i, 1); }
+  }
+  if (waveT >= 0) { waveT += dt; const r = waveT / .45; waveMesh.scaling.setAll(1 + r * 8); waveMesh.visibility = Math.max(0, 1 - r); if (r >= 1) { waveT = -1; waveMesh.setEnabled(false); } }
+  // HUD
+  meT.style.top = railPct(P.w) + '%'; wLab.style.top = railPct(P.w) + '%'; wLab.textContent = 'W ' + (P.w >= 0 ? '+' : '') + P.w.toFixed(1);
+  $('timeTxt').textContent = fmt(T);
+}
+
+let skyA = 0;
+engine.runRenderLoop(() => {
+  const dt = Math.min(.05, engine.getDeltaTime() / 1000);
+  if (running) update(dt);
+  skyA += dt * .35;
+  MB.CreateLineSystem('tess', { lines: skyLines(skyA + P.w * .157), instance: tess });
+  tess.color = colOf(P.w + 4, .5, 1);
+  drawHudTess(skyA * .8, P.w);
+  scene.render();
+});
+addEventListener('resize', () => engine.resize());
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) togglePause(); });
+reset();
+}
+</script>
+<script src="../fusion/worlds.js"></script>
+<script src="../fusion/bridge.js" data-world="hyperslice"></script>
+</body>
+</html>
