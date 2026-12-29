@@ -1,0 +1,38 @@
+// débogage : Échap dans un panneau de magasin, à table, dans le voyage : la pause ne doit pas s'ouvrir
+const { chromium } = require('playwright');
+const serve = require('./serve');
+const OUT = process.argv[2], PORT = +(process.argv[3] || 9012);
+(async () => {
+  const srv = await serve(__dirname + '/../game', PORT);
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage();
+  page.on('pageerror', e => console.log('[pageerror]', String(e).slice(0, 300)));
+  await page.addInitScript(() => { window.open = () => null; });
+  await page.goto('http://127.0.0.1:' + PORT + '/index.html?quality=low&traffic=off');
+  await page.waitForFunction(() => { const c = document.getElementById('charsel'); return c && !c.hidden; }, null, { timeout: 500000, polling: 1000 });
+  await page.evaluate(() => document.getElementById('cs-ok').click());
+  await page.waitForFunction(() => window.__fwLife && window.__fwEco && __fwEco.places.length > 20, null, { timeout: 300000, polling: 1000 });
+  const pz = () => page.evaluate(() => ({ pause: !document.getElementById('pause').hidden, panel: __fwEco.panel.isOpen, meal: __fwEco.mealOn, lock: !!document.pointerLockElement }));
+  await page.evaluate(() => { __fwOmega.test.setClock(12.5); __fwEco.test.tp('boulangerie', 'counter'); });
+  await page.waitForTimeout(6000);
+  console.log('start', JSON.stringify(await pz()));
+  await page.keyboard.press('KeyF'); await page.waitForFunction(() => __fwEco.panel.isOpen, null, { timeout: 8000, polling: 300 });
+  console.log('panel open', JSON.stringify(await pz()));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+  console.log('after Escape (panel)', JSON.stringify(await pz()));
+  await page.evaluate(() => { if (!document.getElementById('pause').hidden) document.getElementById('pause').querySelector('button').click(); });
+  await page.evaluate(() => __fwEco.test.tp('brasserie', 'desk')); await page.waitForTimeout(5000);
+  await page.keyboard.press('KeyF'); await page.waitForFunction(() => __fwEco.panel.isOpen, null, { timeout: 8000, polling: 300 });
+  await page.keyboard.press('Digit6'); await page.waitForFunction(() => __fwEco.mealOn, null, { timeout: 8000, polling: 300 });
+  await page.waitForTimeout(1500);
+  console.log('meal', JSON.stringify(await pz()));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+  console.log('after Escape (meal)', JSON.stringify(await pz()));
+  await page.screenshot({ path: OUT + '/esc_up.png' });
+  await page.keyboard.press('KeyJ'); await page.waitForTimeout(1500);
+  const veil = await page.evaluate(() => { const v = document.querySelector('#fw-veil, .fw-veil, #fw-travel'); return v ? !v.hidden : null; });
+  console.log('travel open', veil, JSON.stringify(await pz()));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+  console.log('after Escape (travel)', JSON.stringify(await pz()));
+  await browser.close(); srv.close(); process.exit(0);
+})();

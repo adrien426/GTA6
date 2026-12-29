@@ -766,6 +766,8 @@
     if (G.miniGameOpen && G.miniGameOpen()) G.closeMiniGame();
     const EB = window.__fwEco;
     if (EB && EB.busRiding) { try { EB.busLeave(); } catch (e) {} await sleep(300); }
+    // à table à la brasserie : on se lève d'abord
+    if (EB && EB.mealOn) { try { EB.mealEnd('travel'); } catch (e) {} await sleep(300); }
     // en plein match au Dôme : on quitte le match (et la voiture du Dôme) avant de partir
     const SC = window.__fwScarab;
     if (SC && SC.busy) { try { SC.quit('travel'); } catch (e) {} await sleep(300); }
@@ -1040,6 +1042,8 @@
       if (SC && SC.busy) return null;
       // assis à une table du casino : les touches servent au jeu
       if (window.__fwCasino && window.__fwCasino.seated) return null;
+      // à table à la brasserie : F fait se lever
+      if (EB && EB.mealOn) return null;
       for (const m of markers) if (Math.abs(x - m.x) < 1.7 && Math.abs(z - m.z) < 1.7) return m;
       const MI = window.__fwMis, mi = MI && MI.spotAt ? MI.spotAt(x, z) : null;
       if (mi) return mi;

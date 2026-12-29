@@ -1100,7 +1100,7 @@
     retireTick(pos);
     // Marco t'écrit (une fois), quand tu as un peu joué
     // (une partie neuve : où sont les missions)
-    if (!S.tip && helloT > 12 && !R) { S.tip = 1; save(); toast('🎯 Des missions t’attendent : va voir Marco (le M jaune sur la carte) ou ouvre l’appli Missions du téléphone'); }
+    if (!S.tip && helloT > 12 && !R && !(window.__fwCasino && window.__fwCasino.seated)) { S.tip = 1; save(); toast('🎯 Des missions t’attendent : va voir Marco (le M jaune sur la carte) ou ouvre l’appli Missions du téléphone'); }
     if (!S.hello && (helloT += dt) > 45) { S.hello = 1; save(); phoneMsg('Salut, c’est Marco, de l’Atelier CHROME à Palm Key 🔧 J’ai du boulot pour un bon pilote, et ça paie. Passe me voir : le M jaune sur la carte.', MARCO_AT); }
     if (!R) {
       if (g && g.alive && hud && !hud.hint && Math.hypot(pos.x - MARCO.x, pos.z - MARCO.z) < 9 && !(dbg() && dbg().car)) hud.hint = '🎯 Marco a des missions pour toi : avance dans le cercle jaune';

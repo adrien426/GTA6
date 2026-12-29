@@ -86,6 +86,10 @@
   }
   function build() {
     B = window.__kitB; scene = B.scene;
+    // la boîte du ciel du kit (dessinée en premier) n'écrit pas la profondeur : tout le reste passe devant elle.
+    // (vue de l'intérieur, un de ses grands triangles peut recevoir une profondeur fausse sur certains GPU, et alors
+    //  un pan de ciel bleu s'affichait par-dessus les murs d'une boutique)
+    { const sb = scene.getMeshByName('sky'); if (sb && sb.material) sb.material.disableDepthWrite = true; }
     field = makeField(N);
     // les nuages
     cloudTex = new B.zo('fwCloudsT', { width: N, height: N }, scene, true);

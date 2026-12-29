@@ -816,7 +816,7 @@
   /* ------------------------------------------------ les gens : le personnel et les clients ------- */
   // (fusion/life.js) : des personnes debout (croupiers, caissière, barman, vigile, voiturier) et assises (joueurs)
   const FEW = PHONE || LOWQ;
-  const GUESTS = [KIT('adam'), PAL('pnj_blond'), PAL('pnj_pull'), KIT('james'), KIT('pnj_femme'), KIT('lucia'), PAL('pnj_pilote')];
+  const GUESTS = [KIT('adam'), PAL('pnj_blond'), PAL('pnj_pull'), KIT('james'), KIT('pnj_femme'), KIT('lucia'), KIT('pnj_agent')];   // (pas le pilote en combinaison et casque)
   const NAMES = ['Marco', 'Sofia', 'Karim', 'Léa', 'Hugo', 'Nadia', 'Tom', 'Inès', 'Yanis', 'Chloé', 'Bastien', 'Amina', 'Victor', 'Zoé', 'Malik', 'Jade', 'Paul', 'Lina', 'Théo', 'Sarah', 'Enzo', 'Maya'];
   const ROU_STOOLS = [19.85, 20.6, 21.35, 22.1];          // les tabourets de la roulette (le joueur : le 3e)
   const ROU_ME = 2;

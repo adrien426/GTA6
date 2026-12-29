@@ -471,6 +471,7 @@
         p.state = 'stand'; p.stander = true; setAnim(p, 'idle');
         if (st.sit) sitDown(p);
         if (st.tag) p.tag = st.tag;
+        if (st.near) p.near = st.near;                 // (les clients dans les magasins : visibles de près seulement)
         people.push(p);
       }
       // combattants de l'octogone
@@ -1639,7 +1640,7 @@
         }
         for (const p of P.people) {
           const pd = Math.hypot(pos.x - p.holder.position.x, pos.z - p.holder.position.z);
-          const vis = !p.benched && !p.parked && pd < (PHONE ? 140 : 220);
+          const vis = !p.benched && !p.parked && pd < (p.near || (PHONE ? 140 : 220));
           if (p.holder.isEnabled() !== vis) { p.holder.setEnabled(vis); if (p.play) { if (vis) p.play.play(true); else p.play.pause(); } }
           if (!vis) continue;
           if (!(inMatch && p.kind === 'fc')) step(p, dt, pos);

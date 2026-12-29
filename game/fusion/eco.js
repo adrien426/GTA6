@@ -181,6 +181,20 @@
       { n: 'Hot-dog', d: '+10 santé', p: 5, hp: 10, f: 30 }, { n: 'Salade César', d: '+16 santé', p: 10, hp: 16, f: 35 },
       { n: 'Milk-shake vanille', d: '+6 santé', p: 6, hp: 6, f: 15, e: 4 }, { n: 'Tarte aux pommes', d: '+6 santé', p: 4, hp: 6, f: 18 },
     ],
+    // la brasserie (on mange assis : fusion/eco.js, openResto)
+    resto: [
+      { n: 'Menu du jour', d: 'entrée, plat, dessert · +32 santé', p: 24, hp: 32, f: 90, e: 6 }, { n: 'Steak frites, sauce au poivre', d: '+24 santé', p: 19, hp: 24, f: 65 },
+      { n: 'Poisson du jour, légumes de saison', d: '+26 santé', p: 21, hp: 26, f: 55 }, { n: 'Blanquette de veau, riz', d: '+24 santé', p: 18, hp: 24, f: 62 },
+      { n: 'Salade niçoise', d: '+18 santé', p: 14, hp: 18, f: 40 }, { n: 'Croque-monsieur, salade verte', d: '+14 santé', p: 11, hp: 14, f: 42 },
+      { n: 'Soupe à l’oignon gratinée', d: '+14 santé', p: 9, hp: 14, f: 30 }, { n: 'Crème brûlée et café', d: '+8 santé', p: 9, hp: 8, f: 18, e: 14 },
+    ],
+    // la boulangerie
+    bakery: [
+      { n: 'Baguette tradition', d: '+6 santé', p: 2, hp: 6, f: 18 }, { n: 'Croissant pur beurre', d: '+6 santé', p: 2, hp: 6, f: 14, e: 3 },
+      { n: 'Pain au chocolat', d: '+7 santé', p: 2, hp: 7, f: 16, e: 4 }, { n: 'Éclair au chocolat', d: '+6 santé', p: 4, hp: 6, f: 15, e: 5 },
+      { n: 'Sandwich jambon-beurre', d: '+16 santé', p: 5, hp: 16, f: 40 }, { n: 'Quiche lorraine', d: '+16 santé', p: 5, hp: 16, f: 38 },
+      { n: 'Tarte aux fraises', d: '+8 santé', p: 4, hp: 8, f: 20 }, { n: 'Formule midi', d: 'sandwich, boisson, dessert · +24 santé', p: 9, hp: 24, f: 60, e: 6 },
+    ],
     grocery: [
       { n: 'Bouteille d’eau', d: '+4 santé', p: 2, hp: 4, f: 3, e: 3 }, { n: 'Soda', d: '+5 santé', p: 2, hp: 5, f: 4, e: 6 },
       { n: 'Boisson énergisante', d: '+4 santé', p: 3, hp: 4, e: 30 },
@@ -326,10 +340,11 @@
       document.body.appendChild(root);
       root.querySelector('.x').addEventListener('click', close);
       root.addEventListener('pointerdown', e => e.stopPropagation());
-      // tant que le panneau est ouvert, le jeu ne voit pas le clavier (sauf les touches relâchées)
+      // tant que le panneau est ouvert, le jeu ne voit pas le clavier (sauf les touches relâchées) :
+      // on écoute avant tout le monde (Échap ferme le panneau sans ouvrir la pause)
       window.addEventListener('keydown', e => {
         if (root.hidden) return;
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         const inInput = e.target && e.target.tagName === 'INPUT';
         if (e.key === 'Escape' || (!inInput && (e.code === 'KeyF' || e.code === 'Backspace'))) { e.preventDefault(); close(); return; }
         if (inInput) { if (e.key === 'Enter') { e.preventDefault(); const ok = root.querySelector('.ok'); if (ok) ok.click(); } return; }
@@ -1047,6 +1062,11 @@
     // sur le parvis ; dedans la caisse, le bar, les machines à sous, le blackjack, la roulette et la salle de cartes (poker)
     // (le bâtiment, les tables et les jeux : fusion/casino.js)
     { id: 'casino', kind: 'casino', name: 'Casino Le Trèfle d’Or', r: [-114, -50, -74, -16], door: 'n', edge: -9, h: 12.6, style: 'dark', cl: 'w' },
+    // la brasserie : la grande route de l'ouest, côté nord (entrée au sud), entre le Café du Pont et la salle de boxe ;
+    // le maître d'hôtel te place, on déjeune assis à une table, le serveur apporte le plat
+    { id: 'brasserie', kind: 'resto', name: 'Brasserie La Belle Époque', r: [-161, 12, -139, 30], door: 's', edge: 9, h: 7.6, style: 'stone', awning: ['#1b3a2f', '#f3e9d2'], cl: 'w' },
+    // la boulangerie : côté sud (entrée au nord), entre la station ÉNERGIA et la Résidence ; la file devant la vitrine
+    { id: 'boulangerie', kind: 'bakery', name: 'Boulangerie Le Fournil', r: [-176, -30, -162, -14], door: 'n', edge: -9, h: 7.6, style: 'plaster', awning: ['#8d5524', '#fff3e0'], cl: 'w' },
   ];
   // distributeurs de billets dans la rue (en plus de ceux des banques et des épiceries)
   // (sur le bord extérieur des trottoirs : avenue x = ±6..9, grande route z = 6..9)
@@ -1057,6 +1077,7 @@
     guns: { icon: '🔫', color: '#6d4c41' }, hospital: { icon: '🏥', color: '#c62828' }, pharmacy: { icon: '💊', color: '#2e7d32' },
     hotel: { icon: '🛏️', color: '#6d4c41' }, fuel: { icon: '⛽', color: '#e65100' }, tuning: { icon: '🔧', color: '#37474f' },
     school: { icon: '🚦', color: '#0d47a1' }, home: { icon: '🏠', color: '#00897b' }, casino: { icon: '🎰', color: '#b8860b' },
+    resto: { icon: '🍽️', color: '#2e5d4b' }, bakery: { icon: '🥐', color: '#a0522d' },
   };
   const FLOOR = 0.15, T = 0.3;
   function setupPlace(b) {
@@ -1065,7 +1086,7 @@
     else if (b.door === 'e') { b.ox = x1; b.oz = z0; b.ux = 0; b.uz = 1; b.wx = -1; b.wz = 0; b.U = z1 - z0; b.D = x1 - x0; b.P = b.edge - x1; }
     else if (b.door === 's') { b.ox = x0; b.oz = z0; b.ux = 1; b.uz = 0; b.wx = 0; b.wz = 1; b.U = x1 - x0; b.D = z1 - z0; b.P = z0 - b.edge; }
     else { b.ox = x1; b.oz = z1; b.ux = -1; b.uz = 0; b.wx = 0; b.wz = -1; b.U = x1 - x0; b.D = z1 - z0; b.P = b.edge - z1; }
-    b.spots = []; b.staff = []; b.F = FLOOR + (b.raise || 0);
+    b.spots = []; b.staff = []; b.guests = []; b.F = FLOOR + (b.raise || 0);
   }
   const L = (b, u, w) => [b.ox + u * b.ux + w * b.wx, b.oz + u * b.uz + w * b.wz];
   function lbox(b, m, u0, y0, w0, u1, y1, w1, o) {
@@ -1128,6 +1149,19 @@
     const p = L(b, u, w), q = L(b, lu, lw);
     b.staff.push({ url, x: p[0], z: p[1], y: b.F, h: h || 1.76, look: [q[0], q[1]] });
   }
+  // les clients : attablés au café, dans les rayons, au guichet, en salle d'attente (assis : sit)
+  // (ils ne se montrent que de près : on les voit par la vitrine en passant, pas de l'autre bout de la ville)
+  let GUEST_MODELS = null;                                // (KIT et PAL sont déclarés plus bas : la liste est faite au premier client)
+  function guest(b, u, w, lu, lw, sit, dy) {
+    if (!GUEST_MODELS) GUEST_MODELS = [KIT('james'), PAL('pnj_blond'), KIT('pnj_femme'), PAL('pnj_pull'), KIT('adam'), KIT('lucia'), KIT('pnj_agent')];
+    let hs = 7; for (const ch of b.id) hs = (hs * 31 + ch.charCodeAt(0)) >>> 0;
+    const n = b.guests.length, url = GUEST_MODELS[(hs + n * 3) % GUEST_MODELS.length];
+    const p = L(b, u, w), q = L(b, lu, lw);
+    b.guests.push({ url, x: p[0], z: p[1], y: b.F, h: 1.66 + ((hs >> (n + 2)) % 18) / 100, look: [q[0], q[1]], sit: !!sit, near: 48 });
+    if (dy) b.guests[b.guests.length - 1].y += dy;
+  }
+  // assis sur la chaise d'une table de café (la chaise à l'angle a, comme dans tableSet)
+  const tableGuest = (b, u, w, a) => guest(b, u + Math.sin(a) * 0.68, w + Math.cos(a) * 0.68, u, w, true);
 
   /* --- la coque : sol, murs, vitrines, étages, toit, enseigne, auvent, parvis --- */
   function shell(b, o) {
@@ -1268,22 +1302,129 @@
     lplane(b, sgn(MENU_UV), U / 2, b.F + 2.75, D - T - 0.02, 'f', Math.min(4.2, U - 3), Math.min(4.2, U - 3) * 0.56, MENU_UV);
     for (const u of [U * 0.3, U * 0.5, U * 0.7]) { lcyl(b, MAT.black, u, b.H0 - 0.9, cw0 + 0.4, b.H0 - 0.02, 0.01, 0.01, 4, { top: false }); lcyl(b, MAT.lampWarm, u, b.H0 - 1.15, cw0 + 0.4, b.H0 - 0.9, 0.22, 0.08, 12); }
     // tables
-    const rows = Math.max(1, Math.floor((cw0 - 2.6) / 2.2)), cols = Math.max(1, Math.floor((U - 2) / 3));
+    const rows = Math.max(1, Math.floor((cw0 - 2.6) / 2.2)), cols = Math.max(1, Math.floor((U - 2) / 3)), tbl = [];
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       const u = 1.6 + (i + 0.5) * (U - 3.2) / cols, w = 2.2 + j * 2.2;
       if (w < 4.5 && u > b.du0 - 1.2 && u < b.du1 + 1.2) continue;
       tableSet(b, u, w, 2);
+      tbl.push([u, w]);
     }
+    // des clients attablés : seuls, à deux, une table sur deux libre
+    tbl.forEach(([u, w], i) => { if (i % 2) return; tableGuest(b, u, w, i % 4 ? Math.PI + 0.4 : 0.4); if (i % 4 === 0) tableGuest(b, u, w, Math.PI + 0.4); });
     // terrasse
     const cur = CUR; CUR = null;
     if (b.P >= 2.4) for (const u of [1.6, U - 1.6]) {
       tableSet(b, u, -b.P * 0.55, 2);
+      tableGuest(b, u, -b.P * 0.55, u < U / 2 ? 0.4 : Math.PI + 0.4);         // en terrasse, au soleil
       lcyl(b, MAT.metal, u, b.F + 0.76, -b.P * 0.55, b.F + 2.3, 0.025, 0.025, 6, { top: false });
       lcyl(b, awnMat(), u, b.F + 2.05, -b.P * 0.55, b.F + 2.45, 1.25, 0.05, 16, { vfix: awnV(b.awning) });
     }
     CUR = cur;
     staff(b, b.diner ? KIT('pnj_femme') : PAL('pnj_blond'), U / 2, D - 2.3, U / 2, 1, b.diner ? 1.72 : 1.75);
     spot(b, 'counter', U / 2, cw0 - 0.75, '☕ ' + b.name + ' : commander', () => openFood(b));
+  }
+  // la brasserie : salle à carreaux noirs et blancs, nappes blanches, banquette de bar en zinc, lambris, suspensions en laiton ;
+  // la cuisine au fond derrière le passe-plat (le cuisinier), le maître d'hôtel à son pupitre, un serveur, des clients attablés
+  function restoInside(b) {
+    const U = b.U, D = b.D, F = b.F, H = b.H0, KW = D - 3.4;
+    MAT.cloth = MAT.cloth || pbr('cloth', { color: '#f3f0e8', rough: 0.92 });
+    MAT.bottle = MAT.bottle || pbr('bottle', { color: '#1f4a2c', rough: 0.18, metal: 0.1 });
+    // le mur de la cuisine : le passe-plat (u 8,5 à 13,5) et la porte battante (u 16 à 17,2)
+    const kw = (u0, u1, y0, y1) => lbox(b, MAT.inWarm, u0, F + y0, KW, u1, F + y1, KW + 0.3, { t: 3, col: true, skip: 'b' });
+    // (le passe-plat reste ouvert à la vue, mais pas à la caméra ni à un saut par-dessus le comptoir)
+    { const p = L(b, 8.5, KW), q = L(b, 13.5, KW + 0.3); addCol(b.cl, Math.min(p[0], q[0]), F + 1.05, Math.min(p[1], q[1]), Math.max(p[0], q[0]), F + 2.0, Math.max(p[1], q[1])); }
+    kw(T, 8.5, 0, H - F); kw(8.5, 13.5, 0, 1.05); kw(8.5, 13.5, 2.0, H - F); kw(13.5, 16, 0, H - F); kw(16, 17.2, 2.2, H - F); kw(17.2, U - T, 0, H - F);
+    lbox(b, MAT.woodDark, 16.05, F, KW - 0.03, 17.15, F + 2.18, KW + 0.02, { t: 1, col: true });
+    lbox(b, MAT.chrome, 16.4, F + 1.35, KW - 0.05, 16.8, F + 1.75, KW - 0.03, { t: 1 });
+    lbox(b, MAT.chrome, 8.5, F + 1.02, KW - 0.25, 13.5, F + 1.07, KW + 0.55, { t: 1 });
+    for (const u of [9.4, 11, 12.6]) lbox(b, MAT.lampWarm, u - 0.25, F + 1.82, KW + 0.1, u + 0.25, F + 1.9, KW + 0.5, { uv: [0, 0, 1, 1] });
+    // la cuisine : fourneaux, plan de travail, la hotte
+    lbox(b, MAT.steel, 2.5, F, D - 1.0, U - 2.5, F + 0.9, D - T, { t: 2, col: true, skip: 'b' });
+    lbox(b, MAT.black, 2.5, F + 0.9, D - 1.0, U - 2.5, F + 0.94, D - T, { t: 1 });
+    lbox(b, MAT.chrome, 2.5, F + 2.0, D - 1.1, U - 2.5, F + 2.45, D - T, { t: 1 });
+    // le bar en zinc, à gauche, les tabourets, les bouteilles sur les étagères
+    counter(b, 1.5, 2.3, 6.0, 12.0, 1.1, MAT.chrome, MAT.woodDark);
+    for (const y of [1.3, 1.85]) {
+      lbox(b, MAT.woodDark, T, F + y, 6.2, T + 0.32, F + y + 0.04, 11.8, { t: 1 });
+      for (let w = 6.45; w < 11.7; w += 0.38) lcyl(b, MAT.bottle, T + 0.16, F + y + 0.04, w, F + y + 0.34, 0.04, 0.04, 6);
+    }
+    for (const w of [7, 9, 11]) { lcyl(b, MAT.chrome, 3.0, F, w, F + 0.7, 0.025, 0.025, 6, { top: false }); lcyl(b, MAT.leather, 3.0, F + 0.7, w, F + 0.76, 0.19, 0.19, 12); lcyl(b, MAT.black, 3.0, F, w, F + 0.02, 0.2, 0.2, 12); }
+    // le lambris, les affiches, les plantes, les suspensions
+    lbox(b, MAT.woodDark, U - T - 0.04, F, 2.4, U - T, F + 1.15, KW, { t: 2 });
+    lbox(b, MAT.woodDark, T, F, 0.6, T + 0.04, F + 1.15, 5.8, { t: 2 });
+    for (const w of [5.5, 10.5]) lplane(b, MAT.art, U - T - 0.03, F + 2.25, w, 'l', 1.5, 1.05, [0, 0, 1, 1]);
+    for (const [u, w] of [[1.0, 1.2], [U - 1.0, 13.6], [1.0, 13.6]]) plant(b, u, w);
+    for (const u of [6.8, 11, 15.6]) for (const w of [5.9, 11.9]) { lcyl(b, MAT.brass, u, H - 0.9, w, H - 0.02, 0.012, 0.012, 4, { top: false }); lcyl(b, MAT.lampWarm, u, H - 1.22, w, H - 0.9, 0.2, 0.1, 12); }
+    // l'ardoise du jour, le pupitre du maître d'hôtel
+    lplane(b, sgn(RMENU_UV), U - T - 0.02, F + 1.95, 3.6, 'l', 2.0, 1.44, RMENU_UV);
+    lbox(b, MAT.woodDark, 13.4, F, 1.35, 14.2, F + 1.12, 2.0, { t: 1, col: true });
+    lbox(b, MAT.brass, 13.35, F + 1.12, 1.3, 14.25, F + 1.16, 2.05, { t: 1 });
+    // les tables nappées (une rangée de plus au fond), des clients attablés, deux tables gardées libres pour toi
+    const cols = [5.2, 8.4, 14.0, 17.2, 20.2], rows = [4.4, 7.4, 10.4, 13.0];
+    const who = [2, 0, 1, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0];
+    let k = 0; b.mealSeats = [];
+    for (const w of rows) for (const u of cols) {
+      tableSet(b, u, w, 2);
+      lcyl(b, MAT.cloth, u, F + 0.6, w, F + 0.772, 0.47, 0.47, 24);
+      const n = who[k++] || 0;
+      if (n) tableGuest(b, u, w, Math.PI + 0.4);
+      if (n > 1) tableGuest(b, u, w, 0.4);
+      for (let j = 0; j < n; j++) { const a = j ? 0.4 : Math.PI + 0.4; lcyl(b, MAT.white, u + Math.sin(a) * 0.26, F + 0.772, w + Math.cos(a) * 0.26, F + 0.786, 0.13, 0.13, 14); }
+      if (!n && (k === 12 || k === 14)) b.mealSeats.push({ tu: u, tw: w, u: u + Math.sin(Math.PI + 0.4) * 0.68, w: w + Math.cos(Math.PI + 0.4) * 0.68 });
+    }
+    // la terrasse sous le store
+    const cur = CUR; CUR = null;
+    if (b.P >= 2.4) for (const u of [1.6, 4.6, U - 4.6, U - 1.6]) {
+      tableSet(b, u, -b.P * 0.55, 2);
+      lcyl(b, MAT.cloth, u, F + 0.6, -b.P * 0.55, F + 0.772, 0.47, 0.47, 24);
+      if (u === 1.6 || u === U - 4.6) tableGuest(b, u, -b.P * 0.55, u < U / 2 ? 0.4 : Math.PI + 0.4);
+    }
+    CUR = cur;
+    staff(b, KIT('pnj_agent'), 14.75, 1.7, 11, 1.7, 1.8);                     // le maître d'hôtel
+    staff(b, KIT('james'), 11.2, 8.8, 8.4, 7.4, 1.78);                        // le serveur
+    staff(b, PAL('pnj_pull'), 0.9, 9.0, 4, 9.0, 1.76);                        // le barman
+    staff(b, PAL('pnj_blond'), 11, KW + 1.4, 11, 0, 1.76);                    // le cuisinier, derrière le passe
+    guest(b, 3.0, 9.0, 1.9, 9.0, true, 0.23);                                 // un habitué au comptoir
+    spot(b, 'desk', 12.6, 1.9, '🍽️ ' + b.name + ' : une table pour manger', () => openResto(b));
+  }
+  // la boulangerie : la vitrine des gâteaux, la caisse, le mur à pain (baguettes, boules), le four, la file des clients
+  function bakeryInside(b) {
+    const U = b.U, D = b.D, F = b.F, H = b.H0;
+    MAT.bread = MAT.bread || pbr('bread', { color: '#c98a3e', rough: 0.85 });
+    MAT.crust = MAT.crust || pbr('crust', { color: '#9c5f24', rough: 0.9 });
+    // la vitrine réfrigérée et la caisse
+    counter(b, 1.6, 10.6, 6.2, 7.0, 0.95, MAT.white, MAT.woodDark);
+    lbox(b, MAT.cake, 1.75, F + 0.96, 6.32, 10.45, F + 1.07, 6.88, { uv: [0, 0, 1, 1] });
+    lbox(b, MAT.glass, 1.7, F + 0.95, 6.25, 10.5, F + 1.38, 6.95, { uv: [0, 0, 1, 1] });
+    lbox(b, MAT.black, 9.55, F + 1.38, 6.45, 10.1, F + 1.62, 6.85, { t: 1 });
+    // le mur à pain : un grand meuble de bois, les paniers de baguettes, les boules sur l'étagère
+    lbox(b, MAT.wood, 1.0, F, D - 0.4, 11.0, F + 2.5, D - T, { t: 2, col: true, skip: 'b' });
+    for (const y of [0.85, 1.6, 2.25]) lbox(b, MAT.woodDark, 1.0, F + y, D - 1.0, 11.0, F + y + 0.05, D - 0.4, { t: 1, col: y < 1 });
+    lbox(b, MAT.woodDark, 1.0, F, D - 1.0, 11.0, F + 0.85, D - 0.95, { t: 1, col: true });
+    for (const u of [2.4, 5.2, 8.0]) {
+      lcyl(b, MAT.crust, u, F + 0.9, D - 0.7, F + 1.2, 0.26, 0.3, 12, { top: false });
+      for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; lcyl(b, MAT.bread, u + Math.sin(a) * 0.14, F + 0.95, D - 0.7 + Math.cos(a) * 0.12, F + 1.55 + (i % 3) * 0.04, 0.032, 0.026, 6); }
+    }
+    for (let u = 1.6; u < 10.6; u += 0.62) lcyl(b, MAT.bread, u, F + 1.65, D - 0.72, F + 1.77, 0.15, 0.1, 10);
+    for (let u = 1.6; u < 10.6; u += 0.55) lbox(b, MAT.crust, u - 0.16, F + 2.3, D - 0.85, u + 0.16, F + 2.4, D - 0.55, { t: 1 });
+    // le four à sole, à droite, et le boulanger qui enfourne
+    lbox(b, MAT.steel, 12.2, F, 9.4, U - T, F + 2.1, 12.2, { t: 1, col: true, skip: 'b' });
+    lbox(b, MAT.black, 12.17, F + 0.75, 9.7, 12.2, F + 1.55, 11.9, { t: 1 });
+    lbox(b, MAT.lampWarm, 12.16, F + 0.85, 10.0, 12.17, F + 1.0, 11.6, { uv: [0, 0, 1, 1] });
+    // les prix au mur, les suspensions au-dessus du comptoir
+    lplane(b, sgn(BMENU_UV), 6.0, F + 3.25, D - T - 0.02, 'f', 2.6, 1.62, BMENU_UV);
+    for (const u of [3.2, 6.1, 9.0]) { lcyl(b, MAT.black, u, H - 0.8, 6.6, H - 0.02, 0.01, 0.01, 4, { top: false }); lcyl(b, MAT.lampWarm, u, H - 1.05, 6.6, H - 0.8, 0.2, 0.07, 12); }
+    // une petite table près de la vitrine, et en terrasse
+    tableSet(b, 2.2, 2.4, 2);
+    tableGuest(b, 2.2, 2.4, Math.PI + 0.4);
+    const cur = CUR; CUR = null;
+    if (b.P >= 2.4) { tableSet(b, 1.8, -b.P * 0.55, 2); tableGuest(b, 1.8, -b.P * 0.55, 0.4); }   // (côté rue calme, pas côté station-service)
+    CUR = cur;
+    staff(b, KIT('pnj_femme'), 6.0, 7.9, 6.0, 0, 1.7);                        // la boulangère
+    staff(b, PAL('pnj_blond'), 11.55, 10.8, 13, 10.8, 1.76);                   // le boulanger, devant son four
+    // la file d'attente devant la caisse (comme tous les matins)
+    guest(b, 8.5, 5.45, 8.5, 7.5); guest(b, 8.7, 4.45, 8.5, 7.5); guest(b, 9.0, 3.45, 8.6, 7.5);
+    spot(b, 'counter', 4.4, 5.45, '🥖 ' + b.name + ' : commander', () => openFood(b));
   }
   function groceryInside(b, open) {
     const U = b.U, D = b.D;
@@ -1301,6 +1442,7 @@
     lbox(b, MAT.shelfP, U - 0.9, b.F + 0.9, 1.2, U - T, b.F + 2.4, 3.6, { t: [2, 2] });
     lplane(b, sgn(OPEN_UV), U / 2, 2.9, T + 0.02, 'b', 3.2, 0.8, OPEN_UV);
     staff(b, PAL('pnj_pull'), U - 1.45, 2.45, U - 4, 2.45, 1.76);
+    if (D - 2.6 > 7.2) { guest(b, U * 0.3, 5.85, U * 0.3, 4.9); guest(b, U * 0.55, 6.6, U * 0.55, 7.5); }   // des clients devant les rayons
     spot(b, 'till', U - 3.55, 2.45, (open ? '⛽ ' : '🛒 ') + b.name + ' : caisse', () => (open || openFood)(b));
     atm(b, T + 0.3, 1.6, 'r', 'Distributeur de billets');
   }
@@ -1312,6 +1454,7 @@
     lbox(b, MAT.ammo, T, b.F, 2, 0.9, b.F + 2.1, D - 5, { t: [2, 2], col: true, skip: 'b' });
     lplane(b, sgn(GUNPOSTER_UV), U - T - 0.02, b.F + 2.1, D * 0.4, 'l', 2.6, 1.3, GUNPOSTER_UV);
     staff(b, KIT('pnj_soldat'), U / 2, D - 2.3, U / 2, 1, 1.8);          // (l'armurier : un ancien militaire)
+    guest(b, U * 0.27, cw0 - 0.55, U * 0.27, cw0 + 0.4);                     // un client penché sur la vitrine
     spot(b, 'counter', U / 2, cw0 - 0.75, '🔫 ' + b.name + ' : comptoir', () => openGuns(b));
     // barreaux aux fenêtres
     const cur = CUR; CUR = null;
@@ -1343,6 +1486,8 @@
     }
     staff(b, KIT('pnj_femme'), U / 2, dw + 1.6, U / 2, dw - 2, 1.72);
     staff(b, PAL('pnj_pull'), U / 2 + (small ? 3 : 5), dw + 2.5, U / 2, 2, 1.8);
+    // des patients qui attendent leur tour (assis sur les chaises d'attente)
+    for (const [r, i] of small ? [[0, 1], [0, 3]] : [[0, 1], [0, 4], [1, 6]]) { const u = (small ? 2 : 3) + i * 0.62, w = 3.2 + r * 1.6; guest(b, u, w, u, w - 2, true); }
     spot(b, 'desk', U / 2, dw - 0.75, '🏥 ' + b.name + ' : accueil', () => openHospital(b));
   }
   function bankInside(b) {
@@ -1397,6 +1542,8 @@
     staff(b, KIT('james'), (1.2 + gap0) / 2 - 2.2, cw + 1.6, (1.2 + gap0) / 2 - 2.2, cw - 2, 1.78);
     staff(b, KIT('pnj_femme'), (1.2 + gap0) / 2 + 2.2, cw + 1.6, (1.2 + gap0) / 2 + 2.2, cw - 2, 1.72);
     staff(b, 'models/characters/mallcop.json', b.du1 + 1.4, 1.6, b.du1 + 1.4, 6, 1.8);
+    guest(b, (1.2 + gap0) / 2 - 2.2, cw - 0.5, (1.2 + gap0) / 2 - 2.2, cw + 1.6);
+    guest(b, (1.2 + gap0) / 2 - 2.2, cw - 1.6, (1.2 + gap0) / 2 - 2.2, cw + 1.6);
     spot(b, 'teller', (1.2 + gap0) / 2, cw - 0.8, '🏦 ' + b.name + ' : guichet', () => openTeller(b));
     spot(b, 'vault', U / 2, vw0 - 1.0, '🔒 ' + b.name + ' : coffre-fort', () => vaultGo(b), 1.4);
     spot(b, 'loot', U / 2, vw0 + th + vd * 0.3, '💰 Remplir le sac', () => lootGo(b), 1.6);
@@ -1495,6 +1642,8 @@
     lbox(b, MAT.drawers, 1.0, F, D - 0.8, U - 1.0, F + 2.3, D - T, { t: [2, 2.3], vo: F, col: true, skip: 'b' });
     lplane(b, sgn(PBOARD_UV), U / 2, F + 2.85, D - T - 0.02, 'f', 3.6, 0.62, PBOARD_UV);
     staff(b, KIT('pnj_femme'), U / 2, D - 1.6, U / 2, 1, 1.72);
+    guest(b, U / 2 - 1.7, D - 3.55, U / 2 - 1.7, D - 2.0);                   // au comptoir, à côté de toi
+    if (U / 2 - 1.7 - 2.0 >= 1 && 5.1 < D - 4.6) guest(b, (2.0 + U / 2 - 1.7) / 2, 3.75, (2.0 + U / 2 - 1.7) / 2, 4.7);   // devant une gondole
     spot(b, 'counter', U / 2, D - 3.75, '💊 ' + b.name + ' : comptoir', () => openPharmacy(b));
   }
 
@@ -1637,6 +1786,9 @@
     staff(b, KIT('lucia'), 6.2, 11.4, 6.2, 5, 1.72);
     staff(b, KIT('james'), 9.2, 11.4, 9.2, 5, 1.78);
     spot(b, 'desk', 7.5, 8.4, '🛏️ ' + b.name + ' : réception', () => openHotel(b), 1.4);
+    guest(b, 9.9, 8.6, 9.9, 11.4);                                           // un client qui rend sa clé
+    guest(b, U - 9 - 0.5, 7 + 1.3, U - 9 - 0.5, 7, true);                     // au salon, sur les canapés de cuir
+    guest(b, U - 9 + 0.5, 12.5 - 1.3, U - 9 + 0.5, 12.5, true);
     // le salon, les colonnes de marbre, les plantes, le grand tapis et deux lustres
     sofaPair(b, U - 9, 7);
     sofaPair(b, U - 9, 12.5);
@@ -1908,7 +2060,7 @@
     b.du0 = U / 2 - dwid / 2; b.du1 = U / 2 + dwid / 2;
     if (b.kind === 'home') { b.du0 = 5.0; b.du1 = 6.3; }
     let windows = [], sideWin = [];
-    if (b.kind === 'cafe' || b.kind === 'grocery' || b.kind === 'pharmacy' || b.kind === 'fuel' || b.kind === 'school') windows = [{ a: 0.8, b: b.du0 - 0.5, bottom: 0.5, top: 3.2 }, { a: b.du1 + 0.5, b: U - 0.8, bottom: 0.5, top: 3.2 }];
+    if (b.kind === 'cafe' || b.kind === 'resto' || b.kind === 'bakery' || b.kind === 'grocery' || b.kind === 'pharmacy' || b.kind === 'fuel' || b.kind === 'school') windows = [{ a: 0.8, b: b.du0 - 0.5, bottom: 0.5, top: 3.2 }, { a: b.du1 + 0.5, b: U - 0.8, bottom: 0.5, top: 3.2 }];
     else if (b.kind === 'guns') windows = [{ a: 1, b: b.du0 - 1, bottom: 1.1, top: 2.6 }, { a: b.du1 + 1, b: U - 1, bottom: 1.1, top: 2.6 }];
     else if (b.kind === 'hospital') windows = [{ a: 1, b: b.du0 - 0.8, bottom: 0.35, top: 3.5 }, { a: b.du1 + 0.8, b: U - 1, bottom: 0.35, top: 3.5 }];
     else if (b.kind === 'home') windows = [{ a: 0.9, b: 4.3, bottom: 0.6, top: 3.4 }, { a: 7.0, b: 13.6, bottom: 0.6, top: 3.4 }];
@@ -1919,6 +2071,8 @@
     b.win = windows;
     const conf = {
       cafe: { floor: b.diner ? MAT.checker : MAT.woodFloor, floorT: b.diner ? 1.2 : 3, int: MAT.inWarm, windows, sideWin },
+      resto: { floor: MAT.checker, floorT: 0.9, int: MAT.inWarm, windows, sideWin },
+      bakery: { floor: MAT.tile, int: MAT.inWarm, windows, sideWin },
       grocery: { floor: MAT.tile, int: MAT.inWall, windows, sideWin },
       guns: { floor: MAT.concrete, int: MAT.inDark, windows, sideWin },
       hospital: { floor: MAT.lino, floorT: 3, int: MAT.inWhite, windows, sideWin, doorH: 3.2 },
@@ -1932,6 +2086,8 @@
     shell(b, conf);
     lampsOut(b);
     if (b.kind === 'cafe') { awning(b, b.awning, 0.4, U - 0.4); mainSign(b, b.name, '#1d1410', '#ffd8a0', { y: 3.95, height: 0.75, width: Math.min(U - 2, 7) }); cafeInside(b); }
+    else if (b.kind === 'resto') { awning(b, b.awning, 0.4, U - 0.4); mainSign(b, b.name, '#12261d', '#f0d49a', { y: 4.0, height: 0.8, width: Math.min(U - 3, 11), sub: 'Cuisine de brasserie · midi et soir', family: 'Georgia, serif', frame: '#c9a85a' }); restoInside(b); }
+    else if (b.kind === 'bakery') { awning(b, b.awning, 0.4, U - 0.4); mainSign(b, b.name, '#fff8ec', '#6d3b12', { y: 3.95, height: 0.75, width: Math.min(U - 2, 8), sub: 'Pain cuit sur place · viennoiseries · pâtisseries', family: 'Georgia, serif' }); bakeryInside(b); }
     else if (b.kind === 'grocery') { awning(b, b.awning, 0.4, U - 0.4); mainSign(b, b.name, '#ffffff', '#1b5e20', { y: 3.95, height: 0.75, width: Math.min(U - 2, 8), sub: 'Ouvert 7j/7 · 24h/24' }); groceryInside(b); }
     else if (b.kind === 'guns') { mainSign(b, b.name.toUpperCase(), '#17191b', '#ff9800', { y: 3.85, height: 0.8, width: Math.min(U - 2, 9), sub: 'Armes · munitions · gilets', frame: '#ff9800' }); gunInside(b); }
     else if (b.kind === 'hospital') {
@@ -2315,6 +2471,7 @@
 
   /* ------------------------------------------------ matériaux communs --------------------------- */
   const KIT = n => 'kj/characters_' + n + '.json', PAL = n => 'fusion/life/' + n + '.json';
+  let RMENU_UV, BMENU_UV;
   let STY = null, ATM_UV, ATM_SIGN, MENU_UV, OPEN_UV, GUNPOSTER_UV, RECEPT_UV, URG_UV, CROSS_UV, VAULT_UV, GUICHET_UV;
   let PCROSS_UV, PBOARD_UV, HOTEL_UV, RECEPT2_UV, TARIF_UV, FASCIA_UV, FASCIA2_UV, TOTEM_UV, PUMP_UV = [], BOOTH_UV, TOOLS_UV, TUNEBOARD_UV;
   const HOME_UV = {};
@@ -2432,6 +2589,8 @@
     ATM_SIGN = signTex('DISTRIBUTEUR · 24h/24', '#0d47a1', '#ffffff', { w: 512, h: 124 });
     MENU_UV = boardTex('MENU', [['Expresso', '3 $'], ['Cappuccino', '5 $'], ['Latte glacé', '6 $'], ['Thé à la menthe', '4 $'], ['Croissant', '3 $'], ['Muffin', '4 $'], ['Sandwich club', '9 $'], ['Bagel saumon', '11 $']], '#1e2422', '#f4efe2', 640, 360);
     OPEN_UV = signTex('OUVERT 24h/24', '#c62828', '#ffffff', { w: 512, h: 128 });
+    RMENU_UV = boardTex('MENU DU JOUR · 24 $', [['Entrée', 'Œuf mayonnaise'], ['Plat', 'Blanquette de veau'], ['Dessert', 'Crème brûlée'], ['Steak frites', '19 $'], ['Poisson du jour', '21 $'], ['Salade niçoise', '14 $'], ['Croque-monsieur', '11 $'], ['Soupe à l’oignon', '9 $']], '#1f2421', '#f4efe2', 640, 460);
+    BMENU_UV = boardTex('NOS PRIX', [['Baguette tradition', '2 $'], ['Croissant', '2 $'], ['Pain au chocolat', '2 $'], ['Éclair au chocolat', '4 $'], ['Jambon-beurre', '5 $'], ['Quiche lorraine', '5 $'], ['Tarte aux fraises', '4 $'], ['Formule midi', '9 $']], '#3e2415', '#ffe9c4', 640, 400);
     GUNPOSTER_UV = boardTex('ARMES · MUNITIONS', [['Pistolets', 'dès 550 $'], ['Fusils d’assaut', 'dès 3 800 $'], ['Fusils à pompe', 'dès 1 600 $'], ['Gilet pare-balles', '1 200 $'], ['Casque', '450 $'], ['Silencieux', '750 $']], '#17191b', '#ff9800', 512, 256);
     RECEPT_UV = signTex('ACCUEIL · URGENCES', '#ffffff', '#c62828', { w: 768, h: 192 });
     URG_UV = signTex('URGENCES', '#c62828', '#ffffff', { w: 768, h: 104 });
@@ -2776,16 +2935,131 @@
     return { name: '📦 Travailler : livrer une commande', desc: 'Pour ' + o.to.name + ' (' + dist(o.to.d) + ') · ' + clock(o.limit) + ' · pourboire si tu es rapide', priceText: '+' + money(o.pay), off: TX.on ? '🚕 Finis d’abord ton service de taxi (touche K)' : false, act: () => startDeliv(b, o) };
   }
   function openFood(b) {
-    const items = MENUS[b.diner ? 'diner' : b.kind === 'cafe' ? 'cafe' : 'grocery'].map(it => ({
+    const items = MENUS[b.diner ? 'diner' : b.kind === 'cafe' ? 'cafe' : b.kind === 'bakery' ? 'bakery' : 'grocery'].map(it => ({
       name: it.n, desc: it.d + needsTxt(it), price: it.p,
-      act: () => { if (!pay(it.p, it.n)) return true; heal(it.hp, it.bleed); feed(it.f, it.e); toast((b.kind === 'cafe' ? (b.diner ? '🍔 ' : '☕ ') : '🛒 ') + it.n + ' : −' + money(it.p)); return true; },
+      act: () => { if (!pay(it.p, it.n)) return true; heal(it.hp, it.bleed); feed(it.f, it.e); toast((b.kind === 'cafe' ? (b.diner ? '🍔 ' : '☕ ') : b.kind === 'bakery' ? '🥐 ' : '🛒 ') + it.n + ' : −' + money(it.p)); return true; },
     }));
     if (b.kind === 'grocery' && S.home.st) items.unshift(fridgeItem(HOME.shop, 'shop'));
-    const k = b.kind === 'cafe' ? 350 + Math.round(rnd() * 550) : 600 + Math.round(rnd() * 1200);
+    const k = b.kind === 'cafe' || b.kind === 'bakery' ? 350 + Math.round(rnd() * 550) : 600 + Math.round(rnd() * 1200);
     const job = deliveryItem(b);
     if (job) items.push(job);
     items.push(robItem(b, k, 2, 'la caisse'));
-    PANEL.open({ title: b.name, sub: b.diner ? 'Diner · burgers, pancakes, café à volonté' : b.kind === 'cafe' ? 'Café · à emporter ou sur place' : 'Épicerie · ouverte 7j/7', color: KIND[b.kind].color, items, stay: true, note: needsNote() });
+    PANEL.open({ title: b.name, sub: b.diner ? 'Diner · burgers, pancakes, café à volonté' : b.kind === 'cafe' ? 'Café · à emporter ou sur place' : b.kind === 'bakery' ? 'Boulangerie · pain cuit sur place, viennoiseries, pâtisseries' : 'Épicerie · ouverte 7j/7', color: KIND[b.kind].color, items, stay: true, note: needsNote() });
+  }
+  // la brasserie : on choisit son plat, le maître d'hôtel t'installe à une table libre, le serveur l'apporte ;
+  // on mange assis (la caméra se pose de l'autre côté de la table), l'heure avance, puis on se lève
+  function openResto(b) {
+    const g = player();
+    const why = !g ? 'Pas maintenant' : g.driving ? 'Descends d’abord du véhicule' : wanted() > 0 ? 'Le maître d’hôtel te regarde de travers : la police te recherche'
+      : MEAL.on ? 'Tu es déjà à table' : !(b.mealSeats && b.mealSeats.length) ? 'Complet : plus une table de libre' : '';
+    const items = MENUS.resto.map(it => ({
+      name: it.n, desc: it.d + needsTxt(it), price: it.p, off: why || false,
+      act: () => { if (!pay(it.p, it.n)) return true; setTimeout(() => mealStart(b, it), 80); return 'close'; },
+    }));
+    PANEL.open({ title: b.name, sub: 'Brasserie · service à table, midi et soir', color: KIND.resto.color, items, note: why ? '⛔ ' + why : 'On te place à une table libre, le serveur apporte ton plat · le repas dure environ 45 minutes · Échap ou F pour te lever' });
+  }
+  const MEAL = { on: null, SN: null, hooked: false, keys: false, el: null, bar: null, plate: [] };
+  function mealHook() {
+    const D = window.__kitDbg, kc = D && D.cam;
+    if (!kc || MEAL.hooked || typeof kc.update !== 'function') return;
+    const orig = kc.update;
+    kc.update = function () { if (MEAL.on) return; return orig.apply(this, arguments); };
+    MEAL.hooked = true;
+  }
+  function mealStart(b, it) {
+    const g = player();
+    if (!g || MEAL.on || g.driving || !g.alive) { if (g && !MEAL.on) { heal(it.hp); feed(it.f, it.e); } return; }
+    const s = (b.mealSeats || [])[0];
+    if (!s) { heal(it.hp); feed(it.f, it.e); toast('🍽️ ' + it.n + ' : servi au comptoir'); return; }
+    const c = L(b, s.u, s.w), t = L(b, s.tu, s.tw), yaw = Math.atan2(t[0] - c[0], t[1] - c[1]);
+    if (!MEAL.SN) MEAL.SN = new B.Li('ec_mealSeat', scene);
+    MEAL.SN.position.set(c[0], b.F, c[1]); MEAL.SN.rotation.set(0, yaw, 0);
+    mealHook();
+    try { g.enterCar(MEAL.SN, new V(0, 0, 0), 'SeatedIdle'); } catch (e) { console.warn('fusion eco : à table', e); heal(it.hp); feed(it.f, it.e); return; }
+    const D = window.__kitDbg, kc = D && D.cam, cam = (kc && kc.cam) || scene.activeCamera;
+    MEAL.on = { b, it, s, c, t, yaw, t0: performance.now(), dur: MEAL.dur || 12000, served: false, fov0: cam ? cam.fov : null };
+    try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {}
+    mealUi(true); mealKeys();
+    toast('🍽️ Le maître d’hôtel t’installe · le serveur prend ta commande : ' + it.n);
+  }
+  // l'assiette (et ce qu'il y a dedans) posée devant toi
+  const DISH = { 'Menu du jour': '#c9a46a', 'Steak frites, sauce au poivre': '#6b3a22', 'Poisson du jour, légumes de saison': '#efe6d2', 'Blanquette de veau, riz': '#efe3c6',
+    'Salade niçoise': '#6fa64a', 'Croque-monsieur, salade verte': '#d9a24a', 'Soupe à l’oignon gratinée': '#b8813f', 'Crème brûlée et café': '#d99a3a' };
+  function mealPlate(M) {
+    const k = 0.42, x = M.t[0] + (M.c[0] - M.t[0]) * k, z = M.t[1] + (M.c[1] - M.t[1]) * k, y = M.b.F + 0.786;
+    const mat = (n, hex) => { const m = new B.ms('ec_' + n, scene); m.diffuseColor = B.Ie.FromHexString(hex); m.specularColor = new B.Ie(0.12, 0.12, 0.12); return m; };
+    const plate = B.yi.CreateCylinder('ec_plate', { diameter: 0.28, height: 0.016, tessellation: 24 }, scene);
+    plate.material = mat('plateM', '#fbfaf6'); plate.position.set(x, y + 0.008, z);
+    const food = B.yi.CreateSphere('ec_food', { diameter: 0.17, segments: 8 }, scene);
+    food.material = mat('foodM', DISH[M.it.n] || '#c08040'); food.scaling.y = 0.32; food.position.set(x, y + 0.03, z);
+    const glass = B.yi.CreateCylinder('ec_glass', { diameterTop: 0.07, diameterBottom: 0.055, height: 0.12, tessellation: 12 }, scene);
+    const gm = mat('glassM', '#cfe3ea'); gm.alpha = 0.35; glass.material = gm;
+    const side = [-(M.t[1] - M.c[1]), M.t[0] - M.c[0]], sl = Math.hypot(side[0], side[1]) || 1;
+    glass.position.set(x + side[0] / sl * 0.2, y + 0.06, z + side[1] / sl * 0.2);
+    MEAL.plate = [plate, food, glass];
+  }
+  function mealPlateOff() { for (const m of MEAL.plate) { try { if (m.material) m.material.dispose(); m.dispose(); } catch (e) {} } MEAL.plate = []; }
+  function mealTick(g) {
+    const M = MEAL.on; if (!M) return;
+    if (!g || !g.alive || !g.driving) { mealEnd('lost'); return; }
+    const el = performance.now() - M.t0;
+    if (!M.served && el > 2600) { M.served = true; mealPlate(M); toast('🍽️ Le serveur apporte ton plat · bon appétit !'); }
+    // la caméra : de l'autre côté de la table, un peu de biais, qui glisse doucement
+    const D = window.__kitDbg, kc = D && D.cam, cam = (kc && kc.cam) || scene.activeCamera;
+    if (cam) {
+      const dx = M.t[0] - M.c[0], dz = M.t[1] - M.c[1], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+      const a = 0.6 + Math.sin(el / 5200) * 0.12, ca = Math.cos(a), sa = Math.sin(a);
+      cam.position.set(M.t[0] + (ux * ca - uz * sa) * 1.55, M.b.F + 1.5, M.t[1] + (uz * ca + ux * sa) * 1.55);
+      cam.setTarget(new V((M.c[0] + M.t[0]) / 2, M.b.F + 0.92, (M.c[1] + M.t[1]) / 2));
+      cam.fov = 0.9;
+    }
+    if (MEAL.bar) MEAL.bar.style.width = Math.round(Math.min(1, el / M.dur) * 100) + '%';
+    if (el >= M.dur) mealEnd('done');
+  }
+  function mealEnd(why) {
+    const M = MEAL.on; if (!M) return;
+    MEAL.on = null;
+    const g = player();
+    if (why !== 'lost') { heal(M.it.hp); feed(M.it.f, M.it.e); }
+    if (why === 'done') passHours(0.75); else if (why === 'early' || why === 'key') passHours(0.35);
+    // on se lève à côté de sa chaise
+    const s = M.s, du = s.u - s.tu, dw = s.w - s.tw, l = Math.hypot(du, dw) || 1, p = L(M.b, s.u + du / l * 0.8, s.w + dw / l * 0.8), yaw = M.yaw + Math.PI;
+    try { if (g && g.driving) g.exitCar(new V(p[0], M.b.F, p[1]), yaw); } catch (e) { console.warn('fusion eco : se lever de table', e); }
+    const D = window.__kitDbg, kc = D && D.cam, cam = (kc && kc.cam) || scene.activeCamera;
+    try { if (cam && M.fov0) cam.fov = M.fov0; if (kc) { kc.yaw = yaw; kc.pitch = 0.22; } } catch (e) {}
+    mealPlateOff(); mealUi(false);
+    if (why === 'done' || why === 'early' || why === 'key') toast('🍽️ ' + M.it.n + ' : c’était délicieux · +' + M.it.hp + ' santé' + needsTxt(M.it));
+    else if (why === 'travel') toast('🍽️ Tu laisses ton assiette et tu pars');
+  }
+  function mealUi(on) {
+    document.body.classList.toggle('ec-meal', !!on);
+    if (!MEAL.el) {
+      const st = document.createElement('style');
+      st.textContent = '#ec-meal{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;'
+        + 'padding:10px 14px;border-radius:14px;background:rgba(16,14,12,.86);color:#f5ead8;font:600 15px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);max-width:92vw}'
+        + '#ec-meal .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}#ec-meal .p{width:120px;height:8px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}'
+        + '#ec-meal .p i{display:block;height:100%;width:0;background:#e0b25c}#ec-meal button{font:700 14px system-ui,sans-serif;color:#1d140b;background:#e0b25c;border:0;border-radius:10px;padding:9px 12px;min-height:40px;cursor:pointer}'
+        + 'body.ec-meal #touch,body.ec-meal #crosshair,body.ec-meal #hint{display:none!important}';
+      document.head.appendChild(st);
+      const el = document.createElement('div'); el.id = 'ec-meal'; el.hidden = true;
+      el.innerHTML = '<span class="t"></span><span class="p"><i></i></span><button type="button">Se lever <small>Échap</small></button>';
+      el.querySelector('button').addEventListener('click', e => { e.preventDefault(); mealEnd('key'); });
+      document.body.appendChild(el); MEAL.el = el; MEAL.bar = el.querySelector('.p i');
+    }
+    MEAL.el.hidden = !on;
+    if (on && MEAL.on) { MEAL.el.querySelector('.t').textContent = '🍽️ À table · ' + MEAL.on.it.n; MEAL.bar.style.width = '0%'; }
+  }
+  function mealKeys() {
+    if (MEAL.keys) return; MEAL.keys = true;
+    const PASSK = /^(KeyM|KeyO|KeyP|Tab|F\d+|MetaLeft|MetaRight|AltLeft|AltRight|ControlLeft|ControlRight)$/;
+    window.addEventListener('keydown', e => {
+      if (!MEAL.on || PANEL.isOpen) return;
+      const PH = window.__fwPhone; if (PH && PH.isOpen) return;
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (PASSK.test(e.code)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyF')) mealEnd('key');
+    }, true);
   }
   function openGuns(b) {
     const g = player(), d = g && g.weapon;
@@ -6031,6 +6305,7 @@
     HUD.tick(dt);
     try { busTick(dt, pos); } catch (e) { if (busErr++ < 3) console.warn('fusion eco: bus', e); }
     deathTick(g);
+    if (MEAL.on) { try { mealTick(g); } catch (e) { console.warn('fusion eco : à table', e); mealEnd('lost'); } }
     if (g && !g.alive) return;
     try { needsTick(dt, g); } catch (e) { if (NEED.err++ < 3) console.warn('fusion eco: faim et fatigue', e); }
     // la police : le butin est à toi quand elle est semée
@@ -6146,7 +6421,10 @@
       // le personnel (caissiers, banquiers, vigiles, infirmières)
       const L0 = window.__fwLife;
       if (L0 && L0.addPops) {
-        const pops = PLACES.concat(LOTS.map(L => L.b).filter(Boolean)).filter(b => b.staff.length).map(b => ({ id: 'eco-' + b.id, c: [(b.r[0] + b.r[2]) / 2, (b.r[1] + b.r[3]) / 2], act: 110, r: 6, standers: PHONE ? b.staff.slice(0, 1) : b.staff }));
+        // (et leurs clients : un seul sur téléphone, trois au plus en qualité basse)
+        const LOWQ = (() => { try { return (new URLSearchParams(location.search).get('quality') || localStorage.getItem('kit-quality') || 'high') === 'low'; } catch (e) { return false; } })();
+        const pops = PLACES.concat(LOTS.map(L => L.b).filter(Boolean)).filter(b => b.staff.length || b.guests.length).map(b => ({ id: 'eco-' + b.id, c: [(b.r[0] + b.r[2]) / 2, (b.r[1] + b.r[3]) / 2], act: 110, r: 6,
+          standers: PHONE ? b.staff.slice(0, 1).concat(b.guests.slice(0, 1)) : b.staff.concat(LOWQ ? b.guests.slice(0, 3) : b.guests) }));
         // la police devant le commissariat, les militaires de la Base Omega (portail, QG, caserne)
         const SOLDAT = KIT('pnj_soldat');
         pops.push({ id: 'eco-police', c: [36, -16], act: 140, r: 6, standers: [
@@ -6181,6 +6459,9 @@
     init, update, spotAt,
     // les bus de la ville : es-tu assis dans un bus ? (le monde et le téléphone te font descendre avant un voyage)
     get busRiding() { return !!RIDE.bus; },
+    // à table à la brasserie (le monde te fait lever avant un voyage)
+    get mealOn() { return !!MEAL.on; },
+    mealEnd: why => mealEnd(why || 'api'),
     busLeave: () => { if (RIDE.bus) busLeave('api'); },
     isSpot: l => LABELS.has(l),
     // pour les missions (fusion/missions.js) : le panneau, les petits sons, le plein d'essence, la police, finir les petits boulots
@@ -6216,6 +6497,10 @@
       },
       go(id, key) { const b = ALL.find(q => q.id === id), s = b && b.spots.find(q => q.key === key); if (!s) return false; s.go(); return PANEL.state; },
       click: i => PANEL.click(i), amount: v => PANEL.setAmount(v), close: () => PANEL.close(),
+      // la brasserie et les clients des lieux
+      mealDur: ms => { MEAL.dur = ms || 0; },
+      meal: () => MEAL.on ? { n: MEAL.on.it.n, served: MEAL.on.served, t: Math.round(performance.now() - MEAL.on.t0), plate: MEAL.plate.length } : null,
+      guests: id => { const b = ALL.find(q => q.id === id); return b ? b.guests.length : null; },
       set(cash, bank) { if (cash != null) S.cash = cash; if (bank != null) S.bank = bank; changed(0); },
       wanted: n => setWanted(n), clearWanted() { const g = game(); if (g && g.police) g.police.set(0); },
       spotAt: (x, z) => { const s = spotAt(x, z); return s ? s.label : null; },
